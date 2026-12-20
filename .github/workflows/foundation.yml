@@ -69,6 +69,7 @@ jobs:
           php tests/auto_paper.php
           php tests/auto_feed_gate.php
           php tests/paper_report.php
+          php tests/strategy_comparison.php
           php tests/account_paper_risk.php
           php tests/paper_expiry.php
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi

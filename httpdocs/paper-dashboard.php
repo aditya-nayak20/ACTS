@@ -30,7 +30,7 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <p class="badge">FICTIONAL FUNDS · READ ONLY</p>
 <h1>Paper trading dashboard</h1>
 <p><?= $dash['paper_open'] ? 'Paper checks are open.' : 'Paper entries paused.' ?> Live trading is disabled.</p>
-<nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="paper-auto.php">Automatic paper settings</a> <a href="account.php">My account</a></nav>
+<nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="paper-auto.php">Automatic paper settings</a> <a href="strategy-comparison.php">Strategy comparison</a> <a href="account.php">My account</a></nav>
 </header>
 <section aria-labelledby="paper-report"><h2 id="paper-report">Download a paper CSV</h2>
 <p>Export your priced demo fills or automatic decisions. Dates are UTC, inclusive, up to 31 days.</p>

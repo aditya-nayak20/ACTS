@@ -69,9 +69,12 @@ function PricedFills($db,array $f): array
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
     if (($f['report']??false)===true) {
-        $r=mysqli_execute_query($db,"SELECT id,created,pair,side,lots,strategy_id,close_micros,candle_open_ms,notional_minor,fee_minor,released_cost_minor,priced_order_id,auto_plan_id
-            FROM app_priced_fill WHERE user=? AND status=4 AND created>=? AND created<?
-            AND (?='ALL' OR SUBSTRING_INDEX(pair,'_',-1)=?) ORDER BY created,id LIMIT 5001",
+        $r=mysqli_execute_query($db,"SELECT f.id,f.created,f.pair,f.side,f.lots,f.strategy_id,
+            f.close_micros,f.candle_open_ms,f.notional_minor,f.fee_minor,f.released_cost_minor,
+            f.priced_order_id,f.auto_plan_id,s.title AS strategy_title,s.version AS strategy_version
+            FROM app_priced_fill f LEFT JOIN app_strategy s ON s.id=f.strategy_id AND s.user=0
+            WHERE f.user=? AND f.status=4 AND f.created>=? AND f.created<?
+            AND (?='ALL' OR SUBSTRING_INDEX(f.pair,'_',-1)=?) ORDER BY f.created,f.id LIMIT 5001",
             [$owner,$f['from'],$f['until'],$f['quote'],$f['quote']]);
         return mysqli_fetch_all($r,MYSQLI_ASSOC);
     }

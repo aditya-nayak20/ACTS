@@ -166,3 +166,10 @@ Optionally schedule `php scripts/expire-paper-orders.php` once per minute in the
 ### Automatic paper feed pause
 
 An automatic plan also needs its pair on the running market worker's list, a recent heartbeat and a fresh verified snapshot. A single unavailable or stale check refuses automatic fills. After three consecutive sync failures for a pair, the worker persists a pause for that pair. A healthy refresh alone does not resume it. An admin opens **Admin Status → Automatic feed controls** and explicitly resumes that pair after the feed is fresh. This reopens only the feed gate, not Emergency Stop, strategy approval, user opt-in, any schedule, or live execution. Manual demo orders still use their independent public-price freshness and risk checks.
+
+
+### Compare paper strategy versions
+
+Open **Paper dashboard → Strategy comparison**, then select a quote currency and up to 31 UTC days. The page compares the signed-in owner's priced demo fills by market pair and strategy version. It shows buy and sell fill counts, fees charged, fee-adjusted realized P&L on sells, profitable sells divided by all sells (including break-even), and the largest peak-to-trough decline in cumulative realized P&L during the selected range. No sells is shown as N/A, not a zero win rate.
+
+PnL is attributed to the strategy recorded on the sell using the simulator's existing weighted cost, including allocated buy fees. Strategies may use shared inventory, so this is a historical activity comparison, not an isolated identical-data backtest or a valuation of open positions. No currency conversion or live returns are displayed.

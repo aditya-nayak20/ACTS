@@ -92,6 +92,12 @@ grep -Fiq 'Content-Disposition: attachment; filename="acts-demo-fills-INR-' "$wo
 grep -Fiq 'Cache-Control: private, no-store' "$work/csv.headers"
 grep -Fq 'fill_id,settled_utc,pair,quote_currency' "$work/export.csv"
 echo 'PASS: read-only CSV endpoint requires login and returns a private CSV attachment.'
+compare=http://127.0.0.1:8092/strategy-comparison.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$compare")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data quote=INR "$compare")" == 405 ]]
+curl --fail --silent --cookie "$work/a" "$compare?quote=INR&user=2" >"$work/compare"
+grep -Fq 'Paper strategy comparison' "$work/compare"
+grep -Fq 'No priced fills in this range.' "$work/compare"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

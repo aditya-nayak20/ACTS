@@ -1,0 +1,8 @@
+.compare-scroll { overflow-x:auto; border:1px solid #d8e3ff; border-radius:.8rem; }
+.compare-scroll:focus-visible { outline:2px solid #234d9c; outline-offset:2px; }
+.compare-scroll table { width:100%; min-width:43rem; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.compare-scroll caption { text-align:left; padding:.7rem .8rem; }
+.compare-scroll th,.compare-scroll td { padding:.65rem .8rem; text-align:right; border-top:1px solid #d8e3ff; }
+.compare-scroll th:first-child { text-align:left; }
+.compare-scroll thead { background:#eef3ff; }
+.compare-scroll small { color:#40557e; }
