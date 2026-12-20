@@ -251,3 +251,8 @@ After setting OpenRouter's two local environment variables, an admin can open **
 - **Advanced historical backtest:** `php scripts/advanced-backtest.php tests/fixtures/backtest_demo.csv compare 3 100.00 100 100` compares deterministic SMA, EMA and RSI research variants using closed candles and next-open hypothetical fills. It does not activate a strategy, access an exchange or guarantee performance.
 
 These modules are paper-only. Windows registration, private backup restore rehearsal and continuous actual paper pilot remain local verification work. Live execution is intentionally unavailable.
+
+
+## Live trading readiness control (locked OFF)
+
+Open **Admin Status → Live Trading OFF**. The separate dashboard page shows local readiness and unmet live prerequisites. The ON control is intentionally disabled; this build has no real order submission or credential-entry path. An actual paper pilot, exchange connection verification, order/fee/precision and uncertain-result reconciliation testing, and separate release approval are required before considering any real-money execution. CoinDCX currently requires IP binding for new API credentials ([official security update](https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders)); never commit or share an API key/secret.

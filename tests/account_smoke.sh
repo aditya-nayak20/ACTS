@@ -188,7 +188,18 @@ grep -Fq '<dt>Review strategies</dt><dd>Granted</dd>' "$work/access"
 if grep -Eq 'example.invalid|Demo Alpha|Demo Beta|password_hash' "$work/access"; then echo 'Private user data exposed.' >&2; exit 1; fi
 bash tests/api_smoke.sh http://127.0.0.1:8092 "$work/a" "$work/b"
 bash tests/developer_dashboard_smoke.sh "$work" before
+live=http://127.0.0.1:8092/live-trading.php
+grep -Fq 'href="live-trading.php"' "$work/admin.result"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$live")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$live")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=enable "$live")" == 405 ]]
+curl --fail --silent --cookie "$work/c" "$live?mode=live&enable=1" >"$work/live"
+grep -Fq 'Live Trading OFF' "$work/live"
+grep -Fq '<button type="button" disabled' "$work/live"
+grep -Fq 'Locked: this build cannot place real-money orders.' "$work/live"
 php tests/revoke_demo_admin.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
+echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'
 bash tests/developer_dashboard_smoke.sh "$work" after
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$access")" == 403 ]]
 echo 'PASS: admin overview role counts and permission matrix, no user details, and revocation enforced.'

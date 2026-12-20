@@ -108,4 +108,4 @@ $healthLabels=[
 </dl>
 <?php endforeach; ?>
 <?php endif; ?>
-</section><p><a href="developer-dashboard.php">Developer Dashboard</a> · <a href="admin-access.php">Admin Access Overview</a> · <a href="setup-check.php">Setup check</a> · <a href="risk.php">Paper entry controls</a> · <a href="auto-feed.php">Automatic feed controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>
+</section><p><a href="live-trading.php">Live Trading OFF</a> · <a href="developer-dashboard.php">Developer Dashboard</a> · <a href="admin-access.php">Admin Access Overview</a> · <a href="setup-check.php">Setup check</a> · <a href="risk.php">Paper entry controls</a> · <a href="auto-feed.php">Automatic feed controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>
