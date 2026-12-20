@@ -10,3 +10,5 @@
 .dash-list { list-style:none; padding:0; }
 .dash-list li { display:flex; flex-wrap:wrap; gap:.2rem 1rem; justify-content:space-between; padding:.45rem 0; border-bottom:1px solid #d8e3ff; overflow-wrap:anywhere; }
 .review { padding:.55rem .75rem; background:#fff4de; color:#664208; border-radius:.5rem; }
+.report-filters { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); align-items:end; }
+.report-filters select { width:100%; font:inherit; padding:.55rem; border:1px solid #9aaed4; border-radius:.45rem; background:white; color:#172645; }

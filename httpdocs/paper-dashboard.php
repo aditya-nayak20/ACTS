@@ -32,6 +32,15 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <p><?= $dash['paper_open'] ? 'Paper checks are open.' : 'Paper entries paused.' ?> Live trading is disabled.</p>
 <nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="paper-auto.php">Automatic paper settings</a> <a href="account.php">My account</a></nav>
 </header>
+<section aria-labelledby="paper-report"><h2 id="paper-report">Download a paper CSV</h2>
+<p>Export your priced demo fills or automatic decisions. Dates are UTC, inclusive, up to 31 days.</p>
+<form class="report-filters" action="paper-export.php" method="get">
+<label>Report <select name="type"><option value="fills">Priced demo fills</option><option value="decisions">Automatic decisions</option></select></label>
+<label>Currency <select name="quote"><option value="ALL">INR and USDT</option><option value="INR">INR</option><option value="USDT">USDT</option></select></label>
+<label>From <input type="date" name="from" value="<?=gmdate('Y-m-d',time()-6*86400)?>" required></label>
+<label>Through <input type="date" name="to" value="<?=gmdate('Y-m-d')?>" required></label>
+<button>Download CSV</button>
+</form></section>
 <?php if ($dash['review']): ?><p class="review" role="alert">Some paper balances need reconciliation. Check the affected wallets before relying on their totals.</p><?php endif; ?>
 <p>Balances are separate for each pair. Realized P&amp;L is from settled sells after fees; open positions are not valued here.</p>
 <?php foreach ($dash['groups'] as $currency=>$rows): ?>

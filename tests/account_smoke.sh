@@ -78,6 +78,15 @@ auto=http://127.0.0.1:8092/paper-auto.php
 curl --fail --silent --cookie "$work/a" "$auto?user=2" >"$work/auto"
 grep -Fq 'Decision history' "$work/auto"
 grep -Fq 'No decisions recorded yet.' "$work/auto"
+export_url=http://127.0.0.1:8092/paper-export.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$export_url")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$export_url?from=oops")" == 400 ]]
+curl --fail --silent --cookie "$work/a" --dump-header "$work/csv.headers" "$export_url?type=fills&quote=INR&user=2" >"$work/export.csv"
+grep -Fiq 'Content-Type: text/csv' "$work/csv.headers"
+grep -Fiq 'Content-Disposition: attachment; filename="acts-demo-fills-INR-' "$work/csv.headers"
+grep -Fiq 'Cache-Control: private, no-store' "$work/csv.headers"
+grep -Fq 'fill_id,settled_utc,pair,quote_currency' "$work/export.csv"
+echo 'PASS: read-only CSV endpoint requires login and returns a private CSV attachment.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

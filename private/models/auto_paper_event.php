@@ -13,6 +13,13 @@ function AutoPaperEvents($db,array $f): array
 {
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
+    if (($f['report']??false)===true) {
+        $r=mysqli_execute_query($db,"SELECT id,created,plan_id,strategy_id,pair,bucket_kind,bucket_ms,outcome,reason,side,fill_id
+            FROM app_auto_paper_event WHERE user=? AND status=4 AND created>=? AND created<?
+            AND (?='ALL' OR SUBSTRING_INDEX(pair,'_',-1)=?) ORDER BY created,id LIMIT 5001",
+            [$owner,$f['from'],$f['until'],$f['quote'],$f['quote']]);
+        return mysqli_fetch_all($r,MYSQLI_ASSOC);
+    }
     $r=mysqli_execute_query($db,"SELECT id,plan_id,strategy_id,pair,bucket_kind,bucket_ms,outcome,reason,side,fill_id,created
         FROM app_auto_paper_event WHERE user=? AND status=4 ORDER BY id DESC LIMIT 50",[$owner]);
     return mysqli_fetch_all($r,MYSQLI_ASSOC);
