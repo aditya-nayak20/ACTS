@@ -90,6 +90,16 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0") === $expected;
     }
+    if ($step === 16) {
+        return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_alert'
+            AND INDEX_NAME='uq_alert_event' AND NON_UNIQUE=0
+            AND COLUMN_NAME IN ('user','event_type','reference_id')") === 3;
+    }
+    if ($step === 17) {
+        return (int) acts_scalar($db,"SELECT COUNT(*) FROM app_role_permission
+            WHERE user=0 AND role IN ('admin','user') AND permission_key='alert.inbox'") === 2;
+    }
     return false;
 }
 
@@ -148,7 +158,8 @@ try {
         '20261220_008_seed_strategy_permissions.sql', '20261220_009_seed_demo_strategy.sql',
         '20261220_010_create_risk_control.sql', '20261220_011_seed_risk_control.sql',
         '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
-        '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql'];
+        '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
+        '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -200,7 +211,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
@@ -222,6 +233,10 @@ try {
             || ($i === 11 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
                 WHERE role='admin' AND permission_key='risk.control'") !== 0)) {
             throw new RuntimeException('Unrecorded risk control seed data exists. Inspect before retrying.');
+        }
+        if ($i === 16 && (int) acts_scalar($db,"SELECT COUNT(*) FROM app_role_permission
+                WHERE role IN ('admin','user') AND permission_key='alert.inbox'") !== 0) {
+            throw new RuntimeException('Unrecorded inbox permissions exist. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

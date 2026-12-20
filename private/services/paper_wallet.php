@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/risk.php';
 require_once __DIR__ . '/../models/paper.php';
+require_once __DIR__ . '/../models/alert.php';
 
 function acts_demo_amount(int $v): string
 {
@@ -95,6 +96,9 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
             throw new RuntimeException('Paper database state mismatch.');
         }
         PaperLedgerNew($db,['owner'=>$owner,'order'=>$id,'key'=>$key,'cash'=>$deltaCash,'units'=>$deltaUnits]);
+        if (!AlertNew($db,['owner'=>$owner,'order'=>$id])) {
+            throw new RuntimeException('Paper alert not recorded.');
+        }
         mysqli_commit($db);
         return ['filled'=>true,'reason'=>'SIMULATED_FILL','id'=>$id,'live'=>false];
     } catch (Throwable $e) {

@@ -6,7 +6,7 @@ function acts_can($db, array $session, string $permission): bool
 {
     $id = $session['acts_user_id'] ?? null;
     if (!is_int($id) || $id < 1 ||
-        !in_array($permission, ['account.view.self', 'admin.status.view', 'strategy.review', 'strategy.enable', 'risk.control'], true)) {
+        !in_array($permission, ['account.view.self', 'admin.status.view', 'strategy.review', 'strategy.enable', 'risk.control', 'alert.inbox'], true)) {
         return false;
     }
     return RolePermissions($db, ['account_id'=>$id,'permission_key'=>$permission]) !== [];
