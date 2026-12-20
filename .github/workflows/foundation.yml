@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_033_create_auto_paper_event.sql' first.log
+          grep -F 'Applied and verified 20261220_034_add_priced_order_expiry.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -69,6 +69,7 @@ jobs:
           php tests/auto_paper.php
           php tests/paper_report.php
           php tests/account_paper_risk.php
+          php tests/paper_expiry.php
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi
       - name: Refuse a changed historical file
         shell: bash

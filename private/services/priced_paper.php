@@ -30,11 +30,12 @@ function acts_priced_paper_buy($db,array $session,int $strategy,string $pair,int
 
 function acts_priced_order_holds($db,int $owner,string $pair): array
 {
+    $active=ACTS_PAPER_ORDER_ACTIVE;
     $r=mysqli_execute_query($db,"SELECT
         COALESCE(SUM(IF(side='buy',remaining_lots*hold_per_lot,0)),0) cash_held,
         COALESCE(SUM(IF(side='buy',remaining_lots,0)),0) buy_lots,
         COALESCE(SUM(IF(side='sell',remaining_lots,0)),0) sell_lots
-        FROM app_priced_order WHERE user=? AND pair=? AND status=3",[$owner,$pair]);
+        FROM app_priced_order WHERE user=? AND pair=? AND $active",[$owner,$pair]);
     return mysqli_fetch_assoc($r);
 }
 
@@ -72,12 +73,25 @@ function acts_priced_order_cancel($db,array $session,int $id): bool
     }
 }
 
+function acts_priced_order_sweep($db): array
+{
+    if (PHP_SAPI!=='cli' || !in_array(getenv('ACTS_ENV'),['local','test'],true)) {
+        throw new RuntimeException('Paper expiry sweep is CLI only.');
+    }
+    $expired=0;
+    $rows=PricedOrders($db,['expire_due'=>true]);
+    foreach ($rows as $row) {
+        if (PricedOrderStat($db,(int)$row['id'],6,(int)$row['user'],true)) { $expired++; }
+    }
+    return ['checked'=>count($rows),'expired'=>$expired,'live'=>false];
+}
+
 function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,int $lots,string $key,string $side,
-    ?callable $fixture=null,?int $fixtureNow=null,?int $orderId=null,bool $reserve=false,?array $auto=null): array
+    ?callable $fixture=null,?int $fixtureNow=null,?int $orderId=null,bool $reserve=false,?array $auto=null,int $ttl=60): array
 {
     $deny=static fn(string $reason): array=>['filled'=>false,'reason'=>$reason,'live'=>false];
     $policy=acts_priced_market_policy($pair);
-    if (($orderId!==null && ($orderId<1 || $reserve)) || !in_array($side,['buy','sell'],true) || $strategy<1 || $lots<1 || $lots>10000 || $policy===null || !preg_match('/\A[a-f0-9]{32}\z/',$key) ||
+    if (($reserve && !in_array($ttl,[15,60,240],true)) || ($orderId!==null && ($orderId<1 || $reserve)) || !in_array($side,['buy','sell'],true) || $strategy<1 || $lots<1 || $lots>10000 || $policy===null || !preg_match('/\A[a-f0-9]{32}\z/',$key) ||
         !acts_can($db,$session,'strategy.enable')) { return $deny('INVALID_OR_UNAUTHORIZED'); }
     if (($fixture!==null || $fixtureNow!==null) && (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test')) {
         return $deny('INVALID_OR_UNAUTHORIZED');
@@ -91,9 +105,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     $buy=$side==='buy';
     $quote=$policy['quote'];
     $owner=$session['acts_user_id'];
-    $reserveReplay=static function(array $row) use ($pair,$strategy,$lots,$side,$reserve,$deny): array {
+    $reserveReplay=static function(array $row) use ($pair,$strategy,$lots,$side,$reserve,$ttl,$deny): array {
         return $reserve && $row['pair']===$pair && (int)$row['strategy_id']===$strategy &&
-            (int)$row['lots']===$lots && $row['side']===$side
+            (int)$row['lots']===$lots && $row['side']===$side && (int)$row['ttl_minutes']===$ttl
             ? ['accepted'=>true,'filled'=>false,'reason'=>'ALREADY_RESERVED','id'=>(int)$row['id'],'live'=>false]
             : $deny('REQUEST_KEY_CONFLICT');
     };
@@ -150,6 +164,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         }
         $order=$orderId===null ? null : PricedOrder($db,$owner,$orderId,true);
         if ($orderId!==null) {
+            if ($order!==null && ($order['expired_ms']!==null || ((int)$order['status']===3 && (int)$order['due']===1))) {
+                mysqli_rollback($db); return $deny('ORDER_EXPIRED');
+            }
             if ($order===null || (int)$order['status']!==3 || $lots>(int)$order['remaining_lots'] ||
                 $order['pair']!==$pair || $order['side']!==$side || (int)$order['strategy_id']!==$strategy) {
                 mysqli_rollback($db); return $deny('ORDER_NOT_OPEN_OR_QUANTITY_EXCEEDED');
@@ -227,7 +244,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
         if ($reserve) {
             $id=PricedOrderNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'side'=>$side,
-                'lots'=>$lots,'close'=>$close,'hold'=>$reservePerLot]);
+                'lots'=>$lots,'close'=>$close,'hold'=>$reservePerLot,'ttl'=>$ttl]);
             if ($id<1) { throw new RuntimeException('Priced order could not be reserved.'); }
             mysqli_commit($db);
             return ['accepted'=>true,'filled'=>false,'reason'=>'PAPER_ORDER_RESERVED','id'=>$id,'live'=>false];

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
 require_once __DIR__ . '/paper_reconcile.php';
+require_once __DIR__ . '/../models/priced_order.php';
 
 function acts_paper_quote_policy(string $quote): ?array
 {
@@ -19,10 +20,11 @@ function acts_account_paper_risk($db,int $owner,string $quote): ?array
 {
     $policy=acts_paper_quote_policy($quote);
     if ($owner<1 || $policy===null) { return null; }
+    $active=ACTS_PAPER_ORDER_ACTIVE;
     $r=mysqli_execute_query($db,"WITH pairs AS (
         SELECT pair FROM app_priced_wallet WHERE user=? AND status=1 AND SUBSTRING_INDEX(pair,'_',-1)=?
         UNION SELECT pair FROM app_priced_fill WHERE user=? AND status=4 AND SUBSTRING_INDEX(pair,'_',-1)=?
-        UNION SELECT pair FROM app_priced_order WHERE user=? AND status=3 AND SUBSTRING_INDEX(pair,'_',-1)=?
+        UNION SELECT pair FROM app_priced_order WHERE user=? AND $active AND SUBSTRING_INDEX(pair,'_',-1)=?
       ), fills AS (
         SELECT pair,
             SUM(IF(side='buy',-CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED),
@@ -37,7 +39,7 @@ function acts_account_paper_risk($db,int $owner,string $quote): ?array
       ), holds AS (
         SELECT pair,SUM(IF(side='buy',remaining_lots*hold_per_lot,0)) cash_held,
             SUM(IF(side='sell',remaining_lots,0)) lots_held
-        FROM app_priced_order WHERE user=? AND status=3 AND SUBSTRING_INDEX(pair,'_',-1)=? GROUP BY pair
+        FROM app_priced_order WHERE user=? AND $active AND SUBSTRING_INDEX(pair,'_',-1)=? GROUP BY pair
       )
       SELECT p.pair,w.cash_minor,w.lots,COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.net_lots,0) net_lots,
         COALESCE(f.position_cost,0) position_cost,COALESCE(f.day_loss,0) day_loss,

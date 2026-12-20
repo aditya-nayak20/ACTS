@@ -167,6 +167,13 @@ function acts_verify_migration($db, int $step): bool
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_auto_paper_event' AND NON_UNIQUE=0
             AND INDEX_NAME IN ('uq_auto_event_bucket','uq_auto_event_fill')")===7;
     }
+    if ($step===34) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_order'
+            AND COLUMN_NAME IN ('ttl_minutes','expired_ms')")===2 &&
+            (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_order' AND INDEX_NAME='ix_priced_order_due'")===2;
+    }
     return false;
 }
 
@@ -233,7 +240,8 @@ try {
         '20261220_026_create_worker_status.sql','20261220_027_create_market_snapshot.sql',
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
-        '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql'];
+        '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
+        '20261220_034_add_priced_order_expiry.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -337,6 +345,11 @@ try {
             ($i===31 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND COLUMN_NAME='auto_plan_id'")!==0)) {
             throw new RuntimeException('Unrecorded automatic-paper change exists. Inspect before retrying.');
+        }
+        if ($i===33 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_order'
+                AND COLUMN_NAME IN ('ttl_minutes','expired_ms')")!==0) {
+            throw new RuntimeException('Unrecorded paper expiry schema exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

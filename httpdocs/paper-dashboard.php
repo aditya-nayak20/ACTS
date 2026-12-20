@@ -75,7 +75,7 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <?php if (!$dash['orders']): ?><p>No open orders.</p><?php else: ?><ul class="dash-list">
 <?php foreach ($dash['orders'] as $o): ?>
 <li><strong>#<?=(int)$o['id']?> <?=acts_dashboard_html($o['pair'])?> <?=acts_dashboard_html(strtoupper($o['side']))?></strong>
-<span><?=(int)$o['remaining_lots']?> of <?=(int)$o['lots']?> lots remaining</span></li>
+<span><?=(int)$o['remaining_lots']?> of <?=(int)$o['lots']?> lots remaining · expires <?=gmdate('Y-m-d H:i:s',(int)$o['expires_epoch'])?> UTC</span></li>
 <?php endforeach; ?></ul><?php endif; ?>
 <?php if ($dash['orders_truncated']): ?><p>Showing the 50 most recent open orders.</p><?php endif; ?>
 </section>

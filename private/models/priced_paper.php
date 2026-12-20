@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/priced_order.php';
 function PricedWallet($db,int $owner,string $pair,bool $lock=false): ?array
 {
     if ($owner<1) { return null; }
@@ -12,6 +13,7 @@ function PricedWallets($db,array $f): array
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
     if (($f['summary']??false)===true) {
+        $active=ACTS_PAPER_ORDER_ACTIVE;
         $r=mysqli_execute_query($db,"SELECT w.pair,w.cash_minor,w.lots,
             COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.filled_lots,0) filled_lots,
             COALESCE(f.total_fees,0) total_fees,COALESCE(f.realized_pnl,0) realized_pnl,
@@ -32,7 +34,7 @@ function PricedWallets($db,array $f): array
                 SELECT pair,
                     SUM(IF(side='buy',remaining_lots*hold_per_lot,0)) cash_held,
                     SUM(IF(side='sell',remaining_lots,0)) lots_held,COUNT(*) open_count
-                FROM app_priced_order WHERE user=? AND status=3 GROUP BY pair
+                FROM app_priced_order WHERE user=? AND $active GROUP BY pair
             ) o ON o.pair=w.pair
             WHERE w.user=? AND w.status=1 ORDER BY w.pair LIMIT 51",[$owner,$owner,$owner]);
         return mysqli_fetch_all($r,MYSQLI_ASSOC);

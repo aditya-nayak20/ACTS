@@ -23,6 +23,7 @@ try {
         $side=$_POST['side'] ?? null;
         $strategy=filter_var($_POST['strategy_id'] ?? null,FILTER_VALIDATE_INT);
         $lots=filter_var($_POST['lots'] ?? null,FILTER_VALIDATE_INT);
+        $ttl=filter_var($_POST['ttl'] ?? 60,FILTER_VALIDATE_INT);
         $order=filter_var($_POST['order_id'] ?? null,FILTER_VALIDATE_INT);
         $r=['filled'=>false,'reason'=>'INVALID_INPUT'];
         if ($action==='cancel' && is_int($order)) {
@@ -30,8 +31,8 @@ try {
         } elseif ($action==='fill' && is_int($order) && is_int($lots) && is_string($key)) {
             $r=acts_priced_order_fill($db,$_SESSION,$order,$lots,$key);
         } elseif (in_array($action,['instant','reserve'],true) &&
-            is_string($pair) && strlen($pair)<=48 && is_string($key) && is_string($side) && is_int($strategy) && is_int($lots)) {
-            $r=acts_priced_paper_trade($db,$_SESSION,$strategy,$pair,$lots,$key,$side,reserve:$action==='reserve');
+            is_string($pair) && strlen($pair)<=48 && is_string($key) && is_string($side) && is_int($strategy) && is_int($lots) && is_int($ttl)) {
+            $r=acts_priced_paper_trade($db,$_SESSION,$strategy,$pair,$lots,$key,$side,reserve:$action==='reserve',ttl:$ttl);
         }
         if (($r['filled'] ?? false) || ($r['accepted'] ?? false)) { header('Location: priced-paper.php',true,303); exit; }
         $error=$r['reason'];
@@ -59,6 +60,7 @@ function acts_priced_html(mixed $v): string { return htmlspecialchars((string)$v
 <label>Active CoinDCX INR or USDT pair <input name="pair" maxlength="48" required></label>
 <label>Approved version <select name="strategy_id"><?php foreach($versions as $s): ?><option value="<?=(int)$s['id']?>"><?=acts_priced_html($s['title'])?> v<?=(int)$s['version']?> · <?=acts_priced_html($s['quote_currency'])?></option><?php endforeach; ?></select></label>
 <label>Mode <select name="action"><option value="instant">Simulate now</option><option value="reserve">Reserve for partial fills</option></select></label>
+<label>Expires after (reserved orders only) <select name="ttl"><option value="15">15 minutes</option><option value="60" selected>1 hour</option><option value="240">4 hours</option></select></label>
 <label>Lots <input name="lots" type="number" min="1" max="10000" required></label><button name="side" value="buy">Buy</button> <button name="side" value="sell">Sell</button>
 </form><?php else: ?><p>Enable the approved paper demo strategy to try a simulated buy.</p><?php endif; ?>
 <h2>Fictional wallets</h2>
@@ -69,12 +71,12 @@ function acts_priced_html(mixed $v): string { return htmlspecialchars((string)$v
 <?php endforeach; ?></ul>
 <h2>Reserved orders</h2>
 <p>A reservation uses the latest closed candle as its price limit. Fills are manual simulations, not actual market matches.</p>
-<?php foreach ($orders as $o): $remain=(int)$o['remaining_lots']; $initial=(int)$o['lots']; $status=(int)$o['status']; ?>
+<?php foreach ($orders as $o): $remain=(int)$o['remaining_lots']; $initial=(int)$o['lots']; $status=(int)$o['status']; $expired=$o['expired_ms']!==null || ($status===3 && (int)$o['due']===1); ?>
 <section>
 <p>#<?=(int)$o['id']?> · <?=acts_priced_html($o['pair'])?> · <?=acts_priced_html(strtoupper($o['side']))?> ·
-<?=$initial-$remain?>/<?=$initial?> lots filled · <?=acts_priced_html($status===3 ? ($remain===$initial ? 'Open' : 'Partially filled') : ($status===4 ? 'Filled' : 'Cancelled'))?> · limit
-<?=acts_priced_html(intdiv((int)$o['limit_micros'],1000000).'.'.str_pad((string)((int)$o['limit_micros']%1000000),6,'0',STR_PAD_LEFT))?></p>
-<?php if ($status===3): ?>
+<?=$initial-$remain?>/<?=$initial?> lots filled · <?=acts_priced_html($expired ? 'Expired' : ($status===3 ? ($remain===$initial ? 'Open' : 'Partially filled') : ($status===4 ? 'Filled' : 'Cancelled')))?> · limit
+<?=acts_priced_html(intdiv((int)$o['limit_micros'],1000000).'.'.str_pad((string)((int)$o['limit_micros']%1000000),6,'0',STR_PAD_LEFT))?> · expires <?=gmdate('Y-m-d H:i:s',(int)$o['expires_epoch'])?> UTC</p>
+<?php if ($status===3 && !$expired): ?>
 <form method="post">
 <input type="hidden" name="csrf" value="<?=acts_priced_html($_SESSION['acts_csrf'])?>">
 <input type="hidden" name="order_id" value="<?=(int)$o['id']?>">

@@ -155,3 +155,10 @@ CI checks gating, exact routing restrictions, response validation and access wit
 ### Account-wide paper risk limits
 
 Per-market rules still apply. The demo also caps each user's total committed exposure and UTC-day risk use across pairs in the same quote currency: **INR 7,500 exposure / 150 loss** and **USDT 750 exposure / 30 loss**. These are fictional safety defaults, not live settings. Currency totals are not converted or combined. Exposure here means purchased position cost plus open buy reservations, not market value. The fixed-price demo contributes to the INR account total. Daily risk counts adverse settled sells after fees, today's buy fees as a conservative buffer, and fixed-price demo fees. A refreshed account check runs under the same account lock as every simulated settlement and reserve; automatic paper orders use that same gate. Moving a reserve into a fill does not count it twice, and owners can still cancel open reservations when blocked. An unreconciled wallet for the same currency blocks new fills.
+
+
+### Demo order expiry
+
+A reserved priced demo order expires after 15, 60 or 240 minutes from creation (default 60). Existing open orders receive the 60-minute policy from their original creation time. At the deadline the unfilled cash or lots immediately stop counting as held, even when the expiry cleanup task is not installed. Any already settled partial fill remains final. The deadline uses the database clock and is checked again when saving a fill, so a delayed fill cannot settle an expired order.
+
+Optionally schedule `php scripts/expire-paper-orders.php` once per minute in the same local/test environment. It records up to 250 due orders per run as expired, without writing any cash, holdings or fills. Repeated sweeps are safe, and cleanup still works during Emergency Stop. No task is registered by this release. The market-data worker remains read-only.
