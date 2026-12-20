@@ -160,6 +160,10 @@ The local operator can run `php scripts/paper-auto.php PLAN_ID` once per minute 
 **Automatic paper settings → Decision history** shows the last 50 checks for the signed-in owner's plans: settled fills, no signal and blocked attempts with their reasons. Repeated copies of the same decision for a candle (or minute without a valid candle) are not duplicated. A new automatic fill and its audit row are committed together; if the audit write fails, the simulator rolls back that fill. The journal starts after this migration; older fills are not backfilled. The worker remains opt-in and this view cannot place orders.
 
 
+### Daily Paper Activity
+
+Open **Paper dashboard → Daily Paper Activity** and choose a UTC date. The page shows priced demo fills by source, fees, realized sales P&L, and counts of recorded automatic no-trade, no-signal and fill decisions separately for INR and USDT. It does not combine currencies, include fixed-price demo orders, or count decision journal rows as extra fills. Only the signed-in account is shown. More than 5,000 records of either kind on a day refuse a partial summary.
+
 ### Download paper reports
 
 Use **Paper dashboard → Download a paper CSV** for your priced demo fills or automatic decisions. Pick INR, USDT or both and an inclusive UTC range of at most 31 days. The file contains only your account's demo records. It labels the quote currency, separates manual/reserved/automatic activity, and shows fee-adjusted realized P&L on sells; no currency conversion is done. The separate fixed-price demo wallet is not included. The download is read-only, capped at 5,000 rows per report, and is not a tax or live trading statement.

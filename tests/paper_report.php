@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__ . '/../private/config/db.php';
-require __DIR__ . '/../private/services/paper_report.php';
+require __DIR__ . '/../private/services/paper_daily.php';
 
 function verify_report(bool $ok,string $message): void
 {
@@ -42,5 +42,18 @@ rewind($f);
 verify_report(fgetcsv($f,0,',','"','')===$inr['lines'][0] &&
     fgetcsv($f,0,',','"','')===array_map('strval',$inrRows[0]),'CSV columns did not round-trip.');
 fclose($f);
+$day=acts_paper_daily($db,$session);
+foreach (['INR','USDT'] as $quote) {
+    $raw=acts_paper_report($db,$session,['type'=>'fills','quote'=>$quote,'from'=>$day['date'],'to'=>$day['date']]);
+    $g=$day['groups'][$quote];
+    verify_report($g['fills']===count($raw['lines'])-1 && $g['fills']===$g['manual']+$g['reserved']+$g['automatic'],
+        'Daily fill count did not match CSV or double counted sources.');
+}
+verify_report(array_sum(array_column($day['groups'],'no_trade'))>0 &&
+    array_sum(array_column($day['groups'],'decision_fill'))>0 &&
+    array_sum(array_column(acts_paper_daily($db,['acts_user_id'=>$b])['groups'],'fills'))===0 &&
+    array_sum(array_column(acts_paper_daily($db,$session,'2001-01-01')['groups'],'fills'))===0 &&
+    acts_paper_daily($db,[])===null,'Daily summary lost decisions or leaked other users/dates.');
+echo "PASS: daily activity totals match same-day CSV, isolate currencies and owners, and separate decisions.\n";
 mysqli_close($db);
 echo "PASS: paper CSV owner scope, UTC limits, currency selection, stable columns and spreadsheet-safe text.\n";

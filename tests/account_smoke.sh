@@ -166,6 +166,15 @@ grep -Fqi 'Cache-Control: private, no-store' "$work/health.headers"
 grep -Fq 'No demo wallets yet' "$work/health"
 cmp "$work/health" "$work/health.other"
 echo 'PASS: signed-in Wallet Health is read-only, not cacheable and ignores requested owner IDs.'
+daily=http://127.0.0.1:8092/paper-daily.php
+grep -Fq 'href="paper-daily.php"' "$work/dashboard"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$daily")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=run "$daily")" == 405 ]]
+curl --fail --silent --cookie "$work/a" "$daily?date=2001-01-01&user=2" >"$work/daily"
+grep -Fq 'Daily Paper Activity' "$work/daily"
+grep -Fq 'Recorded NO TRADE' "$work/daily"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$daily?date=bad")" == 422 ]]
+echo 'PASS: private read-only daily activity screen and invalid date rejection.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'
