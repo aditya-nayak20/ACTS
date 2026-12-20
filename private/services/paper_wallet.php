@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/risk.php';
 require_once __DIR__ . '/../models/paper.php';
 require_once __DIR__ . '/../models/alert.php';
+require_once __DIR__ . '/paper_reconcile.php';
 
 function acts_demo_amount(int $v): string
 {
@@ -61,6 +62,8 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
         }
         $wallet = PaperWallet($db,$owner,true);
         if ($wallet === null) { mysqli_rollback($db); return $deny('WALLET_NOT_OPEN'); }
+        $recon = acts_paper_reconcile($db,$owner,$wallet);
+        if (!$recon['matched']) { mysqli_rollback($db); return $deny('PAPER_LEDGER_MISMATCH'); }
         $prior = PaperOrder($db,$owner,$key);
         if ($prior !== null) {
             mysqli_rollback($db);

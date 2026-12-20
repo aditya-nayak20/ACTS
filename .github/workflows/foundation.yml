@@ -57,6 +57,7 @@ jobs:
           php tests/risk_policy.php --db
           php tests/paper_wallet.php
           php tests/alerts.php
+          php tests/paper_reconcile.php
       - name: Refuse a changed historical file
         shell: bash
         run: |

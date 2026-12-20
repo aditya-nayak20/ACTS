@@ -40,11 +40,14 @@ try {
     } elseif ($method !== 'GET') {
         header('Allow: GET, POST'); http_response_code(405); exit;
     }
+    mysqli_begin_transaction($db,MYSQLI_TRANS_START_READ_ONLY);
     $wallet = PaperWallet($db,$owner);
+    $recon = $wallet ? acts_paper_reconcile($db,$owner,$wallet) : null;
     $history = $wallet ? PaperOrders($db,['owner'=>$owner]) : [];
     $enrolled = array_column(UserStrategies($db,['user'=>$owner]),null,'strategy_id');
     $choices = array_values(array_filter(Strategies($db,[]),static fn(array $s): bool =>
         $s['strategy_key']==='DEMO_PAPER' && (int)($enrolled[(int)$s['id']]['status'] ?? 0)===1));
+    mysqli_commit($db);
     mysqli_close($db);
 } catch (Throwable $e) {
     http_response_code(503); exit('Paper simulator unavailable. No trade.');
@@ -61,13 +64,18 @@ function acts_paper_html(mixed $v): string { return htmlspecialchars((string)$v,
 <?php else: ?>
 <dl><dt>Demo cash</dt><dd>INR <?=acts_paper_html(acts_demo_amount((int)$wallet['cash_minor']))?></dd>
 <dt>DEMO units</dt><dd><?=(int)$wallet['demo_units']?></dd></dl>
-<?php if ($choices): ?>
+<?php if ($recon && !$recon['matched']): ?>
+<p role="alert">Wallet totals or history do not match. New simulated orders are blocked. No automatic repair was attempted.</p>
+<?php elseif ($recon): ?>
+<p>Wallet and ledger match (<?=(int)$recon['orders_checked']?> fills checked).</p>
+<?php endif; ?>
+<?php if ($choices && $recon && $recon['matched']): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_paper_html($_SESSION['acts_csrf'])?>">
 <input type="hidden" name="request_key" value="<?=bin2hex(random_bytes(16))?>">
 <label>Approved strategy <select name="strategy_id"><?php foreach($choices as $s): ?><option value="<?=(int)$s['id']?>"><?=acts_paper_html($s['title'])?> v<?=(int)$s['version']?></option><?php endforeach; ?></select></label>
 <label>Side <select name="side"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
 <label>DEMO units <input type="number" name="units" min="1" max="100" required></label><button name="action" value="simulate">Simulate fill</button></form>
-<?php else: ?><p>Enable an approved demo strategy before placing a simulated order.</p><?php endif; ?>
+<?php elseif (!$choices): ?><p>Enable an approved demo strategy before placing a simulated order.</p><?php endif; ?>
 <h2>Recent simulated fills</h2>
 <?php if (!$history): ?><p>No fills yet.</p><?php else: ?><ul><?php foreach ($history as $row): ?>
 <li>#<?=(int)$row['id']?> <?=acts_paper_html($row['side'])?> <?=(int)$row['units']?> DEMO · <?=acts_paper_html($row['created'])?> UTC</li>
