@@ -73,6 +73,7 @@ export ACTS_DB_NAME="$legacy"
   bash tests/account_smoke.sh
   php tests/strategy_approval.php
   php tests/risk_policy.php --db
+  php tests/paper_wallet.php
   php tests/priced_paper.php
 )
 php private/migration/run.php
