@@ -88,3 +88,14 @@ Use **Reserve for partial fills** to lock a demo buy's cash and maximum rounding
 In `strategies.php`, a reviewer can create a new INR or USDT version with a title and maximum demo order amount. The version starts pending; it cannot be edited after creation. Approval and per-user opt-in are separate and do not place an order. The user limit cannot exceed the version cap, and execution checks the smaller of both amounts. Globally disabling an approved version blocks new fills, including remaining fills on reserved orders; owners can still cancel their demo reservations. Older versions are not disabled automatically.
 
 Reviewers can see the creation, approval, rejection and global disable history with actor ID and UTC time. These rows are written in the same transaction as the change. Past actions before the migration are not reconstructed. No automated signals, user-supplied code, live execution or exchange keys are part of the builder.
+
+
+### Scheduled market sync and worker health
+
+After migrating a local/test database, run `php scripts/market-worker.php` once. It defaults to `I-BTC_INR`. Set `ACTS_MARKET_PAIRS` to up to four comma-separated active CoinDCX INR/USDT pair IDs. Keep the app's normal database settings in the scheduler's environment, not in the repo or task command. The worker reads public 1-minute candles and stores one latest verified snapshot per pair. It never places, queues or settles an order. Manual paper execution still fetches and verifies its own fresh price.
+
+For unattended operation, run the command every minute on the host that has PHP and the ACTS database:
+- **Windows/XAMPP Task Scheduler**: Program `C:\xampp\php\php.exe`; argument `C:\xampp\htdocs\ACTS\scripts\market-worker.php` (use your checkout path and quote it if it has spaces); choose the account with the ACTS environment.
+- **Linux cron**: `* * * * * /usr/bin/php /absolute/path/to/ACTS/scripts/market-worker.php >> /private/log/path/acts-market-worker.log 2>&1`. Configure the cron user's environment and rotate the log.
+
+The admin status page shows heartbeat, failed markets and stale-data warnings. One process per database runs at a time; an overlapping invocation exits successfully with `already_running`. Missing/stale/conflicting data is reported as unavailable for monitoring, and the last good value is kept for diagnosis. A failed or degraded run exits nonzero and can trigger the host scheduler's error reporting. This release doesn't install a scheduler or send email/WhatsApp alerts.

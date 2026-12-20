@@ -52,6 +52,8 @@ admin=http://127.0.0.1:8092/admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$admin?role=admin")" == 403 ]]
 curl --fail --silent --cookie "$work/c" "$admin" >"$work/admin.result"
 grep -Fq 'Admin status' "$work/admin.result"
+grep -Fq 'Market sync worker' "$work/admin.result"
+grep -Fq 'Not started' "$work/admin.result"
 strategies=http://127.0.0.1:8092/strategies.php
   curl --fail --silent --cookie "$work/a" "$strategies" >"$work/strategies.user"
   curl --fail --silent --cookie "$work/c" "$strategies" >"$work/strategies.admin"
