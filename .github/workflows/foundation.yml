@@ -32,12 +32,13 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mysqli
+          extensions: mysqli, curl
           coverage: none
       - name: Lint and test paper policy
         run: |
           find httpdocs private tests scripts -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/unit.php
+          php tests/market_data.php
       - name: Apply fresh migrations and verify rerun
         shell: bash
         run: |
