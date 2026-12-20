@@ -178,3 +178,8 @@ PnL is attributed to the strategy recorded on the sell using the simulator's exi
 ### Paper account risk alerts
 
 On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC daily risk, amount remaining, and a warning once 80% of either demo limit is used. At 100% the card explains which existing risk guard is reached. An unverified account snapshot is a warning, not zero usage. These are read-only dashboard notices, not new trade settings, push alerts or changes to the existing gate.
+
+
+### Setup check for local paper operation
+
+Open **Admin Status → Setup check** from an admin session. The view checks the PHP and MySQL versions, recorded migration checksums, paper stop, recent market worker status, automatic configuration of the current server process, and whether the optional OpenRouter key is configured. It shows no credentials, makes no external provider call, and changes nothing. A heartbeat is not proof that a scheduler is installed, and a configured key is not proof that the real API works. The parallel CLI checker shares the same migration-history check.

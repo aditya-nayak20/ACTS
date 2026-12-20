@@ -101,6 +101,14 @@ compare=http://127.0.0.1:8092/strategy-comparison.php
 curl --fail --silent --cookie "$work/a" "$compare?quote=INR&user=2" >"$work/compare"
 grep -Fq 'Paper strategy comparison' "$work/compare"
 grep -Fq 'No priced fills in this range.' "$work/compare"
+check=http://127.0.0.1:8092/setup-check.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$check")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$check")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=verify "$check")" == 405 ]]
+curl --fail --silent --cookie "$work/c" "$check" >"$work/setup"
+grep -Fq 'ACTS setup check' "$work/setup"
+grep -Fq 'Recorded checksums match this checkout' "$work/setup"
+grep -Fq 'Not needed for normal paper trading.' "$work/setup"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

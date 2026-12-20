@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
 require __DIR__ . '/../private/config/db.php';
-require __DIR__ . '/../private/services/market_worker.php';
+require __DIR__ . '/../private/services/paper_readiness.php';
 
 function acts_local_check_error(string $message): never
 {
@@ -36,32 +36,17 @@ if (strtolower((string)getenv('ACTS_DB_USER'))==='root') {
 try {
     $db=acts_app_db();
     $version=mysqli_fetch_row(mysqli_query($db,'SELECT VERSION()'))[0]??'';
-    if (!is_string($version) || !preg_match('/\A8\.0\.\d+(?:[-+ ].*)?\z/',$version) ||
-        stripos($version,'mariadb')!==false) {
+    if (!acts_setup_mysql_supported($version)) {
         mysqli_close($db);
         acts_local_check_error('This setup has been verified on MySQL 8.0 only. Detected another database engine/version; no changes made.');
     }
     echo 'Loopback MySQL 8.0 connection verified. No changes made by this checker.'.PHP_EOL;
-    $table=mysqli_fetch_row(mysqli_query($db,"SELECT COUNT(*) FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_migration'"));
-    if ((int)$table[0]!==1) {
+    $history=acts_setup_migration_history($db);
+    if ($history['state']!=='verified') {
         mysqli_close($db);
-        acts_local_check_error('No migration history yet. Run private/migration/run.php explicitly on the demo DB.');
-    }
-    $history=mysqli_fetch_all(mysqli_query($db,'SELECT migration_key,checksum,status FROM app_migration ORDER BY id'),MYSQLI_ASSOC);
-    $files=glob(__DIR__ . '/../sql/migrations/*.sql')?:[];
-    sort($files,SORT_STRING);
-    if (count($history)!==count($files)) {
-        mysqli_close($db);
-        acts_local_check_error('Migration count does not match this checkout. Run the migration runner and inspect its output.');
-    }
-    foreach ($files as $i=>$file) {
-        $sha=hash_file('sha256',$file);
-        if ($sha===false || $history[$i]['migration_key']!==basename($file) ||
-            (int)$history[$i]['status']!==4 || !hash_equals($history[$i]['checksum'],$sha)) {
-            mysqli_close($db);
-            acts_local_check_error('Migration checksums or status do not match. Inspect; do not edit or replay history manually.');
-        }
+        acts_local_check_error($history['state']==='pending'
+            ? 'Migrations pending in this checkout. Run the migration runner explicitly on the demo DB.'
+            : 'Migration checksums or status could not be verified. Inspect; do not edit or replay history manually.');
     }
     $control=mysqli_fetch_row(mysqli_query($db,"SELECT status FROM app_risk_control
         WHERE user=0 AND control_key='paper_entries'"));

@@ -62,4 +62,4 @@ $healthLabels=[
 (<?=acts_status_html(acts_status_time($p['candle_open_ms']))?> candle open)
 <?php if ($p['warning_since_ms']!==null): ?><strong role="alert">Repeated sync failure: <?=(int)$p['failure_streak']?> consecutive checks. Warning since <?=acts_status_html(acts_status_time($p['warning_since_ms']))?>.</strong><?php endif; ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
-</section><p><a href="risk.php">Paper entry controls</a> · <a href="auto-feed.php">Automatic feed controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>
+</section><p><a href="setup-check.php">Setup check</a> · <a href="risk.php">Paper entry controls</a> · <a href="auto-feed.php">Automatic feed controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>
