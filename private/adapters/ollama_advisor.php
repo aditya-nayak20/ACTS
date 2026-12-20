@@ -17,12 +17,17 @@ function acts_ollama_choose(array $input): string
 {
     $model=acts_local_advisor_model();
     if ($model===null || !extension_loaded('curl')) { throw new RuntimeException('Local provider unavailable.'); }
+    $ids=$input['candidate_ids']??[];
+    if (!is_array($ids) || !$ids || count($ids)>50 ||
+        $ids!==array_values(array_filter($ids,static fn($id)=>is_int($id) && $id>0))) {
+        throw new RuntimeException('Invalid local candidate list.');
+    }
     $schema=['type'=>'object','properties'=>[
-        'strategy_id'=>['type'=>['integer','null']],
+        'strategy_id'=>['enum'=>[...$ids,null]],
         'reason'=>['type'=>'string','enum'=>['approved_candidate','abstain']]],
         'required'=>['strategy_id','reason'],'additionalProperties'=>false];
     $payload=json_encode(['model'=>$model,'stream'=>false,'format'=>$schema,
-        'system'=>'This is a non-executing fictional paper review. Select one of the listed candidate IDs only if suitable for review, or abstain using null. Never return financial recommendations, order instructions, parameters, or free text.',
+        'system'=>'This is a non-executing fictional paper review. Select one of the listed candidate IDs only if suitable for review, or abstain. For a listed ID, use reason approved_candidate. For null, use reason abstain. Never return financial recommendations, order instructions, parameters, or free text.',
         'prompt'=>json_encode($input,JSON_THROW_ON_ERROR),
         'options'=>['temperature'=>0,'num_predict'=>120]],JSON_THROW_ON_ERROR);
     $curl=curl_init('http://127.0.0.1:11434/api/generate');

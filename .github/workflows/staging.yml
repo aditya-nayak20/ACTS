@@ -1,0 +1,74 @@
+name: ACTS paper staging
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/staging.yml'
+      - 'tests/staging_http.sh'
+      - 'tests/staging_ollama.php'
+      - 'private/adapters/ollama_advisor.php'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paper-staging:
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 13
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: acts-staging-ci-root
+          MYSQL_DATABASE: acts_test_stage
+          MYSQL_USER: acts_stage
+          MYSQL_PASSWORD: acts-staging-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ACTS_ENV: test
+      ACTS_DB_HOST: 127.0.0.1
+      ACTS_DB_PORT: 3306
+      ACTS_DB_NAME: acts_test_stage
+      ACTS_DB_USER: acts_stage
+      ACTS_DB_PASSWORD: acts-staging-ci-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, curl
+          coverage: none
+      - name: Migrate and run the full paper HTTP smoke test
+        run: |
+          php private/migration/run.php
+          bash tests/staging_http.sh
+      - name: Run real Ollama inference on loopback (CPU)
+        env:
+          ACTS_ENABLE_LOCAL_AI: '1'
+          ACTS_OLLAMA_MODEL: qwen2.5:0.5b
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f acts-staging-ollama >/dev/null 2>&1 || true' EXIT
+          timeout 420 docker run -d --name acts-staging-ollama \
+            --cpus 2 --memory 4g --security-opt no-new-privileges --cap-drop ALL \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_CONTEXT_LENGTH=2048 \
+            -p 127.0.0.1:11434:11434 ollama/ollama:0.12.11
+          for attempt in {1..25}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:11434/api/version; then break; fi
+            [[ "$attempt" != 25 ]]
+            sleep 1
+          done
+          timeout 240 docker exec acts-staging-ollama ollama pull "$ACTS_OLLAMA_MODEL"
+          curl -fsS --max-time 90 http://127.0.0.1:11434/api/generate \
+            -H 'Content-Type: application/json' \
+            --data '{"model":"qwen2.5:0.5b","prompt":"Ready","options":{"num_predict":3},"stream":false}' |
+            php -r '$r=json_decode(stream_get_contents(STDIN),true); if (($r["done"]??false)!==true) { exit(1); }'
+          php tests/staging_ollama.php

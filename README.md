@@ -99,3 +99,10 @@ For unattended operation, run the command every minute on the host that has PHP 
 - **Linux cron**: `* * * * * /usr/bin/php /absolute/path/to/ACTS/scripts/market-worker.php >> /private/log/path/acts-market-worker.log 2>&1`. Configure the cron user's environment and rotate the log.
 
 The admin status page shows heartbeat, failed markets and stale-data warnings. One process per database runs at a time; an overlapping invocation exits successfully with `already_running`. Missing/stale/conflicting data is reported as unavailable for monitoring, and the last good value is kept for diagnosis. A failed or degraded run exits nonzero and can trigger the host scheduler's error reporting. This release doesn't install a scheduler or send email/WhatsApp alerts.
+
+
+### Isolated paper staging and real-model check
+
+Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.0 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
+
+The staging workflow starts [Ollama in CPU-only Docker](https://docs.ollama.com/docker) bound to loopback and pulls [Qwen2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b). It sends a synthetic review with one database-approved candidate through the actual local adapter. Both an allowed suggestion and an explicit abstention are valid; an unavailable model, invalid response or wallet/order change fails the run. This is not a model-quality assessment, external market validation, a persistent staging deployment, or a test on the user's XAMPP PC. Live trading remains disabled and advisor opt-in is not changed for installations.
