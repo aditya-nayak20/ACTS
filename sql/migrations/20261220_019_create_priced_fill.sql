@@ -1,0 +1,21 @@
+CREATE TABLE app_priced_fill (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  pair VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  request_key CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  strategy_id BIGINT UNSIGNED NOT NULL,
+  lots SMALLINT UNSIGNED NOT NULL,
+  close_micros BIGINT UNSIGNED NOT NULL,
+  candle_open_ms BIGINT UNSIGNED NOT NULL,
+  observed_ms BIGINT UNSIGNED NOT NULL,
+  notional_minor INT UNSIGNED NOT NULL,
+  fee_minor INT UNSIGNED NOT NULL,
+  PRIMARY KEY(id), UNIQUE KEY uq_priced_request (user,request_key),
+  KEY ix_priced_pair (user,pair,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

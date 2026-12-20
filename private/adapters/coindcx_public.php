@@ -33,9 +33,26 @@ function acts_coindcx_public_get(string $endpoint, array $query = []): array
     if ($ok === false || $status !== 200) {
         throw new RuntimeException('CoinDCX public market data is unavailable.');
     }
+    if ($endpoint === 'candles') { return acts_coindcx_candle_json($body); }
     $decoded = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
     if (!is_array($decoded) || !array_is_list($decoded)) {
         throw new RuntimeException('Unexpected CoinDCX response.');
+    }
+    return $decoded;
+}
+
+function acts_coindcx_candle_json(string $body): array
+{
+    /* Validate the original first, then keep numeric candle lexemes exact. */
+    json_decode($body,true,32,JSON_THROW_ON_ERROR);
+    $pattern = <<<'REGEX'
+~"(?:\\.|[^"\\])*"(*SKIP)(*F)|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?~
+REGEX;
+    $rewritten = preg_replace_callback($pattern,static fn(array $m): string => '"' . $m[0] . '"',$body);
+    if ($rewritten===null) { throw new RuntimeException('Cannot read exact candle decimals.'); }
+    $decoded = json_decode($rewritten,true,32,JSON_THROW_ON_ERROR);
+    if (!is_array($decoded) || !array_is_list($decoded)) {
+        throw new RuntimeException('Unexpected candle response.');
     }
     return $decoded;
 }

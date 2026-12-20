@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_017_seed_alert_permissions.sql' first.log
+          grep -F 'Applied and verified 20261220_019_create_priced_fill.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -60,6 +60,7 @@ jobs:
           php tests/paper_wallet.php
           php tests/alerts.php
           php tests/paper_reconcile.php
+          php tests/priced_paper.php
       - name: Refuse a changed historical file
         shell: bash
         run: |

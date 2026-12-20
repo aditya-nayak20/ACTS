@@ -62,6 +62,7 @@ function acts_market_candles(string $pair, string $interval, int $limit, ?callab
     $seen = [];
     foreach ($rows as $row) {
         $time = is_array($row) ? ($row['time'] ?? null) : null;
+        if (is_string($time) && preg_match('/\A[0-9]{13}\z/', $time)) { $time=(int)$time; }
         if (!is_int($time) || $time < 1000000000000 || $time > $nowMs || isset($seen[$time])) {
             throw new RuntimeException('Invalid or duplicate candle timestamp.');
         }

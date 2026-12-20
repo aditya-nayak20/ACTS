@@ -13,7 +13,7 @@ Provisional development targets: PHP 8.3 with mysqli and MySQL 8.0. MariaDB is n
 
 ## Migrations
 
-Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its seventeen reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing and exchange execution are not implemented. See the separate fictional paper simulator below.
+Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its nineteen reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing and exchange execution are not implemented. See the separate fictional paper simulator below.
 
 ## Local demo login
 
@@ -70,3 +70,9 @@ The simulator checks the signed-in user's wallet and ledger before each attempte
 The GitHub Actions foundation workflow archives the known 15-migration ACTS baseline, builds an isolated MySQL 8.0 database and creates fictional users, wallets and orders using that version's tests. It takes a disposable logical backup and restores it into a second empty database. Both the old source and the restored copy are upgraded separately to the current head. The test compares their normalized schema and migration checksums to a clean install, verifies the original business-record fingerprints and paused control remain unchanged, reconciles both wallets, and reruns the migrations to confirm no changes. The dump never becomes a workflow artifact or a repository file.
 
 This verifies one pinned upgrade path with synthetic data only. It is not a production backup, production recovery approval, or verification of XAMPP/MariaDB. Existing historical fills are preserved; missing inbox notifications for pre-alert orders are not backfilled in this drill.
+
+## CoinDCX-priced paper buys (INR beta)
+
+Open `priced-paper.php` locally with an approved and enabled paper demo strategy and paper checks resumed. Enter an active CoinDCX INR catalog pair and number of lots (one lot is 0.0001 base asset). The server reads the latest completed 1-minute candle, rejects missing/stale/unsupported prices, and records the candle time and exact close (up to six fractional digits), notional and fictional fee. Actual cash arithmetic uses integer paisa. A separate fictional INR 10,000 balance is created per owner and market on the first valid buy. No balances from the fixed-price DEMO wallet are transferred. Reusing a request key cannot create a second fill.
+
+Only buys are implemented in this beta. This is not a quote, exchange match, real wallet, deposit, partial fill, position P&L or sell flow. No order is sent outside ACTS. CoinDCX data is read-only; CI covers settlement with a deterministic quote fixture.

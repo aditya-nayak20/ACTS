@@ -100,6 +100,12 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db,"SELECT COUNT(*) FROM app_role_permission
             WHERE user=0 AND role IN ('admin','user') AND permission_key='alert.inbox'") === 2;
     }
+    if ($step === 18 || $step === 19) {
+        $table = $step === 18 ? 'app_priced_wallet' : 'app_priced_fill';
+        $index = $step === 18 ? 'uq_priced_wallet' : 'uq_priced_request';
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0") === 2;
+    }
     return false;
 }
 
@@ -159,7 +165,8 @@ try {
         '20261220_010_create_risk_control.sql', '20261220_011_seed_risk_control.sql',
         '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
         '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
-        '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql'];
+        '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql',
+        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -211,7 +218,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
