@@ -146,6 +146,12 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0")===2;
     }
+    if ($step===28 || $step===29) {
+        $table=$step===28 ? 'app_worker_status' : 'app_market_snapshot';
+        $columns=$step===28 ? "'pair_set','recovery_count','last_recovery_ms'" : "'failure_streak','warning_since_ms'";
+        return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND COLUMN_NAME IN ($columns)")===($step===28 ? 3 : 2);
+    }
     return false;
 }
 
@@ -209,7 +215,8 @@ try {
         '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql','20261220_021_seed_usdt_priced_strategy.sql',
         '20261220_022_create_priced_order.sql','20261220_023_link_priced_order_fills.sql',
         '20261220_024_add_strategy_version_limit.sql','20261220_025_create_strategy_event.sql',
-        '20261220_026_create_worker_status.sql','20261220_027_create_market_snapshot.sql'];
+        '20261220_026_create_worker_status.sql','20261220_027_create_market_snapshot.sql',
+        '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -299,6 +306,14 @@ try {
         if ($i === 23 && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy' AND COLUMN_NAME='version_max_notional'") !== 0) {
             throw new RuntimeException('Unrecorded strategy limit exists. Inspect before retrying.');
+        }
+        if (($i===27 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_worker_status'
+                AND COLUMN_NAME IN ('pair_set','recovery_count','last_recovery_ms')")!==0) ||
+            ($i===28 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_market_snapshot'
+                AND COLUMN_NAME IN ('failure_streak','warning_since_ms')")!==0)) {
+            throw new RuntimeException('Unrecorded worker recovery schema exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

@@ -51,7 +51,7 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
     $key='market_sync';
     $done=0; $bad=0; $started=false;
     try {
-        WorkerStatusNew($db,['key'=>$key,'now'=>$clock(),'pairs'=>count($pairs)]);
+        WorkerStatusNew($db,['key'=>$key,'now'=>$clock(),'pairs'=>$pairs]);
         $started=true;
         $catalog=null;
         // One catalog request per run; each candle request is synchronized independently.
@@ -90,7 +90,9 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
                     $error='CANDLE_CONFLICT';
                 }
             }
-            $entry=['pair'=>$pair,'now'=>$now,'success'=>$error===null ? $now : null,
+            $streak=$error===null ? 0 : min(65535,(int)($prior['failure_streak']??0)+1);
+            $warning=$streak>=3 ? ($prior['warning_since_ms']??$now) : null;
+            $entry=['streak'=>$streak,'warning'=>$warning,'pair'=>$pair,'now'=>$now,'success'=>$error===null ? $now : null,
                 'candle'=>$error===null ? $open : null,'close'=>$error===null ? $close : null,'error'=>$error];
             if ($prior===null) { MarketSnapshotNew($db,$entry); } else { MarketSnapshotUpdate($db,$entry); }
             if ($error===null) { $done++; } else { $bad++; }
@@ -121,7 +123,11 @@ function acts_market_worker_health($db,?int $now=null): array
     if ($row===null) { return ['state'=>'not_started','worker'=>null,'pairs'=>[]]; }
     $now??=acts_market_worker_clock();
     $age=$now-(int)$row['heartbeat_ms'];
-    $pairs=MarketSnapshots($db,['since'=>(int)$row['started_ms']]);
+    $configured=json_decode($row['pair_set']??'null',true,8);
+    $useSet=is_array($configured) && array_is_list($configured) && $configured!==[] &&
+        count($configured)<=4 && count(array_filter($configured,static fn($id):bool=>
+            is_string($id) && acts_market_pair_valid($id)))===count($configured);
+    $pairs=MarketSnapshots($db,$useSet ? ['pairs'=>$configured] : ['since'=>(int)$row['started_ms']]);
     $state=$age<0 || $age>180000 ? 'heartbeat_missing' : $row['phase'];
     foreach ($pairs as &$pair) {
         $open=(int)($pair['candle_open_ms']??0);

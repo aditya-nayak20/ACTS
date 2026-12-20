@@ -53,10 +53,13 @@ $healthLabels=[
 <?php if ($health['worker']!==null): $worker=$health['worker']; ?>
 <dl><dt>Last heartbeat</dt><dd><?=acts_status_html(acts_status_time($worker['heartbeat_ms']))?></dd>
 <dt>Last completed</dt><dd><?=acts_status_html(acts_status_time($worker['finished_ms']))?></dd>
-<dt>Failed markets</dt><dd><?=(int)$worker['failed_count']?> / <?=(int)$worker['pair_count']?></dd></dl>
+<dt>Failed markets</dt><dd><?=(int)$worker['failed_count']?> / <?=(int)$worker['pair_count']?></dd>
+<dt>Recovered interruptions</dt><dd><?=(int)$worker['recovery_count']?></dd></dl>
+<?php if ($worker['last_recovery_ms']!==null): ?><p>Worker resumed after an interruption at <?=acts_status_html(acts_status_time($worker['last_recovery_ms']))?>.</p><?php endif; ?>
 <?php if (!in_array($health['state'],['running','healthy'],true)): ?><p role="alert">Check the scheduler, database and market data. No cached quote is used to settle orders.</p><?php endif; ?>
 <ul><?php foreach ($health['pairs'] as $p): ?><li><?=acts_status_html($p['pair'])?> ·
 <?=acts_status_html($p['current'] ? 'Fresh' : ($p['error_code'] ?? 'Outdated'))?> · last verified close <?=acts_status_html($p['last_close'] ?? 'None')?>
-(<?=acts_status_html(acts_status_time($p['candle_open_ms']))?> candle open)</li><?php endforeach; ?></ul>
+(<?=acts_status_html(acts_status_time($p['candle_open_ms']))?> candle open)
+<?php if ($p['warning_since_ms']!==null): ?><strong role="alert">Repeated sync failure: <?=(int)$p['failure_streak']?> consecutive checks. Warning since <?=acts_status_html(acts_status_time($p['warning_since_ms']))?>.</strong><?php endif; ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
 </section><p><a href="risk.php">Paper entry controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>

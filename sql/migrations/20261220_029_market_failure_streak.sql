@@ -1,0 +1,3 @@
+ALTER TABLE app_market_snapshot
+  ADD COLUMN failure_streak SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  ADD COLUMN warning_since_ms BIGINT UNSIGNED DEFAULT NULL;

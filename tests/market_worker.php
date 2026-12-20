@@ -70,10 +70,39 @@ $calledBefore=$calls;
 verify_worker(acts_market_worker_tick($db,$pairs,$fetch,$clock)['state']==='failed' &&
     $calls['markets']===$calledBefore['markets']+1 && $calls['candles']===$calledBefore['candles'] &&
     acts_market_worker_health($db,$now)['state']==='failed','Outage did not surface or repeated the failed catalog call.');
+$warn=MarketSnapshot($db,$pair); $quiet=MarketSnapshot($db,$usdt);
+verify_worker((int)$warn['failure_streak']===3 && (int)$warn['warning_since_ms']===$now &&
+    (int)$quiet['failure_streak']===1 && $quiet['warning_since_ms']===null,'Failure threshold was not per-pair.');
+$warningTime=$now;
+$now+=500;
+verify_worker(acts_market_worker_tick($db,$pairs,$fetch,$clock)['state']==='failed' &&
+    (int)MarketSnapshot($db,$pair)['failure_streak']===4 &&
+    (int)MarketSnapshot($db,$pair)['warning_since_ms']===$warningTime,'Repeated errors rewrote the warning timestamp.');
+
+$interrupted=acts_app_db();
+$busy=mysqli_execute_query($interrupted,'SELECT GET_LOCK(?,0)',[acts_market_worker_lock($interrupted)]);
+verify_worker((int)mysqli_fetch_row($busy)[0]===1,'Could not begin interrupted worker fixture.');
+$now+=500;
+WorkerStatusNew($interrupted,['key'=>'market_sync','now'=>$now,'pairs'=>$pairs]);
+$working=acts_market_worker_health($db,$now);
+verify_worker($working['state']==='running' && (int)$working['worker']['recovery_count']===0 &&
+    (int)(array_column($working['pairs'],null,'pair')[$pair]['warning_since_ms']??0)===$warningTime,
+    'Running worker lost an active warning or had a false recovery.');
+mysqli_close($interrupted); // The lock is released on connection loss; no worker finish is recorded.
 $mode='fresh'; $now+=60000; $stamp+=60000;
 verify_worker(acts_market_worker_tick($db,$pairs,$fetch,$clock)['state']==='healthy' &&
     acts_market_worker_health($db,$now+130000)['state']==='quotes_outdated' &&
     acts_market_worker_health($db,$now+181000)['state']==='heartbeat_missing' && $business()===$before,
     'Recovery or age checks failed, or the worker changed paper orders/wallets.');
+$recovered=WorkerStatus($db,'market_sync');
+verify_worker((int)$recovered['recovery_count']===1 && (int)$recovered['last_recovery_ms']===$now &&
+    (int)MarketSnapshot($db,$pair)['failure_streak']===0 && MarketSnapshot($db,$pair)['warning_since_ms']===null,
+    'Interrupted run was not tracked or fresh data did not clear the warning.');
+$now+=500;
+verify_worker(acts_market_worker_tick($db,[$pair],$fetch,$clock)['state']==='healthy' &&
+    count(acts_market_worker_health($db,$now)['pairs'])===1 &&
+    (int)WorkerStatus($db,'market_sync')['recovery_count']===1 && $business()===$before,
+    'Normal repeat changed the recovery count, listed retired pairs or mutated the simulator.');
 mysqli_close($db);
 echo "PASS: read-only worker, restart/concurrency guard, exact snapshots, stale data, outage recovery and heartbeat.\n";
+echo "PASS: interrupted worker recovery, durable per-pair failure streak at three, and warning clears on success.\n";
