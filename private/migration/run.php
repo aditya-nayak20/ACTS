@@ -112,6 +112,11 @@ function acts_verify_migration($db, int $step): bool
             AND ((COLUMN_NAME='side' AND COLUMN_DEFAULT='buy' AND DATA_TYPE='enum')
               OR (COLUMN_NAME='released_cost_minor' AND COLUMN_DEFAULT='0' AND COLUMN_TYPE='bigint unsigned'))") === 2;
     }
+    if ($step === 21) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_strategy
+            WHERE user=0 AND strategy_key='DEMO_PRICED_USDT' AND version=1
+            AND quote_currency='USDT' AND status IN (2,6,11)") === 1;
+    }
     return false;
 }
 
@@ -172,7 +177,7 @@ try {
         '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
         '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
         '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql',
-        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql'];
+        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql','20261220_021_seed_usdt_priced_strategy.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -250,6 +255,10 @@ try {
         if ($i === 16 && (int) acts_scalar($db,"SELECT COUNT(*) FROM app_role_permission
                 WHERE role IN ('admin','user') AND permission_key='alert.inbox'") !== 0) {
             throw new RuntimeException('Unrecorded inbox permissions exist. Inspect before retrying.');
+        }
+        if ($i === 20 && (int) acts_scalar($db,"SELECT COUNT(*) FROM app_strategy
+                WHERE strategy_key='DEMO_PRICED_USDT'") !== 0) {
+            throw new RuntimeException('Unrecorded USDT strategy seed exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

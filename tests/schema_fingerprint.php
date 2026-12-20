@@ -19,7 +19,11 @@ if ($mode==='business') {
     $selected=['app_user','app_strategy','app_user_strategy','app_paper_wallet',
         'app_paper_order','app_paper_ledger','app_risk_control'];
     $data=[];
-    foreach ($selected as $table) { $data[$table]=fingerprint_rows($db,"SELECT * FROM $table ORDER BY id"); }
+    foreach ($selected as $table) {
+        // The new read-only seed may be present only on the upgraded installation.
+        $where=$table==='app_strategy' ? " WHERE strategy_key<>'DEMO_PRICED_USDT'" : '';
+        $data[$table]=fingerprint_rows($db,"SELECT * FROM $table$where ORDER BY id");
+    }
     if (count($data['app_user'])!==3 || count($data['app_paper_wallet'])!==2 ||
         count($data['app_paper_order'])!==2 || count($data['app_paper_ledger'])!==4 ||
         (int)($data['app_risk_control'][0]['status'] ?? -1)!==0) { exit(1); }

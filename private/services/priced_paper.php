@@ -4,6 +4,14 @@ require_once __DIR__ . '/market_data.php';
 require_once __DIR__ . '/paper_wallet.php';
 require_once __DIR__ . '/../models/priced_paper.php';
 
+function acts_priced_market_policy(string $pair): ?array
+{
+    if (!acts_market_pair_valid($pair)) { return null; }
+    return str_ends_with($pair,'_INR')
+        ? ['quote'=>'INR','strategy'=>'DEMO_PAPER','opening'=>1000000,'exposure'=>'5000.00','daily_loss'=>'100.00']
+        : ['quote'=>'USDT','strategy'=>'DEMO_PRICED_USDT','opening'=>100000,'exposure'=>'500.00','daily_loss'=>'20.00'];
+}
+
 function acts_priced_micros(mixed $value): ?int
 {
     if (!is_string($value) || !preg_match('/\A(0|[1-9][0-9]{0,7})(?:\.([0-9]{1,12}))?\z/',$value,$m)) { return null; }
@@ -23,13 +31,14 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     ?callable $fixture=null,?int $fixtureNow=null): array
 {
     $deny=static fn(string $reason): array=>['filled'=>false,'reason'=>$reason,'live'=>false];
-    if (!in_array($side,['buy','sell'],true) || $strategy<1 || $lots<1 || $lots>10000 || !acts_market_pair_valid($pair) ||
-        !str_ends_with($pair,'_INR') || !preg_match('/\A[a-f0-9]{32}\z/',$key) ||
+    $policy=acts_priced_market_policy($pair);
+    if (!in_array($side,['buy','sell'],true) || $strategy<1 || $lots<1 || $lots>10000 || $policy===null || !preg_match('/\A[a-f0-9]{32}\z/',$key) ||
         !acts_can($db,$session,'strategy.enable')) { return $deny('INVALID_OR_UNAUTHORIZED'); }
     if (($fixture!==null || $fixtureNow!==null) && (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test')) {
         return $deny('INVALID_OR_UNAUTHORIZED');
     }
     $buy=$side==='buy';
+    $quote=$policy['quote'];
     $owner=$session['acts_user_id'];
     $replay=static function(array $row) use ($pair,$strategy,$lots,$side,$deny): array {
         return $row['pair']===$pair && (int)$row['strategy_id']===$strategy && (int)$row['lots']===$lots && $row['side']===$side
@@ -43,10 +52,10 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     $candle=$market['closed_candles'][0] ?? [];
     $close=acts_priced_micros($candle['close'] ?? null);
     if ($market['data_state']!=='fresh' || $close===null) { return $deny('MARKET_UNVERIFIED'); }
-    // 1 lot = 0.0001 asset; round cash out up and cash in down to paisa.
+    // 1 lot = 0.0001 asset; round cash out up and cash in down to the smallest demo unit (0.01 INR/USDT).
     $amount=intdiv($close*$lots+($buy ? 99999999 : 0),100000000);
-    if ($amount<1) { return $deny('BELOW_ONE_PAISA'); }
-    if ($amount>1000000) { return $deny('DEMO_CAP'); }
+    if ($amount<1) { return $deny($quote==='INR' ? 'BELOW_ONE_PAISA' : 'BELOW_ONE_USDT_CENT'); }
+    if ($amount>$policy['opening']) { return $deny('DEMO_CAP'); }
     $fee=intdiv($amount*10+9999,10000); // fictional 10 bps rounded up.
     mysqli_begin_transaction($db);
     try {
@@ -62,14 +71,14 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($now-$candle['open_time_ms']-60000>120000) { mysqli_rollback($db); return $deny('MARKET_UNVERIFIED'); }
         $r=mysqli_execute_query($db,"SELECT us.paper_max_notional FROM app_strategy s JOIN app_user_strategy us
             ON us.strategy_id=s.id AND us.user=? AND us.status=1
-            WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key='DEMO_PAPER' AND s.quote_currency='INR' FOR UPDATE",
-            [$owner,$strategy]);
+            WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key=? AND s.quote_currency=? FOR UPDATE",
+            [$owner,$strategy,$policy['strategy'],$quote]);
         $cfg=mysqli_fetch_assoc($r);
         if ($cfg===null) { mysqli_rollback($db); return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
         $w=PricedWallet($db,$owner,$pair,true);
         if ($w===null && !$buy) { mysqli_rollback($db); return $deny('INSUFFICIENT_PAPER_HOLDINGS'); }
         if ($w===null) {
-            PricedWalletNew($db,['owner'=>$owner,'pair'=>$pair]);
+            PricedWalletNew($db,['owner'=>$owner,'pair'=>$pair,'opening_cash'=>$policy['opening']]);
             $w=PricedWallet($db,$owner,$pair,true);
         }
         $r=mysqli_execute_query($db,"SELECT
@@ -83,7 +92,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             FROM app_priced_fill WHERE user=? AND pair=? AND status=4",[$owner,$pair]);
         $book=mysqli_fetch_assoc($r);
         $cost=(int)$book['position_cost'];
-        if ($w===null || (int)$w['cash_minor']!==1000000+(int)$book['cash_delta'] ||
+        if ($w===null || (int)$w['cash_minor']!==$policy['opening']+(int)$book['cash_delta'] ||
             (int)$w['lots']!==(int)$book['lots'] || $cost<0 || $cost>4294967295 ||
             ((int)$w['lots']===0 && $cost!==0)) {
             mysqli_rollback($db); return $deny('PRICE_BOOK_MISMATCH');
@@ -98,12 +107,12 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $released=$buy ? 0 : intdiv($cost*$lots,$held);
         $nextCash=$buy ? $cash-$amount-$fee : $cash+$amount-$fee;
         if ($nextCash>4294967295) { mysqli_rollback($db); return $deny('DEMO_CAP'); }
-        $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>'INR','notional'=>acts_demo_amount($amount),
+        $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>$quote,'notional'=>acts_demo_amount($amount),
             'side'=>$side,'units'=>$lots],[
             'entries_open'=>true,'approved_version'=>true,'enabled_for_user'=>true,'market_state'=>'fresh','order_state_known'=>true,
-            'quote'=>'INR','paper_available'=>acts_demo_amount($cash),'estimated_fee'=>acts_demo_amount($fee),'owned_units'=>$held,
-            'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>'5000.00',
-            'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>'100.00']);
+            'quote'=>$quote,'paper_available'=>acts_demo_amount($cash),'estimated_fee'=>acts_demo_amount($fee),'owned_units'=>$held,
+            'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>$policy['exposure'],
+            'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>$policy['daily_loss']]);
         if ($risk['decision']!=='PAPER_CHECKS_PASSED') { mysqli_rollback($db); return $deny($risk['reason']); }
         $id=PricedFillNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'lots'=>$lots,
             'close'=>$close,'time'=>$candle['open_time_ms'],'observed'=>$market['fetched_at_ms'],'notional'=>$amount,'fee'=>$fee,

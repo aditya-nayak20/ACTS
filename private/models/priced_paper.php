@@ -18,8 +18,8 @@ function PricedWalletNew($db,array $f): void
 {
     mysqli_execute_query($db,'INSERT INTO app_priced_wallet
         (user,status,created,created_at,modified,modified_at,`by`,pair,cash_minor,lots)
-        VALUES (?,1,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,1000000,0)',
-        [$f['owner'],$f['owner'],$f['pair']]);
+        VALUES (?,1,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,0)',
+        [$f['owner'],$f['owner'],$f['pair'],$f['opening_cash']]);
 }
 function PricedWalletUpdate($db,array $f): bool
 {
