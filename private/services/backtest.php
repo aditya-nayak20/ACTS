@@ -150,3 +150,33 @@ function acts_backtest_compare(array $bars, array $lookbacks, int $capital, int 
         'results'=>$results,
     ];
 }
+
+/* Select on older candles only; the later replay starts flat with independent fictional capital. */
+function acts_backtest_holdout(array $bars, array $lookbacks, int $capital, int $feeBps, int $slipBps,
+    int $calibrationPercent): array
+{
+    if ($calibrationPercent<50 || $calibrationPercent>90 || !array_is_list($bars) || count($bars)>20000) {
+        throw new InvalidArgumentException('Calibration must use 50 to 90 percent of a valid candle list.');
+    }
+    $split=intdiv(count($bars)*$calibrationPercent,100);
+    $laterRows=count($bars)-$split;
+    if ($laterRows<2) {
+        throw new InvalidArgumentException('Validation needs at least two candles.');
+    }
+    $calibration=acts_backtest_compare(array_slice($bars,0,$split),$lookbacks,$capital,$feeBps,$slipBps);
+    $ranked=$calibration['results'];
+    usort($ranked,static fn(array $a,array $b): int =>
+        ($b['net_pnl_minor'] <=> $a['net_pnl_minor'])
+        ?: ($a['max_close_to_close_drawdown_bps'] <=> $b['max_close_to_close_drawdown_bps'])
+        ?: ($a['lookback'] <=> $b['lookback']));
+    $selected=$ranked[0]['lookback'];
+    $validation=acts_backtest_replay(array_slice($bars,$split-$selected),$selected,$capital,$feeBps,$slipBps);
+    return [
+        'mode'=>'offline_backtest_holdout','execution_allowed'=>false,'calibration_percent'=>$calibrationPercent,
+        'selection_rule'=>'calibration_net_pnl_then_lower_drawdown_then_shorter_lookback',
+        'selected_lookback'=>$selected,'calibration'=>$calibration,
+        'validation_warmup_rows'=>$selected,'validation_rows'=>$laterRows,
+        'first_validation_candle_open_ms'=>$bars[$split]['time'],'last_validation_candle_open_ms'=>$bars[count($bars)-1]['time'],
+        'validation'=>$validation,
+    ];
+}

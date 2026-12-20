@@ -57,3 +57,34 @@ foreach ([[2,2],[2,6],[1,3],[2,201]] as $settings) {
     verify_backtest($refused,'Invalid lookback comparison was accepted.');
 }
 echo "PASS: same-window offline comparison, independent runs, no warm-up fills, and invalid settings.\n";
+
+$holdout=acts_backtest_holdout($bars,[3,2],10000,100,100,72);
+$later=$holdout['validation'];
+verify_backtest($holdout['execution_allowed']===false && $holdout['selected_lookback']===2 &&
+    $holdout['calibration']['last_candle_open_ms']===$bars[4]['time'] &&
+    $holdout['first_validation_candle_open_ms']===$bars[5]['time'] &&
+    $later['fills_count']===1 && $later['fills'][0]['signal_time_ms']===$bars[5]['time'] &&
+    $later['fills'][0]['fill_time_ms']===$bars[6]['time'],
+    'Validation traded on a warm-up candle or did not start on the later period.');
+$changed=$bars;
+$changed[6]=['time'=>$bars[6]['time'],'open'=>1800,'close'=>1800,'high'=>1800,'low'=>1800];
+$alternative=acts_backtest_holdout($changed,[3,2],10000,100,100,72);
+verify_backtest($alternative['calibration']===$holdout['calibration'] &&
+    $alternative['selected_lookback']===$holdout['selected_lookback'] &&
+    $alternative['validation']['net_pnl_minor']!==$later['net_pnl_minor'],
+    'Later prices influenced calibration, or validation ignored them.');
+$pendingAtSplit=$bars;
+$pendingAtSplit[4]=['time'=>$bars[4]['time'],'open'=>1400,'close'=>1400,'high'=>1400,'low'=>1400];
+$trainOnly=acts_backtest_replay(array_slice($pendingAtSplit,0,5),2,10000,100,100,3);
+$splitCheck=acts_backtest_holdout($pendingAtSplit,[2,3],10000,100,100,72);
+verify_backtest($trainOnly['last_signal_not_filled']['side']==='buy' &&
+    $splitCheck['validation']['fills_count']===0,'Last calibration signal crossed the split.');
+$gap=$bars;
+$gap[5]['time']+=1000;
+foreach ([[$bars,49],[$bars,90],[$gap,72]] as [$sample,$percent]) {
+    $refused=false;
+    try { acts_backtest_holdout($sample,[2,3],10000,100,100,$percent); }
+    catch (InvalidArgumentException $e) { $refused=true; }
+    verify_backtest($refused,'Invalid split or a gap at the boundary was accepted.');
+}
+echo "PASS: offline holdout uses later candles without influencing selection or carrying warm-up trades.\n";
