@@ -45,6 +45,9 @@ jobs:
           php tests/openrouter_review.php
           php tests/openrouter_probe.php
           php scripts/backtest.php tests/fixtures/backtest_demo.csv 2 100.00 100 100 > /tmp/acts-backtest-demo.json
+          php scripts/backtest.php tests/fixtures/backtest_demo.csv 2,3 100.00 100 100 > /tmp/acts-backtest-comparison.json
+          php -r '$r=json_decode(file_get_contents("/tmp/acts-backtest-comparison.json"),true,512,JSON_THROW_ON_ERROR); exit($r["execution_allowed"]===false && array_column($r["results"],"lookback")===[2,3] ? 0 : 1);'
+          if php scripts/backtest.php tests/fixtures/backtest_demo.csv 2,2 100.00 100 100; then exit 1; fi
       - name: Apply fresh migrations and verify rerun
         shell: bash
         run: |

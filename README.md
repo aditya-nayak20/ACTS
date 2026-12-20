@@ -51,6 +51,10 @@ Try `php scripts/backtest.php tests/fixtures/backtest_demo.csv 2 100.00 100 100`
 
 The sample is a transparent one-unit, long-only demo rule. A signal uses the current close versus the average of previous closes, and a fill can happen only at the next bar's open. Costs are charged per fill, unaffordable entries are skipped, and ending equity marks open holdings at the final close. Drawdown uses bar-close equity, not intrabar moves. The fixture is synthetic. This is an offline engineering test, not a forecast, strategy recommendation, portfolio simulator or route to real orders.
 
+To compare two to eight settings for that same rule, pass comma-separated lookbacks:
+`php scripts/backtest.php tests/fixtures/backtest_demo.csv 2,3 100.00 100 100`.
+The longest lookback sets the common warm-up: no setup trades during it. Each starts with the same fictional cash, trades independently using the same fee and slippage assumptions, and reports net P&L, fees, close-to-close drawdown, fill count and any open position. Use one asset and currency per file. This is an in-sample comparison, not evidence of future performance. It does not touch the paper wallet or connect to any API.
+
 ## In-app alerts
 
 Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user sees their own latest 11 alerts, unread first, and can mark an unread item as read. A completed simulated fill adds one inbox entry in the same transaction as the fill and ledger updates. Retrying the original order key does not create a second alert. The inbox shows the current paper pause state; that banner is not a stored delivery or an email. No alerts are sent outside ACTS. No real-order capability was added.

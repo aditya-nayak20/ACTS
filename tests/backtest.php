@@ -32,3 +32,28 @@ foreach (['duplicate','gap','wrong_ohlc'] as $case) {
     verify_backtest($refused,'Bad input accepted: '.$case);
 }
 echo "PASS: chronological replay, next-open fills, fee/slippage, drawdown, cash and bad data.\n";
+
+$comparison=acts_backtest_compare($bars,[2,3],10000,100,100);
+verify_backtest($comparison['execution_allowed']===false && $comparison['warmup_rows']===3 &&
+    $comparison['first_signal_candle_open_ms']===$bars[3]['time'] && $comparison['evaluation_rows']===4,
+    'Comparison lacks one shared evaluation window.');
+foreach ($comparison['results'] as $i=>$summary) {
+    $isolated=acts_backtest_replay($bars,$i+2,10000,100,100,3);
+    foreach ($summary as $key=>$value) {
+        verify_backtest($value===$isolated[$key],'Comparison summary differs from isolated replay: '.$key);
+    }
+    foreach ($isolated['fills'] as $fill) {
+        verify_backtest($fill['signal_time_ms'] >= $bars[3]['time'] &&
+            $fill['fill_time_ms'] > $fill['signal_time_ms'],'Comparison traded during warm-up or looked ahead.');
+    }
+}
+verify_backtest($got['fills_count']!==$comparison['results'][0]['fills_count'],'Earlier start changed neither result nor fills.');
+$reverse=acts_backtest_compare($bars,[3,2],10000,100,100);
+verify_backtest($reverse['results']===array_reverse($comparison['results']),'Comparison depends on input order.');
+foreach ([[2,2],[2,6],[1,3],[2,201]] as $settings) {
+    $refused=false;
+    try { acts_backtest_compare($bars,$settings,10000,100,100); }
+    catch (InvalidArgumentException $e) { $refused=true; }
+    verify_backtest($refused,'Invalid lookback comparison was accepted.');
+}
+echo "PASS: same-window offline comparison, independent runs, no warm-up fills, and invalid settings.\n";

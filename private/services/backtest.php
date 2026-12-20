@@ -63,12 +63,16 @@ function acts_backtest_validate(array $bars, int $lookback): void
 }
 
 /* Signal at close uses only earlier closes and that close. Fill uses next bar open. */
-function acts_backtest_replay(array $bars, int $lookback, int $capital, int $feeBps, int $slipBps): array
+function acts_backtest_replay(array $bars, int $lookback, int $capital, int $feeBps, int $slipBps, ?int $signalStartIndex = null): array
 {
     acts_backtest_validate($bars,$lookback);
     if ($capital<1 || $capital>99999999999 ||
         $feeBps<0 || $feeBps>1000 || $slipBps<0 || $slipBps>1000) {
         throw new InvalidArgumentException('Invalid fictional capital, fee or slippage.');
+    }
+    $signalStartIndex ??= $lookback;
+    if ($signalStartIndex<$lookback || $signalStartIndex>=count($bars)-1) {
+        throw new InvalidArgumentException('Comparison window needs a signal candle and a later fill candle.');
     }
     $cash=$capital; $held=0; $peak=$capital; $maxDrawdownBps=0; $fees=0; $skips=0;
     $sum=0; $pending=null; $fills=[]; $equity=$capital;
@@ -91,9 +95,9 @@ function acts_backtest_replay(array $bars, int $lookback, int $capital, int $fee
         }
         if ($i >= $lookback) {
             $comparison = $bar['close'] * $lookback <=> $sum;
-            if ($comparison > 0 && $held===0) {
+            if ($i >= $signalStartIndex && $comparison > 0 && $held===0) {
                 $pending=['side'=>'buy','signal_time_ms'=>$bar['time']];
-            } elseif ($comparison < 0 && $held===1) {
+            } elseif ($i >= $signalStartIndex && $comparison < 0 && $held===1) {
                 $pending=['side'=>'sell','signal_time_ms'=>$bar['time']];
             }
             $sum -= $bars[$i-$lookback]['close'];
@@ -108,4 +112,41 @@ function acts_backtest_replay(array $bars, int $lookback, int $capital, int $fee
         'net_pnl_minor'=>$equity-$capital,'max_close_to_close_drawdown_bps'=>$maxDrawdownBps,
         'fees_paid_minor'=>$fees,'open_units'=>$held,'fills_count'=>count($fills),'cash_rejections'=>$skips,
         'last_signal_not_filled'=>$pending,'fills'=>$fills];
+}
+
+/* Compare settings for the same demo rule, not dissimilar market periods or shared wallets. */
+function acts_backtest_compare(array $bars, array $lookbacks, int $capital, int $feeBps, int $slipBps): array
+{
+    if (!array_is_list($lookbacks) || count($lookbacks)<2 || count($lookbacks)>8) {
+        throw new InvalidArgumentException('Provide two to eight different lookbacks.');
+    }
+    $seen=[];
+    foreach ($lookbacks as $lookback) {
+        if (!is_int($lookback) || $lookback<2 || $lookback>200 || isset($seen[$lookback])) {
+            throw new InvalidArgumentException('Each lookback must be a different integer from 2 to 200.');
+        }
+        $seen[$lookback]=true;
+    }
+    $start=max($lookbacks);
+    $last=count($bars)-1;
+    $results=[];
+    foreach ($lookbacks as $lookback) {
+        $report=acts_backtest_replay($bars,$lookback,$capital,$feeBps,$slipBps,$start);
+        $results[]=[
+            'lookback'=>$lookback,
+            'ending_equity_minor'=>$report['ending_equity_minor'],
+            'net_pnl_minor'=>$report['net_pnl_minor'],
+            'fees_paid_minor'=>$report['fees_paid_minor'],
+            'max_close_to_close_drawdown_bps'=>$report['max_close_to_close_drawdown_bps'],
+            'fills_count'=>$report['fills_count'],
+            'open_units'=>$report['open_units'],
+            'cash_rejections'=>$report['cash_rejections'],
+        ];
+    }
+    return [
+        'mode'=>'offline_backtest_comparison','execution_allowed'=>false,'capital_minor'=>$capital,
+        'fee_bps'=>$feeBps,'slippage_bps'=>$slipBps,'warmup_rows'=>$start,'evaluation_rows'=>$last-$start+1,
+        'first_signal_candle_open_ms'=>$bars[$start]['time'],'last_candle_open_ms'=>$bars[$last]['time'],
+        'results'=>$results,
+    ];
 }
