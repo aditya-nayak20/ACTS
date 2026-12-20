@@ -106,3 +106,15 @@ The admin status page shows heartbeat, failed markets and stale-data warnings. O
 Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.0 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
 
 The staging workflow starts [Ollama in CPU-only Docker](https://docs.ollama.com/docker) bound to loopback and pulls [Qwen2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b). It sends a synthetic review with one database-approved candidate through the actual local adapter. Both an allowed suggestion and an explicit abstention are valid; an unavailable model, invalid response or wallet/order change fails the run. This is not a model-quality assessment, external market validation, a persistent staging deployment, or a test on the user's XAMPP PC. Live trading remains disabled and advisor opt-in is not changed for installations.
+
+### Windows/XAMPP local verification
+
+1. From the ACTS checkout in PowerShell, verify the XAMPP PHP executable first (adjust the path if needed):
+   ```powershell
+   & 'C:\xampp\php\php.exe' .\scripts\verify-local.php --php-only
+   ```
+2. Use a dedicated loopback **MySQL 8.0** database such as `acts_dev`, a dedicated password-protected ACTS account, and the regular `ACTS_DB_*` settings with `ACTS_ENV=local`. Do not use a production schema or the database root account. XAMPP distributions may ship [MariaDB](https://www.apachefriends.org/faq_windows.html) under the MySQL label; this project has not validated that engine. XAMPP PHP can be used separately from the database service. Keep database credentials local and out of chat, command history, and the repo.
+3. After backing up any existing demo database, explicitly apply migrations with `& 'C:\xampp\php\php.exe' .\private\migration\run.php`. Run the checker again without `--php-only` to verify the database, the recorded migration checksums and the current paper risk control. The checker does not alter any of them. Serve only `httpdocs` on loopback (see local setup above).
+4. Run the market worker once with `& 'C:\xampp\php\php.exe' .\scripts\market-worker.php`. Set up the host scheduler as described above under your local account. After the scheduled task has run, use `--require-worker` to check for a recent heartbeat and fresh market snapshots, and use [Get-ScheduledTaskInfo](https://learn.microsoft.com/powershell/module/scheduledtasks/get-scheduledtaskinfo) for the task's last result and next run. A manual heartbeat alone does not prove scheduling: wait for it to update on the next interval without another manual run.
+
+The Windows workflow checks the CLI toolchain on a hosted runner only. It does not install XAMPP, inspect your local database, register a task, or change paper/live settings.

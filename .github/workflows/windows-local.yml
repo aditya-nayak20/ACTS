@@ -1,0 +1,43 @@
+name: ACTS Windows preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-local.yml'
+      - 'scripts/verify-local.php'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, curl
+          coverage: none
+      - name: Verify Windows PHP and refuse a non-demo database before connecting
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          php -l scripts/verify-local.php
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = php scripts/verify-local.php --php-only
+          if ($LASTEXITCODE -ne 0 -or ($out -join "`n") -notmatch 'mysqli and curl available') {
+            throw 'Windows PHP preflight failed'
+          }
+          $out | Write-Output
+          $env:ACTS_ENV = 'local'
+          $env:ACTS_DB_HOST = '127.0.0.1'
+          $env:ACTS_DB_NAME = 'not_a_demo_schema'
+          $out = php scripts/verify-local.php 2>&1
+          if ($LASTEXITCODE -eq 0 -or ($out -join "`n") -notmatch 'only a loopback acts_dev demo database') {
+            throw 'A non-demo database was not rejected'
+          }
+          Write-Output 'PASS: real Windows PHP preflight, mysqli/curl, and non-demo DB rejection before connection.'
