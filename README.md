@@ -266,3 +266,7 @@ After setting `ACTS_ENV=local`, opt in with `ACTS_ENABLE_COINDCX_ACCOUNT_PROBE=1
 ## 10–15 day paper pilot evidence
 
 The Windows scheduler preview accepts `-Hours 240` (10 days) through `-Hours 360` (15 days), with the default still 24 hours; registration must be an explicit local action. Select opted-in plan IDs separately for paper checks; otherwise it only syncs. Admin Status → **Paper Pilot Evidence** displays up to 15 complete past UTC days of recorded cycle minutes, missing paper-check minutes, incomplete runs and unresolved runs. Multiple cycles in one minute count once for coverage. Sync-only runs and no recorded time cannot count as completed paper checks. This is diagnostic evidence, not proof of actual uptime, profit, or approval for live orders.
+
+## Offline live order lifecycle contract
+
+Run `php tests/live_order_contract.php`. This isolated fixture test models CoinDCX spot limit-order status, matches the recorded client order identity, validates exact bounded quantities, rejects inconsistent or regressing responses and holds uncertain orders for review instead of retrying. Exchange terminal status still requires independent trade/fee and wallet reconciliation. CoinDCX numeric JSON responses will require a separately verified lossless adapter. This is not a real order adapter, durable journal, live risk engine or activation path. See [CoinDCX spot reference](https://docs.coindcx.com/). Live remains locked OFF.

@@ -42,6 +42,7 @@ jobs:
           php tests/unit.php
           php tests/market_data.php
           php tests/coindcx_account_probe.php
+          php tests/live_order_contract.php
           php tests/backtest.php
           php tests/advanced_backtest.php
           php tests/developer_dashboard.php
