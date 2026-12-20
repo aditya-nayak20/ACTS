@@ -173,3 +173,8 @@ An automatic plan also needs its pair on the running market worker's list, a rec
 Open **Paper dashboard → Strategy comparison**, then select a quote currency and up to 31 UTC days. The page compares the signed-in owner's priced demo fills by market pair and strategy version. It shows buy and sell fill counts, fees charged, fee-adjusted realized P&L on sells, profitable sells divided by all sells (including break-even), and the largest peak-to-trough decline in cumulative realized P&L during the selected range. No sells is shown as N/A, not a zero win rate.
 
 PnL is attributed to the strategy recorded on the sell using the simulator's existing weighted cost, including allocated buy fees. Strategies may use shared inventory, so this is a historical activity comparison, not an isolated identical-data backtest or a valuation of open positions. No currency conversion or live returns are displayed.
+
+
+### Paper account risk alerts
+
+On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC daily risk, amount remaining, and a warning once 80% of either demo limit is used. At 100% the card explains which existing risk guard is reached. An unverified account snapshot is a warning, not zero usage. These are read-only dashboard notices, not new trade settings, push alerts or changes to the existing gate.

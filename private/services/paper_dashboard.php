@@ -45,3 +45,25 @@ function acts_paper_dashboard($db,array $session): ?array
         'paper_open'=>$control!==null && (int)$control['status']===1,'live'=>false,
     ];
 }
+
+function acts_paper_risk_indicator(int $used,int $cap): ?array
+{
+    if ($used<0 || $cap<1 || $cap>intdiv(PHP_INT_MAX,100)) { return null; }
+    // At small caps as well, this is ceil(80% of the limit), with no floating-point boundary.
+    $warningAt=$cap-intdiv($cap,5);
+    $state=$used>=$cap ? 'limit' : ($used>=$warningAt ? 'near' : 'normal');
+    $percent=$used>$cap ? '100%+' : intdiv($used*100,$cap).'%';
+    return ['state'=>$state,'used'=>$used,'cap'=>$cap,'warning_at'=>$warningAt,
+        'available'=>max(0,$cap-$used),'percent'=>$percent];
+}
+
+function acts_paper_risk_alerts(?array $scope): ?array
+{
+    if ($scope===null) { return null; }
+    foreach (['exposure','daily_loss','exposure_cap','daily_cap'] as $key) {
+        if (!isset($scope[$key]) || !is_int($scope[$key])) { return null; }
+    }
+    $exposure=acts_paper_risk_indicator($scope['exposure'],$scope['exposure_cap']);
+    $daily=acts_paper_risk_indicator($scope['daily_loss'],$scope['daily_cap']);
+    return $exposure!==null && $daily!==null ? ['exposure'=>$exposure,'daily'=>$daily] : null;
+}

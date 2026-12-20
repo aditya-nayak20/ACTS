@@ -4,7 +4,7 @@ if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!==
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/models/user.php';
 require __DIR__ . '/../private/services/strategy.php';
-require __DIR__ . '/../private/services/priced_paper.php';
+require __DIR__ . '/../private/services/paper_dashboard.php';
 
 function verify_account_risk(bool $ok,string $message): void
 {
@@ -49,6 +49,10 @@ verify_account_risk(($r['accepted']??false) &&
     acts_account_paper_risk($db,$b,'INR')['exposure']===710700 &&
     $buy($sb,$pair3,1,703)['reason']==='ACCOUNT_EXPOSURE_LIMIT',
     'Combined fixed, priced and reserved INR exposure did not cap the other pair.');
+$indicators=acts_paper_risk_alerts(acts_account_paper_risk($db,$b,'INR'));
+verify_account_risk($indicators['exposure']['state']==='near' && $indicators['exposure']['percent']==='94%' &&
+    $indicators['exposure']['available']===39300 && $indicators['daily']['state']==='normal',
+    'Dashboard warning did not reflect a genuine case with combined hold and exposure.');
 verify_account_risk(acts_priced_paper_buy($db,$sb,$usdt,$pairUsd,1,$key(704),$usd,$now)['filled'] &&
     acts_account_paper_risk($db,$b,'USDT')['exposure']===401 &&
     acts_account_paper_risk($db,$b,'INR')['exposure']===710700,
@@ -59,7 +63,8 @@ verify_account_risk(acts_priced_order_fill($db,$sb,$id,2,$key(705),$base,$now)['
     acts_account_paper_risk($db,$b,'INR')['exposure']===610600,'Partial settlement double-counted exposure or cancel did not release it.');
 
 mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=cash_minor+1 WHERE user=? AND pair=?',[$b,$pair1]);
-verify_account_risk($buy($sb,$pair3,1,706)['reason']==='ACCOUNT_RISK_UNVERIFIED',
+verify_account_risk(acts_paper_risk_alerts(acts_account_paper_risk($db,$b,'INR'))===null &&
+    $buy($sb,$pair3,1,706)['reason']==='ACCOUNT_RISK_UNVERIFIED',
     'Unverified balance in another INR pair did not fail closed.');
 mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=cash_minor-1 WHERE user=? AND pair=?',[$b,$pair1]);
 

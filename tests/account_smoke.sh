@@ -70,6 +70,9 @@ dashboard=http://127.0.0.1:8092/paper-dashboard.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=simulate "$dashboard")" == 405 ]]
 curl --fail --silent --cookie "$work/a" "$dashboard?user=2" >"$work/dashboard"
 grep -Fq 'Paper trading dashboard' "$work/dashboard"
+grep -Fq 'INR account risk alerts' "$work/dashboard"
+grep -Fq 'USDT account risk alerts' "$work/dashboard"
+grep -Fq 'Below warning level' "$work/dashboard"
 grep -Fq 'No INR wallets yet.' "$work/dashboard"
 grep -Fq 'No USDT wallets yet.' "$work/dashboard"
 echo 'PASS: read-only paper dashboard renders for its signed-in owner and rejects anonymous access and POST.'

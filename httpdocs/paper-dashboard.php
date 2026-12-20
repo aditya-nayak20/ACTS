@@ -43,12 +43,34 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 </form></section>
 <?php if ($dash['review']): ?><p class="review" role="alert">Some paper balances need reconciliation. Check the affected wallets before relying on their totals.</p><?php endif; ?>
 <p>Balances are separate for each pair. Realized P&amp;L is from settled sells after fees; open positions are not valued here.</p>
+<p>Risk alerts appear at 80% of each currency's account limit. Daily usage is calculated on the UTC day.</p>
 <?php foreach ($dash['groups'] as $currency=>$rows): ?>
 <section aria-labelledby="group-<?=acts_dashboard_html($currency)?>">
 <h2 id="group-<?=acts_dashboard_html($currency)?>"><?=acts_dashboard_html($currency)?> demo wallets</h2>
-<?php $scope=$dash['limits'][$currency]; if ($scope!==null): ?>
-<p>Account committed exposure: <?=acts_dashboard_money($scope['exposure'])?> / <?=acts_dashboard_money($scope['exposure_cap'])?>
- · UTC daily risk used: <?=acts_dashboard_money($scope['daily_loss'])?> / <?=acts_dashboard_money($scope['daily_cap'])?></p>
+<?php $alerts=acts_paper_risk_alerts($dash['limits'][$currency]); if ($alerts!==null): ?>
+<div class="risk-grid" aria-label="<?=acts_dashboard_html($currency)?> account risk alerts">
+<?php foreach ($alerts as $kind=>$meter):
+    $title=$kind==='exposure' ? 'Committed exposure' : 'UTC daily risk';
+    $status=['normal'=>'Below warning level','near'=>'Near limit','limit'=>'Limit reached'][$meter['state']];
+    $label=$currency.' '.$title;
+?>
+<article class="risk-meter <?=acts_dashboard_html($meter['state'])?>">
+<h3><?=acts_dashboard_html($title)?></h3>
+<p><strong><?=acts_dashboard_html($status)?></strong> · <?=acts_dashboard_html($meter['percent'])?> used</p>
+<meter min="0" max="<?=$meter['cap']?>" high="<?=$meter['warning_at']?>" optimum="0"
+    value="<?=min($meter['used'],$meter['cap'])?>" aria-label="<?=acts_dashboard_html($label)?>">
+    <?=acts_dashboard_html($meter['percent'])?>
+</meter>
+<p><?=acts_dashboard_money($meter['used'])?> / <?=acts_dashboard_money($meter['cap'])?>
+    · <?=acts_dashboard_money($meter['available'])?> remaining</p>
+<?php if ($meter['state']==='limit'): ?>
+<p role="alert"><?= $kind==='exposure' ? 'Orders that increase exposure are blocked.' : 'New demo fills are blocked by the daily risk guard.' ?></p>
+<?php elseif ($meter['state']==='near'): ?>
+<p role="status">New orders still need to pass all risk checks.</p>
+<?php endif; ?>
+</article>
+<?php endforeach; ?>
+</div>
 <?php else: ?><p class="review" role="alert">Account-wide risk could not be verified. New fills are blocked.</p><?php endif; ?>
 <?php if (!$rows): ?><p>No <?=acts_dashboard_html($currency)?> wallets yet.</p><?php endif; ?>
 <div class="wallet-grid">

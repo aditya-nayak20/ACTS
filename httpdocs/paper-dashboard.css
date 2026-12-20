@@ -12,3 +12,10 @@
 .review { padding:.55rem .75rem; background:#fff4de; color:#664208; border-radius:.5rem; }
 .report-filters { grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); align-items:end; }
 .report-filters select { width:100%; font:inherit; padding:.55rem; border:1px solid #9aaed4; border-radius:.45rem; background:white; color:#172645; }
+
+.risk-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.8rem; margin:.75rem 0; }
+.risk-meter { min-width:0; padding:.75rem; border:1px solid #cbd9f3; border-radius:.7rem; }
+.risk-meter h3,.risk-meter p { margin:.2rem 0; }
+.risk-meter meter { width:100%; height:.75rem; }
+.risk-meter.near { background:#fff4de; color:#664208; border-color:#e3be6c; }
+.risk-meter.limit { background:#fbe6e6; color:#751e1e; border-color:#dc9494; }
