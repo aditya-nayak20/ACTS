@@ -56,10 +56,12 @@ function acts_openrouter_slot(string $raw,int $slots): int
     return $slot;
 }
 
-function acts_openrouter_review_slot(string $quote,int $slots): int
+/* Single fixed HTTPS endpoint and payload builder; no caller-supplied URL or model. */
+function acts_openrouter_exchange(string $key,string $quote,int $slots): array
 {
-    $key=acts_openrouter_key();
-    if ($key===null || !extension_loaded('curl')) { throw new RuntimeException('Free advisor is off.'); }
+    if (preg_match('/\A[!-~]{16,256}\z/',$key)!==1 || !extension_loaded('curl')) {
+        throw new RuntimeException('Free advisor is off.');
+    }
     $payload=json_encode(acts_openrouter_payload($quote,$slots),JSON_THROW_ON_ERROR);
     $request=curl_init('https://openrouter.ai/api/v1/chat/completions');
     $response='';
@@ -77,6 +79,14 @@ function acts_openrouter_review_slot(string $quote,int $slots): int
     $ok=curl_exec($request);
     $status=curl_getinfo($request,CURLINFO_RESPONSE_CODE);
     curl_close($request);
-    if ($ok===false || $status!==200) { throw new RuntimeException('Free OpenRouter unavailable.'); }
-    return acts_openrouter_slot($response,$slots);
+    return ['connected'=>$ok!==false,'status'=>$status,'body'=>$response];
+}
+
+function acts_openrouter_review_slot(string $quote,int $slots): int
+{
+    $key=acts_openrouter_key();
+    if ($key===null) { throw new RuntimeException('Free advisor is off.'); }
+    $response=acts_openrouter_exchange($key,$quote,$slots);
+    if (!$response['connected'] || $response['status']!==200) { throw new RuntimeException('Free OpenRouter unavailable.'); }
+    return acts_openrouter_slot($response['body'],$slots);
 }

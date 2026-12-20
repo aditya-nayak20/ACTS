@@ -183,3 +183,8 @@ On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC dail
 ### Setup check for local paper operation
 
 Open **Admin Status → Setup check** from an admin session. The view checks the PHP and MySQL versions, recorded migration checksums, paper stop, recent market worker status, automatic configuration of the current server process, and whether the optional OpenRouter key is configured. It shows no credentials, makes no external provider call, and changes nothing. A heartbeat is not proof that a scheduler is installed, and a configured key is not proof that the real API works. The parallel CLI checker shares the same migration-history check.
+
+
+#### Test the Free API connection
+
+After setting OpenRouter's two local environment variables, an admin can open **Admin Status → Setup check → Test the OpenRouter Free connection** and run one test. The CLI alternative is `php scripts/check-openrouter.php --probe`. Nothing is sent until one of these explicit actions is taken with a configured key. The request uses the same free-only router and zero-price validation as the advisor, with fixed synthetic input and no account or trading data. The result distinguishes local setup, denied access, free quota, route availability and a verified zero-cost reply; no upstream response body or secret is displayed. It does not enable any trading.

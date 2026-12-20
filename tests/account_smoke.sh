@@ -109,6 +109,18 @@ curl --fail --silent --cookie "$work/c" "$check" >"$work/setup"
 grep -Fq 'ACTS setup check' "$work/setup"
 grep -Fq 'Recorded checksums match this checkout' "$work/setup"
 grep -Fq 'Not needed for normal paper trading.' "$work/setup"
+probe=http://127.0.0.1:8092/openrouter-check.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$probe")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$probe")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=probe "$probe")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$probe" >"$work/probe"
+grep -Fq 'No connection test in this session yet.' "$work/probe"
+probe_token=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/probe" | head -1)
+[[ ${#probe_token} -eq 64 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data "action=probe&csrf=$probe_token" "$probe")" == 303 ]]
+curl --fail --silent --cookie "$work/c" "$probe" >"$work/probe"
+grep -Fq 'OpenRouter is off. No request was sent.' "$work/probe"
+echo 'PASS: admin-only probe, CSRF checks and no request when the provider is off.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

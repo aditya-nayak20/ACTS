@@ -43,6 +43,7 @@ jobs:
           php tests/market_data.php
           php tests/backtest.php
           php tests/openrouter_review.php
+          php tests/openrouter_probe.php
           php scripts/backtest.php tests/fixtures/backtest_demo.csv 2 100.00 100 100 > /tmp/acts-backtest-demo.json
       - name: Apply fresh migrations and verify rerun
         shell: bash
