@@ -7,7 +7,7 @@ require __DIR__ . '/../private/services/auto_paper.php';
 require __DIR__ . '/../private/services/auto_paper_dry_run.php';
 require __DIR__ . '/../private/services/auto_paper_batch.php';
 require __DIR__ . '/../private/services/paper_cycle.php';
-require __DIR__ . '/../private/services/market_worker.php';
+require_once __DIR__ . '/../private/services/market_worker.php';
 
 function verify_auto(bool $ok,string $message): void
 {
