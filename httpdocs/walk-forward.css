@@ -1,0 +1,6 @@
+.walk-form { grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); align-items:end; }
+.walk-form input { width:100%; min-width:0; }
+.walk-form p { margin:0; }
+.walk-form code { overflow-wrap:anywhere; }
+.walk-form .walk-full { grid-column:1/-1; }
+.walk-form button { justify-self:start; }

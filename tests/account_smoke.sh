@@ -121,6 +121,24 @@ probe_token=$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/probe
 curl --fail --silent --cookie "$work/c" "$probe" >"$work/probe"
 grep -Fq 'OpenRouter is off. No request was sent.' "$work/probe"
 echo 'PASS: admin-only probe, CSRF checks and no request when the provider is off.'
+walk=http://127.0.0.1:8092/walk-forward.php
+grep -Fq 'href="walk-forward.php"' "$work/dashboard"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$walk")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=run "$walk")" == 403 ]]
+curl --fail --silent --cookie "$work/a" "$walk" >"$work/walk"
+walk_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/walk" | head -1)"
+[[ ${#walk_token} -eq 64 ]]
+walk_fields=(-F "csrf=$walk_token" -F lookbacks=2,3 -F capital=100.00 -F fee=100 -F slip=100 -F calibration=5 -F test=2)
+curl --fail --silent --cookie "$work/a" "${walk_fields[@]}" \
+     -F 'candles=@tests/fixtures/walk_forward_demo.csv' "$walk" >"$work/walk.result"
+grep -Fq 'Test windows: 2' "$work/walk.result"
+grep -Fq 'Test window 2' "$work/walk.result"
+curl --fail --silent --cookie "$work/b" "$walk" >"$work/walk.other"
+if grep -Fq 'Test windows: 2' "$work/walk.other"; then echo 'Backtest results exposed to another session.' >&2; exit 1; fi
+printf 'not a candle CSV\n' >"$work/bad.csv"
+[[ "$(curl --silent --output "$work/walk.bad" --write-out '%{http_code}' --cookie "$work/a" "${walk_fields[@]}" -F "candles=@$work/bad.csv" "$walk")" == 422 ]]
+grep -Fq 'CSV header must be' "$work/walk.bad"
+echo 'PASS: signed-in walk-forward upload, private transient results, CSRF and malformed CSV rejection.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'
