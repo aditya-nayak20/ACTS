@@ -31,6 +31,15 @@ function acts_verify_migration($db, int $step): bool
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'
             AND COLUMN_NAME = 'data_source' AND COLUMN_TYPE = 'varchar(32)' AND IS_NULLABLE = 'YES'") === 1;
     }
+    if ($step === 3) {
+        $count = acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user'
+            AND COLUMN_NAME IN ('id','user','status','created','created_at','modified','modified_at','by','email','display_name','password_hash','role')");
+        $key = acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user'
+            AND INDEX_NAME='uq_user_email' AND COLUMN_NAME='email' AND NON_UNIQUE=0");
+        return (int) $count === 12 && (int) $key === 1;
+    }
     return false;
 }
 
@@ -83,7 +92,7 @@ try {
     if ((int) acts_scalar($db, "SELECT GET_LOCK('$lock', 0)") !== 1) {
         throw new RuntimeException('Another migration runner is active.');
     }
-    $files = ['20261220_001_create_market.sql', '20261220_002_add_market_source.sql'];
+    $files = ['20261220_001_create_market.sql', '20261220_002_add_market_source.sql', '20261220_003_create_user.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -122,7 +131,9 @@ try {
     if (($completed === 0 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'") > 0)
         || ($completed < 2 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
-           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market' AND COLUMN_NAME = 'data_source'") > 0)) {
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market' AND COLUMN_NAME = 'data_source'") > 0)
+        || ($completed < 3 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
     for ($i = $completed; $i < count($files); $i++) {

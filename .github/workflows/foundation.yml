@@ -1,5 +1,5 @@
 name: ACTS foundation
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -36,16 +36,18 @@ jobs:
           coverage: none
       - name: Lint and test paper policy
         run: |
-          find httpdocs private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          find httpdocs private tests scripts -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/unit.php
       - name: Apply fresh migrations and verify rerun
         shell: bash
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_002_add_market_source.sql' first.log
+          grep -F 'Applied and verified 20261220_003_create_user.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
+      - name: Check two-user login and isolation
+        run: bash tests/account_smoke.sh
       - name: Refuse a changed historical file
         shell: bash
         run: |

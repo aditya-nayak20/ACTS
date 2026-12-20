@@ -1,0 +1,17 @@
+CREATE TABLE app_user (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  display_name VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(24) NOT NULL DEFAULT 'user',
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_user_email (email),
+  KEY ix_user_owner_status (user, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

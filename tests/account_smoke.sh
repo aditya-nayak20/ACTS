@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work="$(mktemp -d)"
+server=
+cleanup() {
+  if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+a="$(openssl rand -hex 16)"
+b="$(openssl rand -hex 16)"
+printf '%s\n' "$a" | php scripts/create-demo-user.php a@example.invalid 'Demo Alpha'
+printf '%s\n' "$b" | php scripts/create-demo-user.php b@example.invalid 'Demo Beta'
+php -S 127.0.0.1:8092 -t httpdocs >"$work/server.log" 2>&1 &
+server=$!
+url=http://127.0.0.1:8092/account.php
+for _ in {1..20}; do
+  if curl --fail --silent "$url" >/dev/null; then break; fi
+  sleep 1
+done
+login() {
+  local key="$1" pass="$2" token code
+  curl --fail --silent --cookie-jar "$work/$key" "$url" >"$work/$key.html"
+  token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/$key.html" | head -1)"
+  [[ ${#token} -eq 64 ]]
+  printf '%s' "$pass" >"$work/$key.input"
+  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/$key" \
+     --cookie-jar "$work/$key" --data-urlencode action=login --data-urlencode "csrf=$token" \
+     --data-urlencode "email=$key@example.invalid" --data-urlencode "password@$work/$key.input" "$url")"
+  [[ "$code" == 303 ]]
+}
+login a "$a"
+login b "$b"
+curl --fail --silent --cookie "$work/a" "$url?user=2&id=2" > "$work/a.result"
+curl --fail --silent --cookie "$work/b" "$url?user=1&id=1" > "$work/b.result"
+grep -Fq 'a@example.invalid' "$work/a.result"
+if grep -Fq 'b@example.invalid' "$work/a.result"; then echo 'User isolation failed' >&2; exit 1; fi
+grep -Fq 'b@example.invalid' "$work/b.result"
+if grep -Fq 'a@example.invalid' "$work/b.result"; then echo 'User isolation failed' >&2; exit 1; fi
+code="$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=logout "$url")"
+[[ "$code" == 403 ]]
+curl --fail --silent "$url?user=1&id=1" > "$work/anon.result"
+if grep -Fq 'a@example.invalid' "$work/anon.result"; then echo 'User isolation failed' >&2; exit 1; fi
+echo 'PASS: two separate sessions, self-only account view, anonymous isolation, CSRF rejection.'
