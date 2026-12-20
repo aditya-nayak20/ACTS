@@ -32,3 +32,13 @@ foreach ([
 $out=acts_advisor_select(true,'fresh','INR',[2],static function(array $in):string { throw new RuntimeException('test outage'); });
 verify_advisor($out['reason']==='MODEL_UNAVAILABLE','Provider outage not handled.');
 echo "PASS: advisor gate, minimized prompt, approved output only, outage and no execution.\n";
+
+if (acts_ollama_normalize_choice('{"strategy_id":7}',[7])!=='{"strategy_id":7,"reason":"approved_candidate"}' ||
+    acts_ollama_normalize_choice('{"strategy_id":null}',[7])!=='{"strategy_id":null,"reason":"abstain"}' ||
+    acts_ollama_normalize_choice('{"strategy_id":"7"}',[7])!=='' ||
+    acts_ollama_normalize_choice('{"strategy_id":8}',[7])!=='' ||
+    acts_ollama_normalize_choice('{"strategy_id":7,"side":"buy"}',[7])!=='') {
+    fwrite(STDERR,"Ollama response normalization was not fail-closed.\n");
+    exit(1);
+}
+echo "PASS: Ollama response normalization rejects unknown, string and extra fields.\n";

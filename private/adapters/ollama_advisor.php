@@ -22,12 +22,12 @@ function acts_ollama_choose(array $input): string
         $ids!==array_values(array_filter($ids,static fn($id)=>is_int($id) && $id>0))) {
         throw new RuntimeException('Invalid local candidate list.');
     }
+    // Ask the small model for one decision; code supplies the corresponding reason.
     $schema=['type'=>'object','properties'=>[
-        'strategy_id'=>['enum'=>[...$ids,null]],
-        'reason'=>['type'=>'string','enum'=>['approved_candidate','abstain']]],
-        'required'=>['strategy_id','reason'],'additionalProperties'=>false];
+        'strategy_id'=>['type'=>['integer','null'],'enum'=>[...$ids,null]]],
+        'required'=>['strategy_id'],'additionalProperties'=>false];
     $payload=json_encode(['model'=>$model,'stream'=>false,'format'=>$schema,
-        'system'=>'This is a non-executing fictional paper review. Select one of the listed candidate IDs only if suitable for review, or abstain. For a listed ID, use reason approved_candidate. For null, use reason abstain. Never return financial recommendations, order instructions, parameters, or free text.',
+        'system'=>'This is a fictional paper review. Output one JSON object with the key strategy_id. Copy one listed candidate ID as an integer, or output null to abstain. No other keys.',
         'prompt'=>json_encode($input,JSON_THROW_ON_ERROR),
         'options'=>['temperature'=>0,'num_predict'=>120]],JSON_THROW_ON_ERROR);
     $curl=curl_init('http://127.0.0.1:11434/api/generate');
@@ -49,5 +49,15 @@ function acts_ollama_choose(array $input): string
     if (!is_array($raw) || ($raw['done']??null)!==true || !is_string($raw['response']??null)) {
         throw new RuntimeException('Invalid local provider response.');
     }
-    return $raw['response'];
+    return acts_ollama_normalize_choice($raw['response'],$ids);
+}
+
+function acts_ollama_normalize_choice(string $raw,array $ids): string
+{
+    if (strlen($raw)>1024) { return ''; }
+    $choice=json_decode($raw,true,8);
+    if (!is_array($choice) || count($choice)!==1 || !array_key_exists('strategy_id',$choice)) { return ''; }
+    $id=$choice['strategy_id'];
+    if ($id!==null && (!is_int($id) || !in_array($id,$ids,true))) { return ''; }
+    return json_encode(['strategy_id'=>$id,'reason'=>$id===null ? 'abstain' : 'approved_candidate'],JSON_THROW_ON_ERROR);
 }
