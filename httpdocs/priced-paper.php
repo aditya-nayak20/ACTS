@@ -87,4 +87,4 @@ function acts_priced_html(mixed $v): string { return htmlspecialchars((string)$v
 </section>
 <?php endforeach; ?>
 <h2>Recent priced fills</h2><ul><?php foreach($fills as $f): $quote=acts_priced_market_policy($f['pair'])['quote'] ?? '?'; ?><li><?=acts_priced_html($f['pair'])?> · <?=acts_priced_html(strtoupper($f['side']))?> · <?=(int)$f['lots']?> lots · <?=acts_priced_html($quote)?> <?=acts_priced_html(acts_demo_amount((int)$f['notional_minor']))?> before fee<?php if ($f['side']==='sell'): ?> · P&amp;L <?=acts_priced_html($quote)?> <?=acts_priced_html(acts_demo_amount((int)$f['notional_minor']-(int)$f['fee_minor']-(int)$f['released_cost_minor']))?><?php endif; ?> · candle <?=gmdate('Y-m-d H:i',intdiv((int)$f['candle_open_ms'],1000))?> UTC</li><?php endforeach; ?></ul>
-<p><a href="paper.php">Fixed-price demo</a></p></main></body></html>
+<p><a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper.php">Fixed-price demo</a></p></main></body></html>

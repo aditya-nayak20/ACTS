@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../private/config/db.php';
+require __DIR__ . '/../private/services/local_session.php';
+require __DIR__ . '/../private/services/paper_dashboard.php';
+
+acts_local_session();
+header('Cache-Control: private, no-store');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET')!=='GET') { header('Allow: GET'); http_response_code(405); exit('Read only.'); }
+if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
+try {
+    $db=acts_app_db();
+    $dash=acts_paper_dashboard($db,$_SESSION);
+    mysqli_close($db);
+    if ($dash===null) { http_response_code(403); exit('Access denied.'); }
+} catch (Throwable $e) { http_response_code(503); exit('Paper dashboard unavailable.'); }
+
+function acts_dashboard_html(mixed $v): string { return htmlspecialchars((string)$v,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
+function acts_dashboard_money(?int $v): string { return $v===null ? 'Review required' : acts_demo_amount($v); }
+?>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACTS Paper Dashboard</title>
+<link rel="stylesheet" href="status.css"><link rel="stylesheet" href="paper-dashboard.css">
+</head>
+<body><main class="paper-dashboard">
+<header>
+<p class="badge">FICTIONAL FUNDS · READ ONLY</p>
+<h1>Paper trading dashboard</h1>
+<p><?= $dash['paper_open'] ? 'Paper checks are open.' : 'Paper entries paused.' ?> Live trading is disabled.</p>
+<nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="account.php">My account</a></nav>
+</header>
+<?php if ($dash['review']): ?><p class="review" role="alert">Some paper balances need reconciliation. Check the affected wallets before relying on their totals.</p><?php endif; ?>
+<p>Balances are separate for each pair. Realized P&amp;L is from settled sells after fees; open positions are not valued here.</p>
+<?php foreach ($dash['groups'] as $currency=>$rows): ?>
+<section aria-labelledby="group-<?=acts_dashboard_html($currency)?>">
+<h2 id="group-<?=acts_dashboard_html($currency)?>"><?=acts_dashboard_html($currency)?> demo wallets</h2>
+<?php if (!$rows): ?><p>No <?=acts_dashboard_html($currency)?> wallets yet.</p><?php endif; ?>
+<div class="wallet-grid">
+<?php foreach ($rows as $w): ?>
+<article class="wallet">
+<h3><?=acts_dashboard_html($w['pair'])?></h3>
+<?php if (!$w['verified']): ?><p class="review">Wallet check failed.</p><?php endif; ?>
+<dl>
+<dt>Total cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['cash']))?></dd>
+<dt>Available cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['available_cash']))?></dd>
+<dt>Reserved cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['cash_held']))?></dd>
+<dt>Available lots</dt><dd><?=acts_dashboard_html($w['available_lots'] ?? 'Review required')?></dd>
+<dt>Reserved lots</dt><dd><?=$w['lots_held']?></dd>
+<dt>Total fees</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['fees']))?></dd>
+<dt>Realized P&amp;L</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['pnl']))?></dd>
+<dt>Open orders</dt><dd><?=$w['open_orders']?></dd>
+</dl>
+</article>
+<?php endforeach; ?>
+</div></section>
+<?php endforeach; ?>
+<?php if ($dash['wallets_truncated']): ?><p>Showing the first 50 wallets by pair.</p><?php endif; ?>
+<section aria-labelledby="open-orders"><h2 id="open-orders">Open orders</h2>
+<?php if (!$dash['orders']): ?><p>No open orders.</p><?php else: ?><ul class="dash-list">
+<?php foreach ($dash['orders'] as $o): ?>
+<li><strong>#<?=(int)$o['id']?> <?=acts_dashboard_html($o['pair'])?> <?=acts_dashboard_html(strtoupper($o['side']))?></strong>
+<span><?=(int)$o['remaining_lots']?> of <?=(int)$o['lots']?> lots remaining</span></li>
+<?php endforeach; ?></ul><?php endif; ?>
+<?php if ($dash['orders_truncated']): ?><p>Showing the 50 most recent open orders.</p><?php endif; ?>
+</section>
+<section aria-labelledby="recent-fills"><h2 id="recent-fills">Recent priced demo fills</h2>
+<?php if (!$dash['fills']): ?><p>No priced fills yet.</p><?php else: ?><ul class="dash-list">
+<?php foreach ($dash['fills'] as $f): ?>
+<li><strong>#<?=(int)$f['id']?> <?=acts_dashboard_html($f['pair'])?> <?=acts_dashboard_html(strtoupper($f['side']))?></strong>
+<span><?=(int)$f['lots']?> lots · fee <?=acts_dashboard_html(acts_dashboard_money((int)$f['fee_minor']))?></span></li>
+<?php endforeach; ?></ul><?php endif; ?>
+</section>
+</main></body></html>

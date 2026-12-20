@@ -14,8 +14,11 @@ function PricedOrders($db,array $filters): array
 {
     $owner=(int)($filters['owner']??0);
     if ($owner<1) { return []; }
+    $open=($filters['open_only']??false)===true;
+    $where=$open ? ' AND status=3' : '';
+    $limit=$open ? 51 : 50;
     $r=mysqli_execute_query($db,"SELECT id,status,pair,side,lots,remaining_lots,limit_micros,hold_per_lot
-        FROM app_priced_order WHERE user=? ORDER BY (status=3) DESC,id DESC LIMIT 50",[$owner]);
+        FROM app_priced_order WHERE user=?$where ORDER BY (status=3) DESC,id DESC LIMIT $limit",[$owner]);
     return mysqli_fetch_all($r,MYSQLI_ASSOC);
 }
 

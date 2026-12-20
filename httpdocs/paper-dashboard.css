@@ -1,0 +1,12 @@
+.paper-dashboard { width: min(100%, 64rem); }
+.paper-dashboard h1 { font-size: clamp(1.75rem, 6vw, 3rem); line-height: 1.12; }
+.paper-dashboard h2 { margin-block: 1.5rem .65rem; }
+.paper-dashboard nav { display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; }
+.wallet-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:.8rem; }
+.wallet { min-width:0; padding:1rem; border:1px solid #d8e3ff; border-radius:.85rem; background:#f8faff; }
+.wallet h3 { margin:0 0 .5rem; overflow-wrap:anywhere; }
+.wallet dl { margin:0; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.3rem .75rem; }
+.wallet dd { text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.dash-list { list-style:none; padding:0; }
+.dash-list li { display:flex; flex-wrap:wrap; gap:.2rem 1rem; justify-content:space-between; padding:.45rem 0; border-bottom:1px solid #d8e3ff; overflow-wrap:anywhere; }
+.review { padding:.55rem .75rem; background:#fff4de; color:#664208; border-radius:.5rem; }

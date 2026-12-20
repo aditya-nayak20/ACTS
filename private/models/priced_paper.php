@@ -11,6 +11,32 @@ function PricedWallets($db,array $f): array
 {
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
+    if (($f['summary']??false)===true) {
+        $r=mysqli_execute_query($db,"SELECT w.pair,w.cash_minor,w.lots,
+            COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.filled_lots,0) filled_lots,
+            COALESCE(f.total_fees,0) total_fees,COALESCE(f.realized_pnl,0) realized_pnl,
+            COALESCE(o.cash_held,0) cash_held,COALESCE(o.lots_held,0) lots_held,
+            COALESCE(o.open_count,0) open_count
+            FROM app_priced_wallet w
+            LEFT JOIN (
+                SELECT pair,
+                    SUM(IF(side='buy',-CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED),
+                        CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED))) cash_delta,
+                    SUM(IF(side='buy',CAST(lots AS SIGNED),-CAST(lots AS SIGNED))) filled_lots,
+                    SUM(fee_minor) total_fees,
+                    SUM(IF(side='sell',CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED)-
+                        CAST(released_cost_minor AS SIGNED),0)) realized_pnl
+                FROM app_priced_fill WHERE user=? AND status=4 GROUP BY pair
+            ) f ON f.pair=w.pair
+            LEFT JOIN (
+                SELECT pair,
+                    SUM(IF(side='buy',remaining_lots*hold_per_lot,0)) cash_held,
+                    SUM(IF(side='sell',remaining_lots,0)) lots_held,COUNT(*) open_count
+                FROM app_priced_order WHERE user=? AND status=3 GROUP BY pair
+            ) o ON o.pair=w.pair
+            WHERE w.user=? AND w.status=1 ORDER BY w.pair LIMIT 51",[$owner,$owner,$owner]);
+        return mysqli_fetch_all($r,MYSQLI_ASSOC);
+    }
     $r=mysqli_execute_query($db,'SELECT pair,cash_minor,lots FROM app_priced_wallet WHERE user=? AND status=1 ORDER BY id DESC LIMIT 11',[$owner]);
     return mysqli_fetch_all($r,MYSQLI_ASSOC);
 }

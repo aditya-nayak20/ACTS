@@ -63,6 +63,7 @@ jobs:
           php tests/priced_paper.php
           php tests/priced_usdt.php
           php tests/priced_orders.php
+          php tests/paper_dashboard.php
           php tests/strategy_builder.php
           php tests/market_worker.php
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi

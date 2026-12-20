@@ -118,3 +118,8 @@ The staging workflow starts [Ollama in CPU-only Docker](https://docs.ollama.com/
 4. Run the market worker once with `& 'C:\xampp\php\php.exe' .\scripts\market-worker.php`. Set up the host scheduler as described above under your local account. After the scheduled task has run, use `--require-worker` to check for a recent heartbeat and fresh market snapshots, and use [Get-ScheduledTaskInfo](https://learn.microsoft.com/powershell/module/scheduledtasks/get-scheduledtaskinfo) for the task's last result and next run. A manual heartbeat alone does not prove scheduling: wait for it to update on the next interval without another manual run.
 
 The Windows workflow checks the CLI toolchain on a hosted runner only. It does not install XAMPP, inspect your local database, register a task, or change paper/live settings.
+
+
+### Paper Trading Dashboard
+
+Open `paper-dashboard.php` from **My account** or the priced simulator. This read-only view groups your priced demo wallets by INR and USDT; it never combines the currencies or the separate fixed-price demo wallet. It shows settled and available cash, reserved cash and lots, total fees, realized net P&L, open orders and recent fills. Realized P&L is from settled sells with fees and weighted purchase cost included. Open positions are not marked to market. Wallet discrepancies are flagged, and available balances and P&L are withheld for affected wallets.

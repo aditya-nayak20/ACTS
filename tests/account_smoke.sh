@@ -65,6 +65,14 @@ strategies=http://127.0.0.1:8092/strategies.php
   fi
   [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=create "$strategies")" == 403 ]]
   echo 'PASS: reviewer-only Strategy Builder and history UI; strategy POST rejects missing CSRF.'
+dashboard=http://127.0.0.1:8092/paper-dashboard.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$dashboard")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=simulate "$dashboard")" == 405 ]]
+curl --fail --silent --cookie "$work/a" "$dashboard?user=2" >"$work/dashboard"
+grep -Fq 'Paper trading dashboard' "$work/dashboard"
+grep -Fq 'No INR wallets yet.' "$work/dashboard"
+grep -Fq 'No USDT wallets yet.' "$work/dashboard"
+echo 'PASS: read-only paper dashboard renders for its signed-in owner and rejects anonymous access and POST.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'
