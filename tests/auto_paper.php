@@ -99,7 +99,8 @@ mysqli_close($otherDb);
 $batch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
 $repeatBatch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
 verify_auto($batch['state']==='COMPLETE' && $batch['checked']===2 && $batch['demo_fills']===1 &&
-    $batch['plans'][0]['reason']==='ALREADY_SIMULATED' && $batch['plans'][1]['filled']===true &&
+    $batch['plans'][0]['reason']==='ALREADY_SIMULATED' && $batch['plans'][0]['new_fill']===false &&
+    $batch['plans'][1]['new_fill']===true &&
     $repeatBatch['demo_fills']===0 && !$batch['live'],'Batch ignored selected plans or duplicated a same-candle fill.');
 $next=$now+60000;
 $sell=$quote($next,['39000.00','41000.00','40000.00']);
