@@ -123,3 +123,10 @@ The Windows workflow checks the CLI toolchain on a hosted runner only. It does n
 ### Paper Trading Dashboard
 
 Open `paper-dashboard.php` from **My account** or the priced simulator. This read-only view groups your priced demo wallets by INR and USDT; it never combines the currencies or the separate fixed-price demo wallet. It shows settled and available cash, reserved cash and lots, total fees, realized net P&L, open orders and recent fills. Realized P&L is from settled sells with fees and weighted purchase cost included. Open positions are not marked to market. Wallet discrepancies are flagged, and available balances and P&L are withheld for affected wallets.
+
+
+### 24-hour paper reliability drill
+
+The foundation workflow runs 1,440 synthetic minute ticks at accelerated speed against disposable MySQL. It simulates CoinDCX feed outages and checks that a fresh price is required for paper fills. At the 12-hour checkpoint, it backs up an open partially filled order and an interrupted worker, restores the backup into a separate empty database, and finishes the same paper timeline on both copies. The end states must match for INR/USDT balances, open-order holds, fill history, fees, realized P&L, and worker recovery. CI never posts real orders, and the temporary fixture backup is deleted rather than uploaded.
+
+This is a virtual-day replay, not a 24-hour real-time uptime test, exchange test, scheduler test on the owner's PC, or proof of real-clock daily-limit rollover.

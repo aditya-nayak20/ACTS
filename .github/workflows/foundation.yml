@@ -83,3 +83,9 @@ jobs:
           ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           ACTS_CI_ROOT_PASSWORD: acts-ci-root
         run: bash tests/upgrade_restore.sh
+
+      - name: Verify 24-hour synthetic paper timeline and checkpoint restore
+        env:
+          ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          ACTS_CI_ROOT_PASSWORD: acts-ci-root
+        run: bash tests/paper_soak.sh
