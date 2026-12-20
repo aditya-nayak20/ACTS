@@ -7,6 +7,7 @@ on:
       - 'scripts/verify-local.php'
       - 'scripts/install-paper-scheduler.ps1'
       - 'scripts/paper-cycle.php'
+      - 'scripts/install-backup-scheduler.ps1'
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,3 +62,12 @@ jobs:
           try { & ./scripts/install-paper-scheduler.ps1 -PlanIds 12,12 | Out-Null } catch { $refused = $true }
           if (-not $refused) { throw 'Duplicate plan IDs accepted.' }
           Write-Output 'PASS: Windows scheduler preview defaults to sync only, validates demo IDs and never registers.'
+
+      - name: Verify the Windows backup scheduler installer preview
+        shell: pwsh
+        run: |
+          $backup = & ./scripts/install-backup-scheduler.ps1 | ConvertFrom-Json
+          if ($backup.registered -or $backup.liveTrading -or $backup.mode -ne 'daily local backup') {
+            throw 'Backup scheduler preview is unsafe or malformed.'
+          }
+          Write-Output 'PASS: backup scheduler preview does not register a task.'

@@ -186,7 +186,10 @@ grep -Fq '<dt>Active accounts</dt><dd>2</dd>' "$work/access"
 grep -Fq '<dt>Active accounts</dt><dd>1</dd>' "$work/access"
 grep -Fq '<dt>Review strategies</dt><dd>Granted</dd>' "$work/access"
 if grep -Eq 'example.invalid|Demo Alpha|Demo Beta|password_hash' "$work/access"; then echo 'Private user data exposed.' >&2; exit 1; fi
+bash tests/api_smoke.sh http://127.0.0.1:8092 "$work/a" "$work/b"
+bash tests/developer_dashboard_smoke.sh "$work" before
 php tests/revoke_demo_admin.php
+bash tests/developer_dashboard_smoke.sh "$work" after
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$access")" == 403 ]]
 echo 'PASS: admin overview role counts and permission matrix, no user details, and revocation enforced.'
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/local_session.php';
 require __DIR__ . '/../private/services/risk.php';
+require __DIR__ . '/../private/services/system_audit.php';
 acts_local_session();
 if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
 $_SESSION['acts_csrf'] ??= bin2hex(random_bytes(32));
@@ -18,9 +19,11 @@ try {
         $action = $_POST['action'] ?? null;
         $confirmed = ($_POST['confirmation'] ?? null) === 'RESUME PAPER';
         $status = $action === 'pause' ? 0 : ($action === 'resume' && $confirmed ? 1 : null);
-        if ($status === null || !RiskControlStat($db,$status,$_SESSION['acts_user_id'],1-$status)) {
+        $result=$status===null ? ['changed'=>false] : acts_audited_risk_change($db,$_SESSION,$status);
+        if (!$result['changed']) {
             http_response_code(409); exit('No change made.');
         }
+        if (!$result['audited']) { http_response_code(503); exit('Paper entries paused. Audit unavailable; review before resuming.'); }
         header('Location: risk.php',true,303); exit;
     }
     if ($method !== 'GET') { header('Allow: GET, POST'); http_response_code(405); exit; }
@@ -41,4 +44,4 @@ $open = (int)$state['status'] === 1;
 <form method="post"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['acts_csrf'],ENT_QUOTES,'UTF-8')?>">
 <?php if ($open): ?><button name="action" value="pause">Emergency stop</button>
 <?php else: ?><label>Type RESUME PAPER <input name="confirmation" required autocomplete="off"></label><button name="action" value="resume">Resume paper checks</button><?php endif; ?>
-</form><p><a href="admin.php">Back to admin status</a></p></main></body></html>
+</form><p><a href="admin.php">Back to admin status</a></p><p><a href="system-audit.php">Paper control audit history</a></p></main></body></html>

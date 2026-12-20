@@ -152,6 +152,16 @@ foreach ($fills as $event) {
 }
 verify_auto(AutoPaperEvents($db,['owner'=>$b])===[] && AutoPaperEvents($db,['owner'=>$admin])===[] &&
     AutoPaperEvent($db,$b,(int)$fills[0]['id'])===null,'Decision history leaked across accounts.');
+$interrupted=PaperCycleRunNew($db,['mode'=>'paper']);
+verify_auto($interrupted>0 && RiskControlStat($db,1,$admin,0),'Recovery fixture failed.');
+$history=AutoPaperEvents($db,['owner'=>$a]);
+$blocked=acts_paper_cycle($db,[$pair,$pair2],[$id],$buy,$now);
+verify_auto($blocked['state']==='RECOVERY_REQUIRED' && $blocked['sync']===null && (int)PaperCycleRun($db,$interrupted)['status']===0 &&
+    !acts_paper_cycle_acknowledge($db,$interrupted) && AutoPaperEvents($db,['owner'=>$a])===$history,
+    'Unreviewed interrupted cycle was replayed or acknowledged with paper entries open.');
+verify_auto(RiskControlStat($db,0,$admin,1) && acts_paper_cycle_acknowledge($db,$interrupted) &&
+    (int)RiskControl($db,'paper_entries')['status']===0 && (int)PaperCycleRun($db,$interrupted)['status']===6,
+    'Recovery acknowledgement did not preserve the emergency stop.');
 putenv('ACTS_ENABLE_PAPER_AUTOMATION');
 mysqli_close($db);
 echo "PASS: default-off paper automation, approval and opt-in, fresh exact candle, INR/USDT fills, retry and revocation.\n";
@@ -159,3 +169,4 @@ echo "PASS: owner-only decision journal ties fills to their candle and deduplica
 echo "PASS: automation dry run checks opted-in plans, pause, approval and stale feed without orders or journal writes.\n";
 echo "PASS: explicit paper batch, default-off, Emergency Stop, concurrent lock and same-candle retry.\n";
 echo "PASS: synced paper cycle defaults to no orders, blocks failed sync and uses existing safe batch.\n";
+echo "PASS: interrupted paper cycle blocks restart until explicit review with Emergency Stop paused.\n";

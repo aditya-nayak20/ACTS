@@ -179,6 +179,22 @@ function acts_verify_migration($db, int $step): bool
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_auto_feed_gate'
             AND INDEX_NAME='uq_auto_feed_pair' AND NON_UNIQUE=0")===2;
     }
+    if ($step===36) {
+        return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_system_audit_event'
+            AND COLUMN_NAME IN ('id','user','status','created','created_at','modified','modified_at','by','event_type','from_status','to_status')")===11 &&
+            (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_system_audit_event'
+            AND INDEX_NAME='ix_system_audit_owner_id' AND COLUMN_NAME IN ('user','id')")===2;
+    }
+    if ($step===37) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_paper_cycle_run'
+            AND COLUMN_NAME IN ('id','user','status','created','created_at','modified','modified_at','by','mode','outcome')")===10 &&
+            (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_paper_cycle_run'
+            AND INDEX_NAME='ix_cycle_recovery'")===3;
+    }
     return false;
 }
 
@@ -246,7 +262,7 @@ try {
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
         '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
-        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql'];
+        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -298,7 +314,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order',25=>'app_strategy_event',26=>'app_worker_status',27=>'app_market_snapshot',31=>'app_auto_paper_plan',33=>'app_auto_paper_event',35=>'app_auto_feed_gate'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order',25=>'app_strategy_event',26=>'app_worker_status',27=>'app_market_snapshot',31=>'app_auto_paper_plan',33=>'app_auto_paper_event',35=>'app_auto_feed_gate',36=>'app_system_audit_event',37=>'app_paper_cycle_run'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');

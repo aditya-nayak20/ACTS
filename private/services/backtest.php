@@ -70,6 +70,22 @@ function acts_backtest_fill_terms(int $open, bool $buy, int $feeBps, int $slipBp
     return [$price,intdiv($price*$feeBps+9999,10000)];
 }
 
+/* Exact floor ratio without multiplying large accumulated balances by 10,000. */
+function acts_backtest_drawdown_bps(int $peak,int $equity): int
+{
+    if ($equity>=$peak) { return 0; }
+    $difference=$peak-$equity;
+    if ($difference<=intdiv(PHP_INT_MAX,10000)) { return intdiv($difference*10000,$peak); }
+    $q=intdiv($peak,10000); $rem=$peak%10000;
+    $lo=0; $hi=10000;
+    while ($lo<$hi) {
+        $mid=intdiv($lo+$hi+1,2);
+        $threshold=$q*$mid+intdiv($rem*$mid+9999,10000);
+        if ($difference>=$threshold) { $lo=$mid; } else { $hi=$mid-1; }
+    }
+    return $lo;
+}
+
 /* Signal at close uses only earlier closes and that close. Fill uses next bar open. */
 function acts_backtest_replay(array $bars, int $lookback, int $capital, int $feeBps, int $slipBps, ?int $signalStartIndex = null): array
 {
@@ -111,7 +127,7 @@ function acts_backtest_replay(array $bars, int $lookback, int $capital, int $fee
         $sum += $bar['close'];
         $equity = $cash + $held*$bar['close'];
         $peak = max($peak,$equity);
-        $maxDrawdownBps = max($maxDrawdownBps,intdiv(($peak-$equity)*10000,$peak));
+        $maxDrawdownBps = max($maxDrawdownBps,acts_backtest_drawdown_bps($peak,$equity));
     }
     return ['mode'=>'offline_backtest','execution_allowed'=>false,'rows'=>count($bars),'lookback'=>$lookback,
         'capital_minor'=>$capital,'ending_cash_minor'=>$cash,'ending_equity_minor'=>$equity,
