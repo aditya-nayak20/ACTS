@@ -59,6 +59,10 @@ For a chronological validation on a later period, append the percent of candles 
 `php scripts/backtest.php tests/fixtures/backtest_demo.csv 2,3 100.00 100 100 72`.
 The tool compares settings on the older candles only, then tests that one choice on the newer candles. It selects by higher calibration P&L, then lower drawdown, then shorter lookback. Earlier closes can warm the average, but older positions and pending orders never carry over: validation begins with fresh fictional cash and reports its own P&L. Ensure both parts contain enough candles; the tiny sample only demonstrates the split. Choose your inputs and cutoff before checking validation results. Repeated retuning on the same later data removes its independence. No orders are placed.
 
+### Walk-forward backtest
+
+Run `php scripts/backtest-walk-forward.php tests/fixtures/walk_forward_demo.csv 2,3 100.00 100 100 5 2`. The last two numbers are candles in each calibration and test period. Each setting is chosen using only that period's older candles, then tested on the next complete period. Test periods do not overlap. Each starts with fresh fictional capital and no open positions; profits are not compounded. The report shows positive, flat (including no fills), and negative periods, plus fees and drawdown per period. At least two complete test periods are needed, with a maximum of 30. Any incomplete final period is reported but excluded. Use a longer real dataset for meaningful analysis; the sample is synthetic, not investment evidence.
+
 ## In-app alerts
 
 Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user sees their own latest 11 alerts, unread first, and can mark an unread item as read. A completed simulated fill adds one inbox entry in the same transaction as the fill and ledger updates. Retrying the original order key does not create a second alert. The inbox shows the current paper pause state; that banner is not a stored delivery or an email. No alerts are sent outside ACTS. No real-order capability was added.

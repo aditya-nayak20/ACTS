@@ -151,6 +151,16 @@ function acts_backtest_compare(array $bars, array $lookbacks, int $capital, int 
     ];
 }
 
+function acts_backtest_calibration_choice(array $calibration): int
+{
+    $ranked=$calibration['results'];
+    usort($ranked,static fn(array $a,array $b): int =>
+        ($b['net_pnl_minor'] <=> $a['net_pnl_minor'])
+        ?: ($a['max_close_to_close_drawdown_bps'] <=> $b['max_close_to_close_drawdown_bps'])
+        ?: ($a['lookback'] <=> $b['lookback']));
+    return $ranked[0]['lookback'];
+}
+
 /* Select on older candles only; the later replay starts flat with independent fictional capital. */
 function acts_backtest_holdout(array $bars, array $lookbacks, int $capital, int $feeBps, int $slipBps,
     int $calibrationPercent): array
@@ -164,12 +174,7 @@ function acts_backtest_holdout(array $bars, array $lookbacks, int $capital, int 
         throw new InvalidArgumentException('Validation needs at least two candles.');
     }
     $calibration=acts_backtest_compare(array_slice($bars,0,$split),$lookbacks,$capital,$feeBps,$slipBps);
-    $ranked=$calibration['results'];
-    usort($ranked,static fn(array $a,array $b): int =>
-        ($b['net_pnl_minor'] <=> $a['net_pnl_minor'])
-        ?: ($a['max_close_to_close_drawdown_bps'] <=> $b['max_close_to_close_drawdown_bps'])
-        ?: ($a['lookback'] <=> $b['lookback']));
-    $selected=$ranked[0]['lookback'];
+    $selected=acts_backtest_calibration_choice($calibration);
     $validation=acts_backtest_replay(array_slice($bars,$split-$selected),$selected,$capital,$feeBps,$slipBps);
     return [
         'mode'=>'offline_backtest_holdout','execution_allowed'=>false,'calibration_percent'=>$calibrationPercent,
@@ -178,5 +183,53 @@ function acts_backtest_holdout(array $bars, array $lookbacks, int $capital, int 
         'validation_warmup_rows'=>$selected,'validation_rows'=>$laterRows,
         'first_validation_candle_open_ms'=>$bars[$split]['time'],'last_validation_candle_open_ms'=>$bars[count($bars)-1]['time'],
         'validation'=>$validation,
+    ];
+}
+
+/* Adjacent test windows never overlap. Each window restarts with the same demo balance. */
+function acts_backtest_walk_forward(array $bars, array $lookbacks, int $capital, int $feeBps, int $slipBps,
+    int $calibrationRows, int $validationRows): array
+{
+    acts_backtest_validate($bars,2);
+    if ($calibrationRows<4 || $calibrationRows>20000 || $validationRows<2 || $validationRows>20000 ||
+        count($bars)<$calibrationRows+2*$validationRows) {
+        throw new InvalidArgumentException('Provide enough candles for calibration and at least two full test windows.');
+    }
+    $folds=intdiv(count($bars)-$calibrationRows,$validationRows);
+    if ($folds>30) {
+        throw new InvalidArgumentException('Use a longer window or a shorter CSV; at most 30 test windows are supported.');
+    }
+    $windows=[]; $positive=0; $flat=0; $negative=0; $noFills=0; $worstDrawdown=0;
+    for ($i=0;$i<$folds;$i++) {
+        $from=$i*$validationRows;
+        $start=$from+$calibrationRows;
+        $calibration=acts_backtest_compare(array_slice($bars,$from,$calibrationRows),$lookbacks,$capital,$feeBps,$slipBps);
+        $selected=acts_backtest_calibration_choice($calibration);
+        $validation=acts_backtest_replay(array_slice($bars,$start-$selected,$selected+$validationRows),
+            $selected,$capital,$feeBps,$slipBps);
+        $pnl=$validation['net_pnl_minor'];
+        if ($pnl>0) { $positive++; } elseif ($pnl<0) { $negative++; } else { $flat++; }
+        if ($validation['fills_count']===0) { $noFills++; }
+        $worstDrawdown=max($worstDrawdown,$validation['max_close_to_close_drawdown_bps']);
+        $windows[]=[
+            'calibration_first_open_ms'=>$bars[$from]['time'],
+            'calibration_last_open_ms'=>$bars[$start-1]['time'],
+            'validation_first_open_ms'=>$bars[$start]['time'],
+            'validation_last_open_ms'=>$bars[$start+$validationRows-1]['time'],
+            'selected_lookback'=>$selected,
+            'net_pnl_minor'=>$pnl,
+            'fees_paid_minor'=>$validation['fees_paid_minor'],
+            'max_close_to_close_drawdown_bps'=>$validation['max_close_to_close_drawdown_bps'],
+            'fills_count'=>$validation['fills_count'],
+        ];
+    }
+    return [
+        'mode'=>'offline_walk_forward','execution_allowed'=>false,'capital_per_window_minor'=>$capital,
+        'fee_bps'=>$feeBps,'slippage_bps'=>$slipBps,
+        'calibration_rows'=>$calibrationRows,'validation_rows_per_window'=>$validationRows,
+        'unused_trailing_rows'=>(count($bars)-$calibrationRows)%$validationRows,
+        'test_window_count'=>$folds,'positive_windows'=>$positive,'flat_windows'=>$flat,'negative_windows'=>$negative,
+        'windows_without_fills'=>$noFills,'worst_window_drawdown_bps'=>$worstDrawdown,
+        'windows'=>$windows,
     ];
 }

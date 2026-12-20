@@ -88,3 +88,34 @@ foreach ([[$bars,49],[$bars,90],[$gap,72]] as [$sample,$percent]) {
     verify_backtest($refused,'Invalid split or a gap at the boundary was accepted.');
 }
 echo "PASS: offline holdout uses later candles without influencing selection or carrying warm-up trades.\n";
+
+$walkBars=acts_backtest_read_csv(__DIR__.'/fixtures/walk_forward_demo.csv');
+$walk=acts_backtest_walk_forward($walkBars,[2,3],10000,100,100,5,2);
+$windows=$walk['windows'];
+verify_backtest($walk['execution_allowed']===false && $walk['test_window_count']===2 &&
+    $walk['unused_trailing_rows']===0 &&
+    $walk['positive_windows']+$walk['negative_windows']+$walk['flat_windows']===2,
+    'Incorrect walk-forward summary.');
+foreach ($windows as $i=>$window) {
+    $start=5+2*$i;
+    verify_backtest($window['calibration_first_open_ms']===$walkBars[2*$i]['time'] &&
+        $window['calibration_last_open_ms']===$walkBars[$start-1]['time'] &&
+        $window['validation_first_open_ms']===$walkBars[$start]['time'] &&
+        $window['validation_last_open_ms']===$walkBars[$start+1]['time'],
+        'Calibration or validation windows overlap incorrectly.');
+}
+$future=$walkBars;
+$future[8]=['time'=>$walkBars[8]['time'],'open'=>1500,'close'=>1500,'high'=>1500,'low'=>1500];
+$other=acts_backtest_walk_forward($future,[2,3],10000,100,100,5,2)['windows'];
+verify_backtest($other[0]===$windows[0] && $other[1]['selected_lookback']===$windows[1]['selected_lookback'] &&
+    $other[1]['net_pnl_minor']!==$windows[1]['net_pnl_minor'],'Future data changed selection or was ignored by evaluation.');
+$tail=$walkBars;
+$tail[]=['time'=>$walkBars[8]['time']+60000,'open'=>1500,'close'=>1500,'high'=>1500,'low'=>1500];
+$withTail=acts_backtest_walk_forward($tail,[2,3],10000,100,100,5,2);
+verify_backtest($withTail['unused_trailing_rows']===1 && $withTail['windows']===$windows,
+    'An incomplete validation window was executed.');
+$refused=false;
+try { acts_backtest_walk_forward($walkBars,[2,3],10000,100,100,5,3); }
+catch (InvalidArgumentException $e) { $refused=true; }
+verify_backtest($refused,'A single validation window was accepted as walk-forward.');
+echo "PASS: walk-forward independent windows, no future leakage and explicit incomplete tail.\n";
