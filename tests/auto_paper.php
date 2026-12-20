@@ -6,6 +6,7 @@ require __DIR__ . '/../private/services/strategy.php';
 require __DIR__ . '/../private/services/auto_paper.php';
 require __DIR__ . '/../private/services/auto_paper_dry_run.php';
 require __DIR__ . '/../private/services/auto_paper_batch.php';
+require __DIR__ . '/../private/services/paper_cycle.php';
 require __DIR__ . '/../private/services/market_worker.php';
 
 function verify_auto(bool $ok,string $message): void
@@ -96,7 +97,18 @@ $held=mysqli_fetch_row(mysqli_execute_query($otherDb,'SELECT GET_LOCK(?,0)',[$lo
 verify_auto((int)$held[0]===1 && acts_auto_paper_batch($db,[$id,$id2],$buy,$now)['state']==='BATCH_ALREADY_RUNNING',
     'Overlapping batches were not refused.');
 mysqli_close($otherDb);
-$batch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
+$beforeCycle=[AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a])];
+$previewCycle=acts_paper_cycle($db,[$pair,$pair2],[],$buy,$now);
+$offline=static function(string $kind,array $query):array { throw new RuntimeException('fixture outage'); };
+$badCycle=acts_paper_cycle($db,[$pair,$pair2],[$id,$id2],$offline,$now);
+verify_auto($previewCycle['state']==='SYNC_ONLY' && $previewCycle['batch']===null &&
+    $badCycle['state']==='SYNC_BLOCKED' && $badCycle['batch']===null &&
+    $beforeCycle===[AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a])],
+    'Sync-only or failed market sync changed order history.');
+$cycle=acts_paper_cycle($db,[$pair,$pair2],[$id,$id2],$buy,$now);
+verify_auto($cycle['state']==='PAPER_CHECK_COMPLETE' && !$cycle['live'],'Fresh paper cycle did not complete.');
+$batch=$cycle['batch'];
+
 $repeatBatch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
 verify_auto($batch['state']==='COMPLETE' && $batch['checked']===2 && $batch['demo_fills']===1 &&
     $batch['plans'][0]['reason']==='ALREADY_SIMULATED' && $batch['plans'][0]['new_fill']===false &&
@@ -146,3 +158,4 @@ echo "PASS: default-off paper automation, approval and opt-in, fresh exact candl
 echo "PASS: owner-only decision journal ties fills to their candle and deduplicates no-trade checks.\n";
 echo "PASS: automation dry run checks opted-in plans, pause, approval and stale feed without orders or journal writes.\n";
 echo "PASS: explicit paper batch, default-off, Emergency Stop, concurrent lock and same-candle retry.\n";
+echo "PASS: synced paper cycle defaults to no orders, blocks failed sync and uses existing safe batch.\n";

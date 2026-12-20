@@ -217,6 +217,10 @@ Run `php scripts/check-paper-plans.php` as a local operator to check up to 100 c
 
 Use the dry run above to see plan IDs. With local paper automation explicitly enabled, `php scripts/run-paper-plans.php --run-paper 12 18` checks only the listed plans (up to four distinct IDs). Replace the example IDs with your selected plans. This can record **simulated** fills in the local paper wallet. The existing per-plan signal, approval, permission, feed, balance, limit and same-candle checks still apply. The batch stops on Emergency Stop or an unexpected check failure. A partially completed run does not undo earlier simulated fills; review decision history if a plan's outcome is uncertain. It uses only public market data, does not register a scheduler, and has no live order path.
 
+### One-command local paper cycle
+
+Run `php scripts/paper-cycle.php` to refresh public market snapshots and check feed health, without simulating any orders. To explicitly run the opted-in plans after a successful sync, pass `--run-paper PLAN_ID ...` (maximum four distinct IDs). The automation environment flag must still be enabled for demo fills. A failed sync, stale feed or latched feed pause prevents the batch. Existing strategy, user, risk, balance and duplicate-fill checks remain authoritative. One cycle uses an overlap guard; it does not install a scheduler or run continuously. Live execution is unavailable.
+
 ### Check market feed health without a network call
 
 On a local installation, open **Admin Status → Market Feed Health**. This section lists each expected pair even before the first worker run. Pair settings must agree between the web process and the worker, and a fresh saved price can still show an automatic feed pause.

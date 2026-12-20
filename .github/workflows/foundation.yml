@@ -91,6 +91,9 @@ jobs:
           status=0
           ACTS_ENABLE_PAPER_AUTOMATION=0 php scripts/run-paper-plans.php --run-paper 1 2 || status=$?
           test "$status" -eq 2
+          status=0
+          php scripts/paper-cycle.php --run-paper 1 1 || status=$?
+          test "$status" -eq 64
           php tests/auto_paper.php
           php tests/auto_feed_gate.php
           php tests/paper_report.php
