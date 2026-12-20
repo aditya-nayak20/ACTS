@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../private/config/db.php';
+require __DIR__ . '/../private/services/local_session.php';
+require __DIR__ . '/../private/services/risk.php';
+acts_local_session();
+if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
+$_SESSION['acts_csrf'] ??= bin2hex(random_bytes(32));
+try {
+    $db = acts_app_db();
+    if (!acts_can($db,$_SESSION,'risk.control')) { http_response_code(403); exit('Access denied.'); }
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    if ($method === 'POST') {
+        $token = $_POST['csrf'] ?? null;
+        if (!is_string($token) || !hash_equals($_SESSION['acts_csrf'],$token)) {
+            http_response_code(403); exit('Request rejected.');
+        }
+        $action = $_POST['action'] ?? null;
+        $confirmed = ($_POST['confirmation'] ?? null) === 'RESUME PAPER';
+        $status = $action === 'pause' ? 0 : ($action === 'resume' && $confirmed ? 1 : null);
+        if ($status === null || !RiskControlStat($db,$status,$_SESSION['acts_user_id'],1-$status)) {
+            http_response_code(409); exit('No change made.');
+        }
+        header('Location: risk.php',true,303); exit;
+    }
+    if ($method !== 'GET') { header('Allow: GET, POST'); http_response_code(405); exit; }
+    $state = RiskControl($db,'paper_entries');
+    mysqli_close($db);
+    if ($state === null || !in_array((int)$state['status'],[0,1],true)) {
+        http_response_code(503); exit('Controls unavailable. NO TRADE.');
+    }
+} catch (Throwable $e) {
+    http_response_code(503); exit('Controls unavailable. NO TRADE.');
+}
+$open = (int)$state['status'] === 1;
+?>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Paper Risk Controls</title><link rel="stylesheet" href="status.css"></head>
+<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Paper entry controls</h1>
+<p><?=$open ? 'Paper checks can run' : 'Paper entries paused'?>. No orders can be placed in this build.</p>
+<form method="post"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['acts_csrf'],ENT_QUOTES,'UTF-8')?>">
+<?php if ($open): ?><button name="action" value="pause">Emergency stop</button>
+<?php else: ?><label>Type RESUME PAPER <input name="confirmation" required autocomplete="off"></label><button name="action" value="resume">Resume paper checks</button><?php endif; ?>
+</form><p><a href="admin.php">Back to admin status</a></p></main></body></html>

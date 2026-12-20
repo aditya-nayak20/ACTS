@@ -44,13 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_009_seed_demo_strategy.sql' first.log
+          grep -F 'Applied and verified 20261220_012_seed_risk_control_permission.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
         run: |
           bash tests/account_smoke.sh
           php tests/strategy_approval.php
+          php tests/risk_policy.php --db
       - name: Refuse a changed historical file
         shell: bash
         run: |

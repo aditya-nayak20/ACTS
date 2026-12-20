@@ -70,6 +70,18 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_strategy
             WHERE user=0 AND strategy_key='DEMO_PAPER' AND version=1") === 1;
     }
+    if ($step === 10) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'
+            AND INDEX_NAME='uq_risk_control_key' AND COLUMN_NAME='control_key' AND NON_UNIQUE=0") === 1;
+    }
+    if ($step === 11) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_risk_control WHERE user=0 AND control_key='paper_entries'") === 1;
+    }
+    if ($step === 12) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
+            WHERE user=0 AND role='admin' AND permission_key='risk.control'") === 1;
+    }
     return false;
 }
 
@@ -125,7 +137,9 @@ try {
     $files = ['20261220_001_create_market.sql', '20261220_002_add_market_source.sql', '20261220_003_create_user.sql',
         '20261220_004_create_role_permission.sql', '20261220_005_seed_role_permission.sql',
         '20261220_006_create_strategy.sql', '20261220_007_create_user_strategy.sql',
-        '20261220_008_seed_strategy_permissions.sql', '20261220_009_seed_demo_strategy.sql'];
+        '20261220_008_seed_strategy_permissions.sql', '20261220_009_seed_demo_strategy.sql',
+        '20261220_010_create_risk_control.sql', '20261220_011_seed_risk_control.sql',
+        '20261220_012_seed_risk_control_permission.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -172,7 +186,9 @@ try {
         || ($completed < 6 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy'") > 0)
         || ($completed < 7 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
-           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user_strategy'") > 0)) {
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user_strategy'") > 0)
+        || ($completed < 10 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
     for ($i = $completed; $i < count($files); $i++) {
@@ -186,6 +202,11 @@ try {
             || ($i === 8 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_strategy
                 WHERE strategy_key='DEMO_PAPER' AND version=1") !== 0)) {
             throw new RuntimeException('Unrecorded strategy seed data exists. Inspect before retrying.');
+        }
+        if (($i === 10 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_risk_control WHERE control_key='paper_entries'") !== 0)
+            || ($i === 11 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
+                WHERE role='admin' AND permission_key='risk.control'") !== 0)) {
+            throw new RuntimeException('Unrecorded risk control seed data exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

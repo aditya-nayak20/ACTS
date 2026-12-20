@@ -29,4 +29,4 @@ if (!$allowed) {
 ?>
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Admin Status</title><link rel="stylesheet" href="status.css"></head>
-<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Admin status</h1><dl><dt>Live trading</dt><dd>Disabled</dd><dt>Paper orders</dt><dd>Not implemented</dd><dt>Access editing</dt><dd>Disabled</dd></dl><p><a href="account.php">Back to account</a></p></main></body></html>
+<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Admin status</h1><dl><dt>Live trading</dt><dd>Disabled</dd><dt>Paper orders</dt><dd>Not implemented</dd><dt>Access editing</dt><dd>Disabled</dd></dl><p><a href="risk.php">Paper entry controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>

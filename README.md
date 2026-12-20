@@ -13,7 +13,7 @@ Provisional development targets: PHP 8.3 with mysqli and MySQL 8.0. MariaDB is n
 
 ## Migrations
 
-Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its nine reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing, tenant-owned trading services, backtests, and actual paper-order simulation are not implemented in this milestone.
+Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its twelve reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing, tenant-owned trading services, backtests, and actual paper-order simulation are not implemented in this milestone.
 
 ## Local demo login
 
@@ -32,3 +32,9 @@ Enable the PHP cURL extension. Run `php scripts/market-data.php markets` for act
 ## Local strategy approval
 
 After migrating, open `http://127.0.0.1:8080/strategies.php`. The seeded strategy starts pending and has no executable signal rules. A demo admin can approve or reject version 1 once. Users can see only approved versions, set their own positive limit in the displayed quote currency, and enable or disable their own paper settings. Session identity, not an HTTP user ID, determines ownership. This stores configuration only. No live orders, simulated fills, risk decisions, strategy authoring or complete audit trail are included.
+
+## Local paper risk controls
+
+Open `http://127.0.0.1:8080/risk.php` as a local demo admin. Paper entries start paused. Only the active admin role with the active `risk.control` mapping can make a transition. Resume requires typing `RESUME PAPER`. A transition records the last actor and time; a full immutable event log is not in this milestone. An unavailable or missing switch blocks new entry checks.
+
+The internal paper risk evaluator checks mode, stop flag, strategy approval and opt-in, fresh market state, known order state, matching quote currency, positive exact-decimal notional, fees, available paper funds, order cap, exposure and daily realized loss. These values must eventually come from trusted server-side repositories. No HTTP endpoint accepts a wallet/risk snapshot; no wallet or execution engine is wired. All results, including passing checks, have `execution_allowed: false`. Thresholds in the tests are fixtures, not trading recommendations or platform defaults.
