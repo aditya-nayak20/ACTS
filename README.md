@@ -54,3 +54,9 @@ The sample is a transparent one-unit, long-only demo rule. A signal uses the cur
 ## In-app alerts
 
 Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user sees their own latest 11 alerts, unread first, and can mark an unread item as read. A completed simulated fill adds one inbox entry in the same transaction as the fill and ledger updates. Retrying the original order key does not create a second alert. The inbox shows the current paper pause state; that banner is not a stored delivery or an email. No alerts are sent outside ACTS. No real-order capability was added.
+
+## Optional AI strategy advisor (review only)
+
+The local `advisor.php` page is off by default. To try it on the loopback-only demo, run a local Ollama server with cloud functionality disabled, install a local structured-output-capable model, and set `ACTS_ENABLE_LOCAL_AI=1` and `ACTS_OLLAMA_MODEL` in the PHP server environment. The adapter only addresses the local `127.0.0.1:11434` endpoint. Keep Ollama bound to loopback. The app sends candidate IDs and quote currency, not user IDs, credentials, balances, raw market data or execution tools. [Ollama local generate API](https://docs.ollama.com/api/generate).
+
+ACTS checks that paper controls are open, market data is fresh, and candidates are approved and enabled for the signed-in user. A returned ID must match the exact candidate set; extra fields, text, unavailable models or invalid states yield no recommendation. The advisor never modifies strategies, risk, orders or wallets. CI uses a fake local provider, not a downloaded model; real-model performance and availability are not established.

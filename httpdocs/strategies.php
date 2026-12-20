@@ -74,4 +74,4 @@ function acts_strategy_html(mixed $value): string
 </section>
 <?php endforeach; ?>
 <?php if (!$strategies): ?><p>No approved strategies yet.</p><?php endif; ?>
-<p><a href="account.php">Back to account</a></p></main></body></html>
+<p><a href="advisor.php">Optional AI advisor</a> · <a href="account.php">Back to account</a></p></main></body></html>
