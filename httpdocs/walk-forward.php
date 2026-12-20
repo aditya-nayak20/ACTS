@@ -4,6 +4,7 @@ require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/local_session.php';
 require __DIR__ . '/../private/services/rbac.php';
 require __DIR__ . '/../private/services/backtest.php';
+require __DIR__ . '/../private/services/walk_forward_report.php';
 
 acts_local_session();
 header('Cache-Control: private, no-store');
@@ -24,6 +25,8 @@ $report=null; $notice='';
 if ($method==='POST') {
     $posted=$_POST['csrf']??null;
     if (!is_string($posted) || !hash_equals($csrf,$posted)) { http_response_code(403); exit('Request rejected.'); }
+    $action=$_POST['action']??'preview';
+    if (!in_array($action,['preview','download'],true)) { http_response_code(400); exit('Invalid backtest action.'); }
     session_write_close();
     try {
         foreach ($fields as $name=>$default) {
@@ -49,17 +52,19 @@ if ($method==='POST') {
         }
         $report=acts_backtest_walk_forward(acts_backtest_read_csv($path),array_map('intval',explode(',',$fields['lookbacks'])),
             $capital,(int)$fields['fee'],(int)$fields['slip'],(int)$fields['calibration'],(int)$fields['test']);
+        if ($action==='download') {
+            $csv=acts_walk_forward_csv($report);
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="acts-walk-forward.csv"');
+            echo $csv;
+            exit;
+        }
     } catch (InvalidArgumentException $e) { http_response_code(422); $notice=$e->getMessage(); }
     catch (Throwable $e) { http_response_code(503); $notice='Backtest could not run.'; }
 } else { session_write_close(); }
 
 function acts_walk_html(string $s): string { return htmlspecialchars($s,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
 function acts_walk_time(int $ms): string { return gmdate('Y-m-d H:i',intdiv($ms,1000)); }
-function acts_walk_amount(int $minor): string
-{
-    $value=abs($minor);
-    return ($minor<0 ? '-' : '').sprintf('%d.%02d',intdiv($value,100),$value%100);
-}
 ?>
 <!doctype html>
 <html lang="en">
@@ -87,7 +92,11 @@ function acts_walk_amount(int $minor): string
 <label>Older candles per selection <input name="calibration" type="number" min="4" max="20000" value="<?=acts_walk_html($fields['calibration'])?>" required></label>
 <label>Later candles per test <input name="test" type="number" min="2" max="20000" value="<?=acts_walk_html($fields['test'])?>" required></label>
 <p class="walk-full">100 bps = 1%. The defaults fit the synthetic example and are not recommendations.</p>
-<button class="walk-full" type="submit">Run offline backtest</button>
+<div class="walk-full walk-actions">
+<button type="submit" name="action" value="preview">Run offline backtest</button>
+<button type="submit" name="action" value="download">Download results CSV</button>
+</div>
+<p class="walk-full">To get the file without a preview, choose your candle CSV and select Download results CSV.</p>
 </form>
 <?php if ($notice!==''): ?><p class="review" role="alert"><?=acts_walk_html($notice)?></p><?php endif; ?>
 <?php if ($report!==null): ?>

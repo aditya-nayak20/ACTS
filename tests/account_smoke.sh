@@ -139,6 +139,15 @@ printf 'not a candle CSV\n' >"$work/bad.csv"
 [[ "$(curl --silent --output "$work/walk.bad" --write-out '%{http_code}' --cookie "$work/a" "${walk_fields[@]}" -F "candles=@$work/bad.csv" "$walk")" == 422 ]]
 grep -Fq 'CSV header must be' "$work/walk.bad"
 echo 'PASS: signed-in walk-forward upload, private transient results, CSRF and malformed CSV rejection.'
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=download "$walk")" == 403 ]]
+curl --fail --silent --cookie "$work/a" "${walk_fields[@]}" -F action=download \
+     -F 'candles=@tests/fixtures/walk_forward_demo.csv;filename=private-candles.csv' \
+     -D "$work/walk.csv.headers" "$walk" >"$work/walk.csv"
+grep -Fiq 'Content-Type: text/csv' "$work/walk.csv.headers"
+grep -Fiq 'filename="acts-walk-forward.csv"' "$work/walk.csv.headers"
+if grep -Fq 'private-candles.csv' "$work/walk.csv"; then echo 'Input filename leaked into export.' >&2; exit 1; fi
+php -r '$f=fopen($argv[1],"rb"); $h=fgetcsv($f,0,",","\"",""); $a=fgetcsv($f,0,",","\"",""); $b=fgetcsv($f,0,",","\"",""); exit($h[9]==="net_pnl" && $h[11]==="drawdown_percent" && $a[0]==="1" && $a[7]==="100" && $b[0]==="2" && $b[9]==="-0.23" && fgetcsv($f,0,",","\"","")===false ? 0 : 1);' "$work/walk.csv"
+echo 'PASS: signed-in CSV download, one computed row per window, fixed filename and export CSRF.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

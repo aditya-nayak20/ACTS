@@ -3,4 +3,4 @@
 .walk-form p { margin:0; }
 .walk-form code { overflow-wrap:anywhere; }
 .walk-form .walk-full { grid-column:1/-1; }
-.walk-form button { justify-self:start; }
+.walk-actions { display:flex; gap:.65rem; flex-wrap:wrap; }
