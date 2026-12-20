@@ -13,7 +13,7 @@ Provisional development targets: PHP 8.3 with mysqli and MySQL 8.0. MariaDB is n
 
 ## Migrations
 
-Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its fifteen reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing, exchange execution, and backtests are not implemented. See the separate fictional paper simulator below.
+Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its fifteen reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing and exchange execution are not implemented. See the separate fictional paper simulator below.
 
 ## Local demo login
 
@@ -44,3 +44,9 @@ The internal paper risk evaluator checks mode, stop flag, strategy approval and 
 Open `http://127.0.0.1:8080/paper.php` after migrating. Sign in as a demo user. Open a wallet once to get INR 10,000 **fictional** cash. Admin must approve the seeded DEMO strategy; the user must enable it and set their paper cap. Admin must also explicitly resume paper checks. One DEMO unit costs fictional INR 10.00; the fee is INR 0.10. Orders update fictional cash and whole DEMO units and append a separate cash/units ledger in one transaction. A request key replays the existing matching fill instead of duplicating it. Each wallet, order and ledger read is scoped to the signed-in user. The stop and wallet rows are locked for a new simulated fill. Stopped, disallowed, or invalid requests do not post a fill.
 
 This milestone is **INR-only, fixed-price and local-only**. There is no actual asset, live market execution, slippage, real P&L, deposit, withdrawal, or exchange connection in the simulator. The exposure cap and daily simulated-fee ceiling are hard-coded demonstration fixtures, not production policy. Emergency stop blocks both demo buys and sells; safe-exit handling belongs to a later milestone.
+
+## Offline historical backtest
+
+Try `php scripts/backtest.php tests/fixtures/backtest_demo.csv 2 100.00 100 100` from the repo root. Arguments are a local CSV, lookback, fictional starting cash, fee basis points and slippage basis points. 100 basis points means 1%. CSV must contain regular, ascending, completed OHLC candles: `open_time_ms,open,high,low,close`. Price values use no more than two decimal places in this demo. No prices or network data are fetched by the backtest.
+
+The sample is a transparent one-unit, long-only demo rule. A signal uses the current close versus the average of previous closes, and a fill can happen only at the next bar's open. Costs are charged per fill, unaffordable entries are skipped, and ending equity marks open holdings at the final close. Drawdown uses bar-close equity, not intrabar moves. The fixture is synthetic. This is an offline engineering test, not a forecast, strategy recommendation, portfolio simulator or route to real orders.
