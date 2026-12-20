@@ -45,9 +45,14 @@ function acts_risk_evaluate(array $intent, array $snapshot): array
     $lossCap = acts_risk_minor($snapshot['daily_loss_limit'] ?? null);
     if ($amount === null || $amount === 0 || in_array(null,[$funds,$fees,$cap,$exposure,$exposureCap,$loss,$lossCap],true) ||
         $cap === 0 || $exposureCap === 0 || $lossCap === 0) { return acts_risk_result('MISSING_OR_INVALID_LIMITS'); }
+    $side = $intent['side'] ?? 'buy';
+    if (!in_array($side,['buy','sell'],true)) { return acts_risk_result('INVALID_SIDE'); }
+    if ($side === 'sell' && (!is_int($intent['units'] ?? null) || $intent['units'] < 1 ||
+        !is_int($snapshot['owned_units'] ?? null) || $snapshot['owned_units'] < $intent['units'] ||
+        $amount < $fees)) { return acts_risk_result('INSUFFICIENT_PAPER_HOLDINGS'); }
     if ($amount > $cap) { return acts_risk_result('ORDER_LIMIT'); }
-    if ($amount + $fees > $funds) { return acts_risk_result('INSUFFICIENT_PAPER_FUNDS'); }
-    if ($exposure + $amount > $exposureCap) { return acts_risk_result('EXPOSURE_LIMIT'); }
+    if ($side === 'buy' && $amount + $fees > $funds) { return acts_risk_result('INSUFFICIENT_PAPER_FUNDS'); }
+    if (($side === 'buy' ? $exposure + $amount : max(0,$exposure - $amount)) > $exposureCap) { return acts_risk_result('EXPOSURE_LIMIT'); }
     if ($loss >= $lossCap) { return acts_risk_result('DAILY_LOSS_LIMIT'); }
     return acts_risk_result('PAPER_CHECKS_PASSED');
 }

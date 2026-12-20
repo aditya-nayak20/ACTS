@@ -82,6 +82,14 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
             WHERE user=0 AND role='admin' AND permission_key='risk.control'") === 1;
     }
+    if ($step >= 13 && $step <= 15) {
+        $checks = [13=>['app_paper_wallet','uq_paper_wallet_user',1],
+            14=>['app_paper_order','uq_paper_order_request',2],
+            15=>['app_paper_ledger','uq_paper_ledger_entry',2]];
+        [$table,$index,$expected] = $checks[$step];
+        return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0") === $expected;
+    }
     return false;
 }
 
@@ -139,7 +147,8 @@ try {
         '20261220_006_create_strategy.sql', '20261220_007_create_user_strategy.sql',
         '20261220_008_seed_strategy_permissions.sql', '20261220_009_seed_demo_strategy.sql',
         '20261220_010_create_risk_control.sql', '20261220_011_seed_risk_control.sql',
-        '20261220_012_seed_risk_control_permission.sql'];
+        '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
+        '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -190,6 +199,12 @@ try {
         || ($completed < 10 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
+    }
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger'] as $step=>$table) {
+        if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
+            throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
+        }
     }
     for ($i = $completed; $i < count($files); $i++) {
         $key = $files[$i];
