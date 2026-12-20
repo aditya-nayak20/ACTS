@@ -16,6 +16,11 @@ function RolePermission($db, int $id): ?array
 
 function RolePermissions($db, array $filter): array
 {
+    if (($filter['role_overview']??false)===true) {
+        return mysqli_fetch_all(mysqli_query($db,"SELECT role,permission_key,status
+            FROM app_role_permission WHERE user=0 AND role IN ('user','admin')
+            ORDER BY role,permission_key LIMIT 101"),MYSQLI_ASSOC);
+    }
     $id = $filter['account_id'] ?? null;
     $key = $filter['permission_key'] ?? null;
     if (!is_int($id) || $id < 1 || !is_string($key) || $key === '') {

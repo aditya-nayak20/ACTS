@@ -175,6 +175,19 @@ grep -Fq 'Daily Paper Activity' "$work/daily"
 grep -Fq 'Recorded NO TRADE' "$work/daily"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$daily?date=bad")" == 422 ]]
 echo 'PASS: private read-only daily activity screen and invalid date rejection.'
+access=http://127.0.0.1:8092/admin-access.php
+grep -Fq 'href="admin-access.php"' "$work/admin.result"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$access")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$access")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data role=admin "$access")" == 405 ]]
+curl --fail --silent --cookie "$work/c" "$access" >"$work/access"
+grep -Fq 'Admin Access Overview' "$work/access"
+grep -Fq '<dt>Active accounts</dt><dd>2</dd>' "$work/access"
+grep -Fq '<dt>Active accounts</dt><dd>1</dd>' "$work/access"
+grep -Fq '<dt>Review strategies</dt><dd>Granted</dd>' "$work/access"
+if grep -Eq 'example.invalid|Demo Alpha|Demo Beta|password_hash' "$work/access"; then echo 'Private user data exposed.' >&2; exit 1; fi
 php tests/revoke_demo_admin.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$access")" == 403 ]]
+echo 'PASS: admin overview role counts and permission matrix, no user details, and revocation enforced.'
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

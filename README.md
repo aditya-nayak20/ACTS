@@ -21,6 +21,9 @@ With the local database migrated, provision two test users via `php scripts/crea
 
 ## Local roles and permissions
 
+Admin Status → **Admin Access Overview** shows aggregate active/inactive account counts and the current role permission matrix. The page is limited to an active admin with the status-view permission. It exposes no individual identities, credentials or trade data and cannot edit permissions. User lifecycle and permission changes remain a separate milestone.
+
+
 The two demo roles are `user` and `admin`. Both can view only their own account. Admin additionally gets a read-only operational status page. Roles are not taken from query strings or saved in sessions. Each request checks the active user and its active system-owned permission mapping in MySQL. A missing or disabled mapping denies access.
 
 To provision a local demo admin, add `admin` as the last argument to `php scripts/create-demo-user.php demo-admin@example.invalid "Demo Admin" admin`. Provisioning is CLI-only; there is no web role assignment, account browsing, or trading privilege. Admin status does not grant access to other people's records, secrets or real orders. The integration test checks guest denial, user denial, admin access and immediate revocation.

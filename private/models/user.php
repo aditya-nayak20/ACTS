@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/* Identity is self-owned. Only the authentication service calls Users for credential lookup. */
+/* Identity is self-owned. Credential lookup is separate from aggregate role counts. */
 function User($db, int $id): ?array
 {
     $stmt = mysqli_prepare($db, "SELECT id,email,display_name FROM app_user
@@ -17,6 +17,10 @@ function User($db, int $id): ?array
 
 function Users($db, array $filter): array
 {
+    if (($filter['role_counts']??false)===true) {
+        return mysqli_fetch_all(mysqli_query($db,"SELECT role,status,COUNT(*) AS total
+            FROM app_user WHERE id=user AND role IN ('user','admin') GROUP BY role,status"),MYSQLI_ASSOC);
+    }
     $email = $filter['login_email'] ?? null;
     if (!is_string($email) || $email === '') {
         return [];
