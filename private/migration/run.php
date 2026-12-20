@@ -117,6 +117,19 @@ function acts_verify_migration($db, int $step): bool
             WHERE user=0 AND strategy_key='DEMO_PRICED_USDT' AND version=1
             AND quote_currency='USDT' AND status IN (2,6,11)") === 1;
     }
+    if ($step === 22) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_order'
+            AND INDEX_NAME='uq_priced_order_request' AND NON_UNIQUE=0 AND COLUMN_NAME IN ('user','request_key')") === 2;
+    }
+    if ($step === 23) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND COLUMN_NAME='priced_order_id'
+            AND IS_NULLABLE='YES' AND COLUMN_TYPE='bigint unsigned'") === 1 &&
+            (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND INDEX_NAME='ix_priced_order_fill'
+            AND COLUMN_NAME IN ('user','priced_order_id')") === 2;
+    }
     return false;
 }
 
@@ -177,7 +190,8 @@ try {
         '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
         '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
         '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql',
-        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql','20261220_021_seed_usdt_priced_strategy.sql'];
+        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql','20261220_021_seed_usdt_priced_strategy.sql',
+        '20261220_022_create_priced_order.sql','20261220_023_link_priced_order_fills.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -229,7 +243,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
@@ -259,6 +273,10 @@ try {
         if ($i === 20 && (int) acts_scalar($db,"SELECT COUNT(*) FROM app_strategy
                 WHERE strategy_key='DEMO_PRICED_USDT'") !== 0) {
             throw new RuntimeException('Unrecorded USDT strategy seed exists. Inspect before retrying.');
+        }
+        if ($i === 22 && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND COLUMN_NAME='priced_order_id'") !== 0) {
+            throw new RuntimeException('Unrecorded priced fill link exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);
