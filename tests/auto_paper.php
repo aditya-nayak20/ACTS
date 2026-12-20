@@ -5,6 +5,7 @@ require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/strategy.php';
 require __DIR__ . '/../private/services/auto_paper.php';
 require __DIR__ . '/../private/services/auto_paper_dry_run.php';
+require __DIR__ . '/../private/services/auto_paper_batch.php';
 require __DIR__ . '/../private/services/market_worker.php';
 
 function verify_auto(bool $ok,string $message): void
@@ -54,7 +55,16 @@ verify_auto($off['state']==='REVIEW_REQUIRED' && $off['plans_checked']===2 &&
     $off['global_blockers']===['AUTO_DISABLED','PAPER_PAUSED'] && $off['execution_allowed']===false,
     'Dry run missed the disabled automation or emergency stop.');
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_DISABLED','Automation not off by default.');
+$batchOff=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
+verify_auto($batchOff['state']==='AUTO_DISABLED' && $batchOff['checked']===0 &&
+    !acts_auto_paper_batch_ids([$id,$id]) && !acts_auto_paper_batch_ids([0]),
+    'Batch ran without the enable flag or accepted invalid IDs.');
+
 putenv('ACTS_ENABLE_PAPER_AUTOMATION=1');
+$batchStop=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
+verify_auto($batchStop['state']==='PAPER_PAUSED' && $batchStop['checked']===0 &&
+    AutoPaperEvents($db,['owner'=>$a])===[],'Paused batch wrote a demo order or journal event.');
+
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='PAPER_PAUSED' &&
     RiskControlStat($db,1,$admin,0),'Emergency Stop did not block the automatic check.');
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_FEED_UNVERIFIED' &&
@@ -80,6 +90,17 @@ $wallet=PricedWallet($db,$a,$pair);
 verify_auto($first['filled'] && !$first['live'] && (int)$wallet['cash_minor']===999589 && (int)$wallet['lots']===1 &&
     acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='ALREADY_SIMULATED' &&
     PricedWallet($db,$a,$pair)===$wallet,'First auto buy or restart deduplication failed.');
+$otherDb=acts_app_db();
+$lockName='acts_auto_batch_'.substr(hash('sha256',(string)getenv('ACTS_DB_NAME')),0,40);
+$held=mysqli_fetch_row(mysqli_execute_query($otherDb,'SELECT GET_LOCK(?,0)',[$lockName]));
+verify_auto((int)$held[0]===1 && acts_auto_paper_batch($db,[$id,$id2],$buy,$now)['state']==='BATCH_ALREADY_RUNNING',
+    'Overlapping batches were not refused.');
+mysqli_close($otherDb);
+$batch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
+$repeatBatch=acts_auto_paper_batch($db,[$id,$id2],$buy,$now);
+verify_auto($batch['state']==='COMPLETE' && $batch['checked']===2 && $batch['demo_fills']===1 &&
+    $batch['plans'][0]['reason']==='ALREADY_SIMULATED' && $batch['plans'][1]['filled']===true &&
+    $repeatBatch['demo_fills']===0 && !$batch['live'],'Batch ignored selected plans or duplicated a same-candle fill.');
 $next=$now+60000;
 $sell=$quote($next,['39000.00','41000.00','40000.00']);
 verify_auto(acts_auto_paper_tick($db,$id,$sell,$next)['filled'],'Automatic sell did not settle.');
@@ -87,7 +108,7 @@ $rows=PricedFills($db,['owner'=>$a]);
 $own=array_values(array_filter($rows,static fn(array $row):bool=>(int)($row['auto_plan_id']??0)===$id));
 verify_auto(count($own)===2 && $own[0]['side']==='sell' && (int)PricedWallet($db,$a,$pair)['lots']===0,
     'Automatic trace, idempotency or sales ledger incorrect.');
-verify_auto(acts_auto_paper_tick($db,$id2,$buy,$now)['filled'] &&
+verify_auto(acts_auto_paper_tick($db,$id2,$buy,$now)['reason']==='ALREADY_SIMULATED' &&
     (int)PricedWallet($db,$a,$pair2)['cash_minor']===99589 &&
     acts_auto_paper_disable($db,$sa,$id2) && acts_auto_paper_tick($db,$id2,$sell,$next)['reason']==='AUTO_NOT_OPTED_IN',
     'USDT demo, separate wallet or user opt-out failed.');
@@ -123,3 +144,4 @@ mysqli_close($db);
 echo "PASS: default-off paper automation, approval and opt-in, fresh exact candle, INR/USDT fills, retry and revocation.\n";
 echo "PASS: owner-only decision journal ties fills to their candle and deduplicates no-trade checks.\n";
 echo "PASS: automation dry run checks opted-in plans, pause, approval and stale feed without orders or journal writes.\n";
+echo "PASS: explicit paper batch, default-off, Emergency Stop, concurrent lock and same-candle retry.\n";

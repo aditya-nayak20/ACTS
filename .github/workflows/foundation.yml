@@ -85,6 +85,12 @@ jobs:
           php scripts/check-paper-plans.php > /tmp/acts-auto-dry.json || status=$?
           test "$status" -eq 3
           php -r '$r=json_decode(file_get_contents("/tmp/acts-auto-dry.json"),true,512,JSON_THROW_ON_ERROR); exit($r["mode"]==="dry_run" && $r["execution_allowed"]===false && $r["plans_checked"]===0 ? 0 : 1);'
+          status=0
+          php scripts/run-paper-plans.php 1 2 || status=$?
+          test "$status" -eq 64
+          status=0
+          ACTS_ENABLE_PAPER_AUTOMATION=0 php scripts/run-paper-plans.php --run-paper 1 2 || status=$?
+          test "$status" -eq 2
           php tests/auto_paper.php
           php tests/auto_feed_gate.php
           php tests/paper_report.php

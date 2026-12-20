@@ -206,6 +206,10 @@ On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC dail
 
 Run `php scripts/check-paper-plans.php` as a local operator to check up to 100 currently opted-in paper plans together. It reports the automation flag, Emergency Stop, current approval and permission, and saved feed blocks for each plan. **Eligible for evaluation** does not mean a trade will fill: signals, balances, limits and settlement are not evaluated in this dry run. The command sends no market request, places no order, writes no decision history, and installs no schedule. Exit codes are 0 eligible, 2 review required, 3 no active plans, 1 unavailable and 64 invalid invocation.
 
+### Run selected automatic paper plans once
+
+Use the dry run above to see plan IDs. With local paper automation explicitly enabled, `php scripts/run-paper-plans.php --run-paper 12 18` checks only the listed plans (up to four distinct IDs). Replace the example IDs with your selected plans. This can record **simulated** fills in the local paper wallet. The existing per-plan signal, approval, permission, feed, balance, limit and same-candle checks still apply. The batch stops on Emergency Stop or an unexpected check failure. A partially completed run does not undo earlier simulated fills; review decision history if a plan's outcome is uncertain. It uses only public market data, does not register a scheduler, and has no live order path.
+
 ### Check market feed health without a network call
 
 On a local installation, open **Admin Status → Market Feed Health**. This section lists each expected pair even before the first worker run. Pair settings must agree between the web process and the worker, and a fresh saved price can still show an automatic feed pause.
