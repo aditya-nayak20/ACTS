@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
+require __DIR__ . '/../private/config/db.php';
+require __DIR__ . '/../private/services/strategy.php';
+require __DIR__ . '/../private/services/auto_paper.php';
+
+function verify_auto(bool $ok,string $message): void
+{
+    if (!$ok) { fwrite(STDERR,$message.PHP_EOL); exit(1); }
+}
+
+$db=acts_app_db();
+$ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user
+    WHERE email IN ('a@example.invalid','b@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
+$a=(int)($ids['a@example.invalid']??0); $b=(int)($ids['b@example.invalid']??0); $admin=(int)($ids['c@example.invalid']??0);
+$sa=['acts_user_id'=>$a]; $sb=['acts_user_id'=>$b]; $sc=['acts_user_id'=>$admin];
+verify_auto(min($a,$b,$admin)>0,'Fixture users missing.');
+$inr=acts_strategy_create_version($db,$sc,'INR','Auto INR fixture','12.00',true);
+$usdt=acts_strategy_create_version($db,$sc,'USDT','Auto USDT fixture','12.00',true);
+$manual=(int)(Strategies($db,[])[0]['id']??0);
+$pair='I-SOL_INR'; $pair2='B-SOL_USDT'; $now=1800000000000;
+$catalog=[
+    ['pair'=>$pair,'status'=>'active','target_currency_short_name'=>'SOL','base_currency_short_name'=>'INR'],
+    ['pair'=>$pair2,'status'=>'active','target_currency_short_name'=>'SOL','base_currency_short_name'=>'USDT'],
+];
+$quote=static function (int $time,array $prices,int $gap=0) use ($catalog): callable {
+    return static fn(string $kind,array $query):array=>$kind==='markets'?$catalog:
+        array_map(static fn(int $n):array=>['time'=>$time-60000*($n+1)-($n===2 ? $gap : 0),
+            'open'=>$prices[$n],'high'=>$prices[$n],'low'=>$prices[$n],'close'=>$prices[$n],'volume'=>'1'],[0,1,2]);
+};
+$buy=$quote($now,['41000.00','39000.00','40000.00']);
+$stale=$quote($now-240000,['41000.00','39000.00','40000.00']);
+$gap=$quote($now,['41000.00','39000.00','40000.00'],60000);
+verify_auto(min($inr,$usdt,$manual)>0 && !acts_auto_paper_enable($db,$sa,$inr,$pair,'ENABLE PAPER AUTO'),
+    'Pending strategy auto opt-in accepted.');
+verify_auto(acts_strategy_action($db,$sc,'approve',$inr) && acts_strategy_action($db,$sc,'approve',$usdt) &&
+    !acts_auto_paper_enable($db,$sa,$inr,$pair,'ENABLE PAPER AUTO') &&
+    acts_strategy_action($db,$sa,'enable',$inr,'12.00') && acts_strategy_action($db,$sa,'enable',$usdt,'12.00') &&
+    !acts_auto_paper_enable($db,$sa,$inr,$pair,'yes') &&
+    !acts_auto_paper_enable($db,$sa,$manual,$pair,'ENABLE PAPER AUTO') &&
+    !acts_auto_paper_enable($db,$sa,$inr,$pair2,'ENABLE PAPER AUTO'),
+    'Separate approval, user enabled strategy, quote or confirmation is missing.');
+verify_auto(acts_auto_paper_enable($db,$sa,$inr,$pair,'ENABLE PAPER AUTO') &&
+    acts_auto_paper_enable($db,$sa,$usdt,$pair2,'ENABLE PAPER AUTO'),'Explicit opt-in failed.');
+$plans=array_column(AutoPaperPlans($db,['owner'=>$a]),null,'pair');
+$id=(int)$plans[$pair]['id']; $id2=(int)$plans[$pair2]['id'];
+verify_auto(AutoPaperPlans($db,['owner'=>$b])===[] && !acts_auto_paper_disable($db,$sb,$id),'A user accessed another plan.');
+putenv('ACTS_ENABLE_PAPER_AUTOMATION');
+verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_DISABLED','Automation not off by default.');
+putenv('ACTS_ENABLE_PAPER_AUTOMATION=1');
+verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='PAPER_PAUSED' &&
+    RiskControlStat($db,1,$admin,0),'Emergency Stop did not block the automatic check.');
+verify_auto(acts_auto_paper_tick($db,$id,$stale,$now)['reason']==='MARKET_UNVERIFIED' &&
+    acts_auto_paper_tick($db,$id,$gap,$now)['reason']==='MARKET_UNVERIFIED' &&
+    PricedWallet($db,$a,$pair)===null,'Stale or gapped data created a fill.');
+$changed=$quote($now,['42000.00','39000.00','40000.00']);
+$shift=static fn(string $kind,array $query):array=>$kind==='candles' && ($query['limit']??0)===2
+    ? $changed($kind,$query) : $buy($kind,$query);
+verify_auto(acts_auto_paper_tick($db,$id,$shift,$now)['reason']==='AUTO_SIGNAL_PRICE_CHANGED',
+    'Changed candle at settlement was accepted.');
+$first=acts_auto_paper_tick($db,$id,$buy,$now);
+$wallet=PricedWallet($db,$a,$pair);
+verify_auto($first['filled'] && !$first['live'] && (int)$wallet['cash_minor']===999589 && (int)$wallet['lots']===1 &&
+    acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='ALREADY_SIMULATED' &&
+    PricedWallet($db,$a,$pair)===$wallet,'First auto buy or restart deduplication failed.');
+$next=$now+60000;
+$sell=$quote($next,['39000.00','41000.00','40000.00']);
+verify_auto(acts_auto_paper_tick($db,$id,$sell,$next)['filled'],'Automatic sell did not settle.');
+$rows=PricedFills($db,['owner'=>$a]);
+$own=array_values(array_filter($rows,static fn(array $row):bool=>(int)($row['auto_plan_id']??0)===$id));
+verify_auto(count($own)===2 && $own[0]['side']==='sell' && (int)PricedWallet($db,$a,$pair)['lots']===0,
+    'Automatic trace, idempotency or sales ledger incorrect.');
+verify_auto(acts_auto_paper_tick($db,$id2,$buy,$now)['filled'] &&
+    (int)PricedWallet($db,$a,$pair2)['cash_minor']===99589 &&
+    acts_auto_paper_disable($db,$sa,$id2) && acts_auto_paper_tick($db,$id2,$sell,$next)['reason']==='AUTO_NOT_OPTED_IN',
+    'USDT demo, separate wallet or user opt-out failed.');
+$again=$quote($next+60000,['41000.00','39000.00','40000.00']);
+verify_auto(acts_strategy_action($db,$sc,'retire',$inr) &&
+    acts_auto_paper_tick($db,$id,$again,$next+60000)['reason']==='STRATEGY_UNAPPROVED_OR_DISABLED' &&
+    RiskControlStat($db,0,$admin,1),'Global disable did not stop automatic orders.');
+putenv('ACTS_ENABLE_PAPER_AUTOMATION');
+mysqli_close($db);
+echo "PASS: default-off paper automation, approval and opt-in, fresh exact candle, INR/USDT fills, retry and revocation.\n";

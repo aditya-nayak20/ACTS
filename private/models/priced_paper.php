@@ -59,14 +59,14 @@ function PricedWalletStat($db,int $id,int $status): bool { return false; }
 function PricedFill($db,int $owner,string $key): ?array
 {
     if ($owner<1) { return null; }
-    $r=mysqli_execute_query($db,'SELECT id,pair,strategy_id,lots,side,priced_order_id FROM app_priced_fill WHERE user=? AND request_key=? AND status=4',[$owner,$key]);
+    $r=mysqli_execute_query($db,'SELECT id,pair,strategy_id,lots,side,priced_order_id,auto_plan_id FROM app_priced_fill WHERE user=? AND request_key=? AND status=4',[$owner,$key]);
     return mysqli_fetch_assoc($r) ?: null;
 }
 function PricedFills($db,array $f): array
 {
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
-    $r=mysqli_execute_query($db,'SELECT id,pair,lots,close_micros,candle_open_ms,notional_minor,fee_minor,side,released_cost_minor,priced_order_id
+    $r=mysqli_execute_query($db,'SELECT id,pair,lots,close_micros,candle_open_ms,notional_minor,fee_minor,side,released_cost_minor,priced_order_id,auto_plan_id
         FROM app_priced_fill WHERE user=? AND status=4 ORDER BY id DESC LIMIT 11',[$owner]);
     return mysqli_fetch_all($r,MYSQLI_ASSOC);
 }
@@ -74,10 +74,10 @@ function PricedFillNew($db,array $f): int
 {
     mysqli_execute_query($db,'INSERT INTO app_priced_fill
         (user,status,created,created_at,modified,modified_at,`by`,pair,request_key,strategy_id,lots,close_micros,
-            candle_open_ms,observed_ms,notional_minor,fee_minor,side,released_cost_minor,priced_order_id)
-        VALUES (?,4,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            candle_open_ms,observed_ms,notional_minor,fee_minor,side,released_cost_minor,priced_order_id,auto_plan_id)
+        VALUES (?,4,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         [$f['owner'],$f['owner'],$f['pair'],$f['key'],$f['strategy'],$f['lots'],$f['close'],$f['time'],
-            $f['observed'],$f['notional'],$f['fee'],$f['side'],$f['released_cost'],$f['order_id']??null]);
+            $f['observed'],$f['notional'],$f['fee'],$f['side'],$f['released_cost'],$f['order_id']??null,$f['auto_plan_id']??null]);
     return (int) mysqli_insert_id($db);
 }
 function PricedFillUpdate($db,array $f): bool { return false; }

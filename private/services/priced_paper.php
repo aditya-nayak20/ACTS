@@ -4,6 +4,7 @@ require_once __DIR__ . '/market_data.php';
 require_once __DIR__ . '/paper_wallet.php';
 require_once __DIR__ . '/../models/priced_paper.php';
 require_once __DIR__ . '/../models/priced_order.php';
+require_once __DIR__ . '/../models/auto_paper.php';
 
 function acts_priced_market_policy(string $pair): ?array
 {
@@ -73,7 +74,7 @@ function acts_priced_order_cancel($db,array $session,int $id): bool
 }
 
 function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,int $lots,string $key,string $side,
-    ?callable $fixture=null,?int $fixtureNow=null,?int $orderId=null,bool $reserve=false): array
+    ?callable $fixture=null,?int $fixtureNow=null,?int $orderId=null,bool $reserve=false,?array $auto=null): array
 {
     $deny=static fn(string $reason): array=>['filled'=>false,'reason'=>$reason,'live'=>false];
     $policy=acts_priced_market_policy($pair);
@@ -81,6 +82,12 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         !acts_can($db,$session,'strategy.enable')) { return $deny('INVALID_OR_UNAUTHORIZED'); }
     if (($fixture!==null || $fixtureNow!==null) && (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test')) {
         return $deny('INVALID_OR_UNAUTHORIZED');
+    }
+    $autoId=$auto['id']??null;
+    if ($auto!==null && (PHP_SAPI!=='cli' || getenv('ACTS_ENABLE_PAPER_AUTOMATION')!=='1' ||
+        !in_array(getenv('ACTS_ENV'),['local','test'],true) || $orderId!==null || $reserve || $lots!==1 ||
+        !is_int($autoId) || $autoId<1 || !is_int($auto['candle']??null) || !is_int($auto['close']??null))) {
+        return $deny('AUTO_DISABLED_OR_INVALID');
     }
     $buy=$side==='buy';
     $quote=$policy['quote'];
@@ -91,9 +98,10 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             ? ['accepted'=>true,'filled'=>false,'reason'=>'ALREADY_RESERVED','id'=>(int)$row['id'],'live'=>false]
             : $deny('REQUEST_KEY_CONFLICT');
     };
-    $replay=static function(array $row) use ($pair,$strategy,$lots,$side,$orderId,$reserve,$deny): array {
+    $replay=static function(array $row) use ($pair,$strategy,$lots,$side,$orderId,$reserve,$autoId,$deny): array {
         return !$reserve && $row['pair']===$pair && (int)$row['strategy_id']===$strategy && (int)$row['lots']===$lots &&
-            $row['side']===$side && ($row['priced_order_id']===null ? null : (int)$row['priced_order_id'])===$orderId
+            $row['side']===$side && ($row['priced_order_id']===null ? null : (int)$row['priced_order_id'])===$orderId &&
+            ($row['auto_plan_id']===null ? null : (int)$row['auto_plan_id'])===$autoId
             ? ['filled'=>true,'reason'=>'ALREADY_SIMULATED','id'=>(int)$row['id'],'live'=>false]
             : $deny('REQUEST_KEY_CONFLICT');
     };
@@ -106,6 +114,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     $candle=$market['closed_candles'][0] ?? [];
     $close=acts_priced_micros($candle['close'] ?? null);
     if ($market['data_state']!=='fresh' || $close===null) { return $deny('MARKET_UNVERIFIED'); }
+    if ($auto!==null && ($candle['open_time_ms']!==$auto['candle'] || $close!==$auto['close'])) {
+        return $deny('AUTO_SIGNAL_PRICE_CHANGED');
+    }
     // 1 lot = 0.0001 asset; round cash out up and cash in down to the smallest demo unit (0.01 INR/USDT).
     $amount=intdiv($close*$lots+($buy ? 99999999 : 0),100000000);
     if ($amount<1) { return $deny($quote==='INR' ? 'BELOW_ONE_PAISA' : 'BELOW_ONE_USDT_CENT'); }
@@ -125,12 +136,19 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($prior!==null) { mysqli_rollback($db); return $replay($prior); }
         $now=$fixtureNow ?? (int)floor(microtime(true)*1000);
         if ($now-$candle['open_time_ms']-60000>120000) { mysqli_rollback($db); return $deny('MARKET_UNVERIFIED'); }
-        $r=mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional FROM app_strategy s JOIN app_user_strategy us
+        $r=mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional,s.auto_paper_allowed FROM app_strategy s JOIN app_user_strategy us
             ON us.strategy_id=s.id AND us.user=? AND us.status=1
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key=? AND s.quote_currency=? FOR UPDATE",
             [$owner,$strategy,$policy['strategy'],$quote]);
         $cfg=mysqli_fetch_assoc($r);
         if ($cfg===null) { mysqli_rollback($db); return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
+        if ($auto!==null) {
+            $plan=AutoPaperPlan($db,$autoId,$owner,true);
+            if ((int)$cfg['auto_paper_allowed']!==1 || $plan===null || (int)$plan['status']!==1 ||
+                (int)$plan['strategy_id']!==$strategy || $plan['pair']!==$pair) {
+                mysqli_rollback($db); return $deny('AUTO_NOT_APPROVED_OR_OPTED_IN');
+            }
+        }
         $order=$orderId===null ? null : PricedOrder($db,$owner,$orderId,true);
         if ($orderId!==null) {
             if ($order===null || (int)$order['status']!==3 || $lots>(int)$order['remaining_lots'] ||
@@ -212,7 +230,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         }
         $id=PricedFillNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'lots'=>$lots,
             'close'=>$close,'time'=>$candle['open_time_ms'],'observed'=>$market['fetched_at_ms'],'notional'=>$amount,'fee'=>$fee,
-            'side'=>$side,'released_cost'=>$released,'order_id'=>$orderId]);
+            'side'=>$side,'released_cost'=>$released,'order_id'=>$orderId,'auto_plan_id'=>$autoId]);
         if ($id<1 || !PricedWalletUpdate($db,['owner'=>$owner,'pair'=>$pair,'cash'=>$nextCash,'lots'=>$held+($buy ? $lots : -$lots)])) {
             throw new RuntimeException('Priced simulation state mismatch.');
         }

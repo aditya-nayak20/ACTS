@@ -152,6 +152,16 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND COLUMN_NAME IN ($columns)")===($step===28 ? 3 : 2);
     }
+    if ($step===30 || $step===32) {
+        [$table,$column]=$step===30 ? ['app_strategy','auto_paper_allowed'] : ['app_priced_fill','auto_plan_id'];
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND COLUMN_NAME='$column'")===1;
+    }
+    if ($step===31) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_auto_paper_plan'
+            AND INDEX_NAME='uq_auto_plan_owner_pair' AND NON_UNIQUE=0")===2;
+    }
     return false;
 }
 
@@ -216,7 +226,9 @@ try {
         '20261220_022_create_priced_order.sql','20261220_023_link_priced_order_fills.sql',
         '20261220_024_add_strategy_version_limit.sql','20261220_025_create_strategy_event.sql',
         '20261220_026_create_worker_status.sql','20261220_027_create_market_snapshot.sql',
-        '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql'];
+        '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
+        '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
+        '20261220_032_link_auto_paper_fills.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -268,7 +280,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order',25=>'app_strategy_event',26=>'app_worker_status',27=>'app_market_snapshot'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order',25=>'app_strategy_event',26=>'app_worker_status',27=>'app_market_snapshot',31=>'app_auto_paper_plan'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
@@ -314,6 +326,12 @@ try {
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_market_snapshot'
                 AND COLUMN_NAME IN ('failure_streak','warning_since_ms')")!==0)) {
             throw new RuntimeException('Unrecorded worker recovery schema exists. Inspect before retrying.');
+        }
+        if (($i===29 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy' AND COLUMN_NAME='auto_paper_allowed'")!==0) ||
+            ($i===31 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND COLUMN_NAME='auto_plan_id'")!==0)) {
+            throw new RuntimeException('Unrecorded automatic-paper change exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);

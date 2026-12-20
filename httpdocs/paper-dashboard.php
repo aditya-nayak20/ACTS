@@ -30,7 +30,7 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <p class="badge">FICTIONAL FUNDS · READ ONLY</p>
 <h1>Paper trading dashboard</h1>
 <p><?= $dash['paper_open'] ? 'Paper checks are open.' : 'Paper entries paused.' ?> Live trading is disabled.</p>
-<nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="account.php">My account</a></nav>
+<nav aria-label="Paper trading"><a href="priced-paper.php">Open priced simulator</a> <a href="paper.php">Fixed-price demo</a> <a href="paper-auto.php">Automatic paper settings</a> <a href="account.php">My account</a></nav>
 </header>
 <?php if ($dash['review']): ?><p class="review" role="alert">Some paper balances need reconciliation. Check the affected wallets before relying on their totals.</p><?php endif; ?>
 <p>Balances are separate for each pair. Realized P&amp;L is from settled sells after fees; open positions are not valued here.</p>
@@ -70,7 +70,7 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <?php if (!$dash['fills']): ?><p>No priced fills yet.</p><?php else: ?><ul class="dash-list">
 <?php foreach ($dash['fills'] as $f): ?>
 <li><strong>#<?=(int)$f['id']?> <?=acts_dashboard_html($f['pair'])?> <?=acts_dashboard_html(strtoupper($f['side']))?></strong>
-<span><?=(int)$f['lots']?> lots · fee <?=acts_dashboard_html(acts_dashboard_money((int)$f['fee_minor']))?></span></li>
+<span><?=(int)$f['lots']?> lots · fee <?=acts_dashboard_html(acts_dashboard_money((int)$f['fee_minor']))?><?php if ($f['auto_plan_id']!==null): ?> · Automatic paper<?php endif; ?></span></li>
 <?php endforeach; ?></ul><?php endif; ?>
 </section>
 </main></body></html>

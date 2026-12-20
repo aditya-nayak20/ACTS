@@ -14,7 +14,7 @@ function acts_strategy_review_lock($db,array $session): bool
     return mysqli_fetch_assoc($r)!==null && acts_can($db,$session,'strategy.review');
 }
 
-function acts_strategy_create_version($db,array $session,mixed $quote,mixed $title,mixed $limit): int
+function acts_strategy_create_version($db,array $session,mixed $quote,mixed $title,mixed $limit,bool $allowAuto=false): int
 {
     $families=['INR'=>['DEMO_PAPER',1000000],'USDT'=>['DEMO_PRICED_USDT',100000]];
     if (!is_string($quote) || !isset($families[$quote]) || !is_string($title) ||
@@ -27,7 +27,7 @@ function acts_strategy_create_version($db,array $session,mixed $quote,mixed $tit
     try {
         if (!acts_strategy_review_lock($db,$session)) { mysqli_rollback($db); return 0; }
         $actor=$session['acts_user_id'];
-        $id=StrategyNew($db,['key'=>$key,'quote'=>$quote,'title'=>trim($title),'limit'=>$limit,'actor'=>$actor]);
+        $id=StrategyNew($db,['key'=>$key,'quote'=>$quote,'title'=>trim($title),'limit'=>$limit,'actor'=>$actor,'auto'=>$allowAuto]);
         if ($id<1 || !StrategyEventNew($db,['actor'=>$actor,'strategy_id'=>$id,'action'=>'create','before'=>null,'after'=>2])) {
             mysqli_rollback($db); return 0;
         }

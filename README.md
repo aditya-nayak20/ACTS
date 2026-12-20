@@ -130,3 +130,10 @@ Open `paper-dashboard.php` from **My account** or the priced simulator. This rea
 The foundation workflow runs 1,440 synthetic minute ticks at accelerated speed against disposable MySQL. It simulates CoinDCX feed outages and checks that a fresh price is required for paper fills. At the 12-hour checkpoint, it backs up an open partially filled order and an interrupted worker, restores the backup into a separate empty database, and finishes the same paper timeline on both copies. The end states must match for INR/USDT balances, open-order holds, fill history, fees, realized P&L, and worker recovery. CI never posts real orders, and the temporary fixture backup is deleted rather than uploaded.
 
 This is a virtual-day replay, not a 24-hour real-time uptime test, exchange test, scheduler test on the owner's PC, or proof of real-clock daily-limit rollover.
+
+
+### Automatic paper demo (off by default)
+
+An admin creates a strategy version with the automatic paper permission, then approves it. The user first enables the approved version with a paper order cap, then explicitly opts in for one pair under **Automatic paper settings**. Older strategy versions are manual-only unless a new auto-enabled version is created and approved. Opting out or globally disabling the strategy stops new fills. Emergency Stop, limit checks, reconciled demo balances and fresh data are still required.
+
+The local operator can run `php scripts/paper-auto.php PLAN_ID` once per minute with `ACTS_ENABLE_PAPER_AUTOMATION=1` in that worker's environment. Without that flag the command does nothing. No scheduler gets installed by this release. The rule uses three consecutive closed 1-minute candles and settles at most one fictional 0.0001-asset lot per plan and signal candle. It rechecks the same candle and approval/opt-in at settlement and prevents duplicate fills after a retry. The normal market data worker stays read-only. No AI trader, exchange account, live orders or returns are promised.

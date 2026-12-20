@@ -1,0 +1,91 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/priced_paper.php';
+
+function acts_auto_paper_enable($db,array $session,int $id,string $pair,string $confirmation): bool
+{
+    $policy=acts_priced_market_policy($pair);
+    if ($id<1 || $policy===null || $confirmation!=='ENABLE PAPER AUTO' ||
+        !acts_can($db,$session,'strategy.enable')) { return false; }
+    $owner=$session['acts_user_id'];
+    mysqli_begin_transaction($db);
+    try {
+        if (!acts_paper_lock_identity($db,$owner) || !acts_can($db,$session,'strategy.enable')) {
+            mysqli_rollback($db); return false;
+        }
+        $r=mysqli_execute_query($db,"SELECT s.id FROM app_strategy s JOIN app_user_strategy us
+            ON us.strategy_id=s.id AND us.user=? AND us.status=1
+            WHERE s.id=? AND s.user=0 AND s.status=11 AND s.auto_paper_allowed=1 AND s.strategy_key=?
+                AND s.quote_currency=? FOR UPDATE",[$owner,$id,$policy['strategy'],$policy['quote']]);
+        if (mysqli_fetch_assoc($r)===null ||
+            !AutoPaperPlanNew($db,['owner'=>$owner,'strategy'=>$id,'pair'=>$pair])) {
+            mysqli_rollback($db); return false;
+        }
+        mysqli_commit($db);
+        return true;
+    } catch (Throwable $e) { mysqli_rollback($db); return false; }
+}
+
+function acts_auto_paper_disable($db,array $session,int $id): bool
+{
+    if ($id<1 || !acts_can($db,$session,'strategy.enable')) { return false; }
+    $owner=$session['acts_user_id'];
+    mysqli_begin_transaction($db);
+    try {
+        if (!acts_paper_lock_identity($db,$owner) || !acts_can($db,$session,'strategy.enable') ||
+            !AutoPaperPlanStat($db,$id,0,$owner)) {
+            mysqli_rollback($db); return false;
+        }
+        mysqli_commit($db);
+        return true;
+    } catch (Throwable $e) { mysqli_rollback($db); return false; }
+}
+
+function acts_auto_paper_signal(array $market): ?array
+{
+    if (($market['data_state']??null)!=='fresh' || count($market['closed_candles']??[])!==3) { return null; }
+    [$a,$b,$c]=$market['closed_candles'];
+    $open=$a['open_time_ms'];
+    if ($open-$b['open_time_ms']!==60000 || $b['open_time_ms']-$c['open_time_ms']!==60000) { return null; }
+    [$latest,$middle,$oldest]=array_map('acts_priced_micros',[$a['close'],$b['close'],$c['close']]);
+    if (in_array(null,[$latest,$middle,$oldest],true)) { return null; }
+    // Fixed, educational three-candle reversal: no model, forecast or real-money action.
+    $side=$oldest>$middle && $latest>$middle ? 'buy' : ($oldest<$middle && $latest<$middle ? 'sell' : null);
+    return ['side'=>$side,'candle'=>$open,'close'=>$latest];
+}
+
+function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureNow=null): array
+{
+    $deny=static fn(string $reason):array=>['filled'=>false,'reason'=>$reason,'live'=>false];
+    if (PHP_SAPI!=='cli' || getenv('ACTS_ENABLE_PAPER_AUTOMATION')!=='1' ||
+        !in_array(getenv('ACTS_ENV'),['local','test'],true) ||
+        (($fixture!==null || $fixtureNow!==null) && getenv('ACTS_ENV')!=='test')) { return $deny('AUTO_DISABLED'); }
+    if ($id<1) { return $deny('AUTO_NOT_OPTED_IN'); }
+    $dbName=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+    $lock='acts_paper_auto_'.substr(hash('sha256',$dbName.':'.$id),0,40);
+    $r=mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]));
+    if ((int)$r[0]!==1) { return $deny('AUTO_ALREADY_RUNNING'); }
+    try {
+        $plan=AutoPaperPlan($db,$id);
+        if ($plan===null || (int)$plan['status']!==1) { return $deny('AUTO_NOT_OPTED_IN'); }
+        $owner=(int)$plan['user']; $strategy=(int)$plan['strategy_id']; $session=['acts_user_id'=>$owner];
+        $log=static function(array $out,?int $candle=null) use ($db,$id,$owner,$strategy): array {
+            AutoPaperPlanUpdate($db,['id'=>$id,'owner'=>$owner,'strategy'=>$strategy,'reason'=>$out['reason'],'candle'=>$candle]);
+            return $out;
+        };
+        if (!acts_can($db,$session,'strategy.enable')) { return $log($deny('AUTO_NOT_AUTHORIZED')); }
+        if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $log($deny('PAPER_PAUSED')); }
+        try { $market=acts_market_candles($plan['pair'],'1m',3,$fixture,$fixtureNow); }
+        catch (Throwable $e) { return $log($deny('MARKET_UNAVAILABLE')); }
+        $signal=acts_auto_paper_signal($market);
+        if ($signal===null) { return $log($deny('MARKET_UNVERIFIED')); }
+        if ($signal['side']===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
+        $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
+        $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$signal['side'],
+            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close']]);
+        return $log($out,$signal['candle']);
+    } finally {
+        try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); }
+        catch (Throwable $ignored) { /* A terminated CLI connection also releases the lock. */ }
+    }
+}
