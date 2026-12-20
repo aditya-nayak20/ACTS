@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
+require __DIR__ . '/../private/config/db.php';
+require __DIR__ . '/../private/models/user.php';
+require __DIR__ . '/../private/services/strategy.php';
+require __DIR__ . '/../private/services/priced_paper.php';
+
+function verify_account_risk(bool $ok,string $message): void
+{
+    if (!$ok) { fwrite(STDERR,$message.PHP_EOL); exit(1); }
+}
+$db=acts_app_db();
+$ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user
+    WHERE email IN ('b@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
+$b=(int)($ids['b@example.invalid']??0); $admin=(int)($ids['c@example.invalid']??0);
+$d=UserNew($db,['email'=>'risk-fixture@example.invalid','display_name'=>'Risk demo fixture',
+    'role'=>'user','password_hash'=>password_hash(bin2hex(random_bytes(20)),PASSWORD_BCRYPT)]);
+$sb=['acts_user_id'=>$b]; $sd=['acts_user_id'=>$d];
+$catalog=Strategies($db,[]);
+$inr=0; $usdt=0;
+foreach ($catalog as $strategy) {
+    if ((int)$strategy['version']!==1) { continue; }
+    if ($strategy['strategy_key']==='DEMO_PAPER') { $inr=(int)$strategy['id']; }
+    if ($strategy['strategy_key']==='DEMO_PRICED_USDT') { $usdt=(int)$strategy['id']; }
+}
+verify_account_risk(min($b,$d,$admin,$inr,$usdt)>0 &&
+    acts_strategy_action($db,$sb,'enable',$inr,'5000.00') &&
+    acts_strategy_action($db,$sb,'enable',$usdt,'100.00') &&
+    acts_strategy_action($db,$sd,'enable',$inr,'5000.00') &&
+    RiskControlStat($db,1,$admin,0),'Missing account-risk fixtures.');
+$pair1='I-ETH_INR'; $pair2='I-SOL_INR'; $pair3='I-ADA_INR'; $pairUsd='B-SOL_USDT';
+$catalog=[];
+foreach ([[$pair1,'ETH','INR'],[$pair2,'SOL','INR'],[$pair3,'ADA','INR'],[$pairUsd,'SOL','USDT']] as [$pair,$asset,$currency]) {
+    $catalog[]=['pair'=>$pair,'status'=>'active','target_currency_short_name'=>$asset,'base_currency_short_name'=>$currency];
+}
+$now=1800000000000;
+$quote=static fn(string $price):callable=>static fn(string $kind,array $q):array=>$kind==='markets'?$catalog:[
+    ['time'=>$now-60000,'open'=>$price,'high'=>$price,'low'=>$price,'close'=>$price,'volume'=>'1']];
+$base=$quote('10000000.00'); $low=$quote('9220000.00'); $usd=$quote('40000.00');
+$key=static fn(int $v):string=>str_pad(dechex($v),32,'0',STR_PAD_LEFT);
+$buy=static fn(array $s,string $pair,int $qty,int $k)=>acts_priced_paper_buy($db,$s,$inr,$pair,$qty,$key($k),$base,$now);
+
+verify_account_risk(acts_paper_simulate($db,$sb,$inr,'buy',10,$key(700))['filled'] &&
+    $buy($sb,$pair1,4,701)['filled'],'Fixed or priced INR buy failed.');
+$r=acts_priced_paper_trade($db,$sb,$inr,$pair2,3,$key(702),'buy',$base,$now,reserve:true);
+$id=(int)($r['id']??0);
+verify_account_risk(($r['accepted']??false) &&
+    acts_account_paper_risk($db,$b,'INR')['exposure']===710700 &&
+    $buy($sb,$pair3,1,703)['reason']==='ACCOUNT_EXPOSURE_LIMIT',
+    'Combined fixed, priced and reserved INR exposure did not cap the other pair.');
+verify_account_risk(acts_priced_paper_buy($db,$sb,$usdt,$pairUsd,1,$key(704),$usd,$now)['filled'] &&
+    acts_account_paper_risk($db,$b,'USDT')['exposure']===401 &&
+    acts_account_paper_risk($db,$b,'INR')['exposure']===710700,
+    'INR caps leaked into the separate USDT scope.');
+verify_account_risk(acts_priced_order_fill($db,$sb,$id,2,$key(705),$base,$now)['filled'] &&
+    acts_account_paper_risk($db,$b,'INR')['exposure']===710700 &&
+    acts_priced_order_cancel($db,$sb,$id) &&
+    acts_account_paper_risk($db,$b,'INR')['exposure']===610600,'Partial settlement double-counted exposure or cancel did not release it.');
+
+mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=cash_minor+1 WHERE user=? AND pair=?',[$b,$pair1]);
+verify_account_risk($buy($sb,$pair3,1,706)['reason']==='ACCOUNT_RISK_UNVERIFIED',
+    'Unverified balance in another INR pair did not fail closed.');
+mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=cash_minor-1 WHERE user=? AND pair=?',[$b,$pair1]);
+
+verify_account_risk($buy($sd,$pair1,1,710)['filled'] && $buy($sd,$pair2,1,711)['filled'],
+    'Independent loss fixtures could not buy.');
+$sell=static fn(string $p,int $k)=>acts_priced_paper_trade($db,$sd,$inr,$p,1,$key($k),'sell',$low,$now);
+verify_account_risk($sell($pair1,712)['filled'] && acts_account_paper_risk($db,$d,'INR')['daily_loss']===8193 &&
+    $sell($pair2,713)['reason']==='ACCOUNT_DAILY_LOSS_LIMIT' && (int)PricedWallet($db,$d,$pair2)['lots']===1,
+    'Combined UTC loss did not block a new sell below the per-pair loss cap.');
+verify_account_risk(acts_account_paper_risk($db,$d,'USDT')['daily_loss']===0 &&
+    acts_account_paper_risk($db,$b,'INR')['daily_loss']<8193 && RiskControlStat($db,0,$admin,1),
+    'Daily limits crossed currency or account boundaries, or stop could not be restored.');
+mysqli_close($db);
+echo "PASS: account exposure totals fixed INR, priced pairs and holds; UTC daily losses, reconciliation and quote isolation.\n";

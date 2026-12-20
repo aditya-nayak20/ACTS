@@ -4,6 +4,7 @@ require_once __DIR__ . '/risk.php';
 require_once __DIR__ . '/../models/paper.php';
 require_once __DIR__ . '/../models/alert.php';
 require_once __DIR__ . '/paper_reconcile.php';
+require_once __DIR__ . '/account_paper_risk.php';
 
 function acts_demo_amount(int $v): string
 {
@@ -92,6 +93,8 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
         if ($risk['decision'] !== 'PAPER_CHECKS_PASSED') {
             mysqli_rollback($db); return $deny($risk['reason']);
         }
+        $accountReason=acts_account_paper_gate($db,$owner,'INR',$side==='buy' ? $cost : -$cost,$fee);
+        if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
         $deltaCash = $side === 'buy' ? -$cost-$fee : $cost-$fee;
         $deltaUnits = $side === 'buy' ? $units : -$units;
         $id = PaperOrderNew($db,['owner'=>$owner,'strategy'=>$strategy,'key'=>$key,'side'=>$side,'units'=>$units,'price'=>$price,'fee'=>$fee]);

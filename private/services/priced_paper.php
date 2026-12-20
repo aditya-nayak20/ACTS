@@ -10,9 +10,7 @@ require_once __DIR__ . '/../models/auto_paper_event.php';
 function acts_priced_market_policy(string $pair): ?array
 {
     if (!acts_market_pair_valid($pair)) { return null; }
-    return str_ends_with($pair,'_INR')
-        ? ['quote'=>'INR','strategy'=>'DEMO_PAPER','opening'=>1000000,'exposure'=>'5000.00','daily_loss'=>'100.00']
-        : ['quote'=>'USDT','strategy'=>'DEMO_PRICED_USDT','opening'=>100000,'exposure'=>'500.00','daily_loss'=>'20.00'];
+    return acts_paper_quote_policy(str_ends_with($pair,'_INR') ? 'INR' : 'USDT');
 }
 
 function acts_priced_micros(mixed $value): ?int
@@ -222,6 +220,11 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>$policy['exposure'],
             'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>$policy['daily_loss']]);
         if ($risk['decision']!=='PAPER_CHECKS_PASSED') { mysqli_rollback($db); return $deny($risk['reason']); }
+        $delta=$reserve ? $reservePerLot*$lots :
+            ($buy ? $amount+$fee-($order!==null ? (int)$order['hold_per_lot']*$lots : 0) : -$released);
+        $addedLoss=$reserve ? 0 : ($buy ? $fee : max(0,$released+$fee-$amount));
+        $accountReason=acts_account_paper_gate($db,$owner,$quote,$delta,$addedLoss);
+        if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
         if ($reserve) {
             $id=PricedOrderNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'side'=>$side,
                 'lots'=>$lots,'close'=>$close,'hold'=>$reservePerLot]);

@@ -46,6 +46,10 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <?php foreach ($dash['groups'] as $currency=>$rows): ?>
 <section aria-labelledby="group-<?=acts_dashboard_html($currency)?>">
 <h2 id="group-<?=acts_dashboard_html($currency)?>"><?=acts_dashboard_html($currency)?> demo wallets</h2>
+<?php $scope=$dash['limits'][$currency]; if ($scope!==null): ?>
+<p>Account committed exposure: <?=acts_dashboard_money($scope['exposure'])?> / <?=acts_dashboard_money($scope['exposure_cap'])?>
+ · UTC daily risk used: <?=acts_dashboard_money($scope['daily_loss'])?> / <?=acts_dashboard_money($scope['daily_cap'])?></p>
+<?php else: ?><p class="review" role="alert">Account-wide risk could not be verified. New fills are blocked.</p><?php endif; ?>
 <?php if (!$rows): ?><p>No <?=acts_dashboard_html($currency)?> wallets yet.</p><?php endif; ?>
 <div class="wallet-grid">
 <?php foreach ($rows as $w): ?>

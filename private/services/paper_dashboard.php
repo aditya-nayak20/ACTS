@@ -11,6 +11,8 @@ function acts_paper_dashboard($db,array $session): ?array
         $wallets=PricedWallets($db,['owner'=>$owner,'summary'=>true]);
         $orders=PricedOrders($db,['owner'=>$owner,'open_only'=>true]);
         $fills=PricedFills($db,['owner'=>$owner]);
+        $limits=['INR'=>acts_account_paper_risk($db,$owner,'INR'),
+            'USDT'=>acts_account_paper_risk($db,$owner,'USDT')];
         $control=RiskControl($db,'paper_entries');
         mysqli_commit($db);
     } catch (Throwable $e) {
@@ -38,7 +40,7 @@ function acts_paper_dashboard($db,array $session): ?array
         ];
     }
     return [
-        'groups'=>$groups,'orders'=>array_slice($orders,0,50),'fills'=>$fills,
+        'groups'=>$groups,'limits'=>$limits,'orders'=>array_slice($orders,0,50),'fills'=>$fills,
         'wallets_truncated'=>count($wallets)>50,'orders_truncated'=>count($orders)>50,'review'=>$review,
         'paper_open'=>$control!==null && (int)$control['status']===1,'live'=>false,
     ];
