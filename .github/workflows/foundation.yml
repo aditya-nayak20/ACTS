@@ -1,0 +1,59 @@
+name: ACTS foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: acts-ci-root
+          MYSQL_DATABASE: acts_test
+          MYSQL_USER: acts_test
+          MYSQL_PASSWORD: acts-ci-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ACTS_ENV: test
+      ACTS_DB_HOST: 127.0.0.1
+      ACTS_DB_PORT: 3306
+      ACTS_DB_NAME: acts_test
+      ACTS_DB_USER: acts_test
+      ACTS_DB_PASSWORD: acts-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          coverage: none
+      - name: Lint and test paper policy
+        run: |
+          find httpdocs private tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/unit.php
+      - name: Apply fresh migrations and verify rerun
+        shell: bash
+        run: |
+          set -euo pipefail
+          php private/migration/run.php | tee first.log
+          grep -F 'Applied and verified 20261220_002_add_market_source.sql' first.log
+          php private/migration/run.php | tee second.log
+          grep -Fx 'Already current; no migrations applied.' second.log
+      - name: Refuse a changed historical file
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '-- changed file fixture' >> sql/migrations/20261220_001_create_market.sql
+          if php private/migration/run.php > changed.log 2>&1; then
+            echo 'Expected changed history to be rejected' >&2
+            exit 1
+          fi
+          grep -F 'Migration history or schema mismatch' changed.log
+          git restore -- sql/migrations/20261220_001_create_market.sql

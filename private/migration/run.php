@@ -1,0 +1,153 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+/* Development-only. This file is never reachable through the public web root. */
+function acts_scalar($db, string $sql): mixed
+{
+    $result = mysqli_query($db, $sql);
+    $row = mysqli_fetch_row($result);
+    mysqli_free_result($result);
+    return $row[0] ?? null;
+}
+
+function acts_verify_migration($db, int $step): bool
+{
+    if ($step === 1) {
+        $count = acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'
+            AND COLUMN_NAME IN ('id','user','status','created','created_at','modified','modified_at','by','symbol','quote_currency')");
+        $key = acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'
+            AND INDEX_NAME = 'uq_market_symbol' AND COLUMN_NAME = 'symbol' AND NON_UNIQUE = 0");
+        return (int) $count === 10 && (int) $key === 1;
+    }
+    if ($step === 2) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'
+            AND COLUMN_NAME = 'data_source' AND COLUMN_TYPE = 'varchar(32)' AND IS_NULLABLE = 'YES'") === 1;
+    }
+    return false;
+}
+
+function acts_start_record($db, string $key, string $sha): void
+{
+    $stmt = mysqli_prepare($db, 'INSERT INTO app_migration
+        (user,status,created,created_at,modified,modified_at,`by`,migration_key,checksum)
+        VALUES (0,3,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),0,?,?)');
+    mysqli_stmt_bind_param($stmt, 'ss', $key, $sha);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+}
+
+function acts_complete_record($db, string $key): void
+{
+    $stmt = mysqli_prepare($db, 'UPDATE app_migration SET status=4,modified=UTC_TIMESTAMP(),
+        modified_at=UNIX_TIMESTAMP() WHERE migration_key=? AND status=3');
+    mysqli_stmt_bind_param($stmt, 's', $key);
+    mysqli_stmt_execute($stmt);
+    $updated = mysqli_stmt_affected_rows($stmt);
+    mysqli_stmt_close($stmt);
+    if ($updated !== 1) {
+        throw new RuntimeException('Migration history needs inspection.');
+    }
+}
+
+$db = null;
+$exit = 0;
+try {
+    $name = getenv('ACTS_DB_NAME');
+    $user = getenv('ACTS_DB_USER');
+    $pass = getenv('ACTS_DB_PASSWORD');
+    $port = getenv('ACTS_DB_PORT') ?: '3306';
+    if (!in_array(getenv('ACTS_ENV'), ['local','test'], true) ||
+        !is_string($name) || !preg_match('/\Aacts_(?:dev|test)(?:_[a-z0-9_]+)?\z/', $name) ||
+        strlen($name) > 64 || !$user || $pass === false || $pass === '' ||
+        !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
+        throw new RuntimeException('Use local/test configuration and a dedicated acts_dev or acts_test database.');
+    }
+    if (!extension_loaded('mysqli')) {
+        throw new RuntimeException('Enable the MySQLi PHP extension before running migrations.');
+    }
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $db = mysqli_connect(getenv('ACTS_DB_HOST') ?: '127.0.0.1', $user, $pass, $name, (int) $port);
+    mysqli_set_charset($db, 'utf8mb4');
+    if (acts_scalar($db, 'SELECT DATABASE()') !== $name) {
+        throw new RuntimeException('Connected database does not match configuration.');
+    }
+    $lock = 'acts_migrate_' . substr(hash('sha256', $name), 0, 40);
+    if ((int) acts_scalar($db, "SELECT GET_LOCK('$lock', 0)") !== 1) {
+        throw new RuntimeException('Another migration runner is active.');
+    }
+    $files = ['20261220_001_create_market.sql', '20261220_002_add_market_source.sql'];
+    $dir = dirname(__DIR__, 2) . '/sql/migrations/';
+    $supported = [];
+    foreach ($files as $file) {
+        $sql = file_get_contents($dir . $file);
+        if ($sql === false || trim($sql) === '') {
+            throw new RuntimeException('One of the reviewed migration files is missing or empty.');
+        }
+        $supported[$file] = [$sql, hash('sha256', $sql)];
+    }
+    $actual = glob($dir . '*.sql');
+    if ($actual === false || array_diff(array_map('basename', $actual), $files)) {
+        throw new RuntimeException('Unreviewed migration found. Add its verification before continuing.');
+    }
+    mysqli_query($db, "CREATE TABLE IF NOT EXISTS app_migration (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user BIGINT UNSIGNED NOT NULL, status TINYINT UNSIGNED NOT NULL,
+        created DATETIME NOT NULL, created_at BIGINT UNSIGNED NOT NULL,
+        modified DATETIME NOT NULL, modified_at BIGINT UNSIGNED NOT NULL,
+        `by` BIGINT UNSIGNED NOT NULL,
+        migration_key VARCHAR(128) NOT NULL, checksum CHAR(64) NOT NULL,
+        PRIMARY KEY (id), UNIQUE KEY uq_migration_key (migration_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $result = mysqli_query($db, 'SELECT migration_key,checksum,status FROM app_migration ORDER BY id');
+    $completed = 0;
+    while ($row = mysqli_fetch_assoc($result)) {
+        $key = $row['migration_key'];
+        if (($files[$completed] ?? null) !== $key || (int) $row['status'] !== 4 ||
+            !hash_equals($supported[$key][1], $row['checksum']) ||
+            !acts_verify_migration($db, $completed + 1)) {
+            throw new RuntimeException('Migration history or schema mismatch. Inspect before retrying; no replay.');
+        }
+        $completed++;
+    }
+    mysqli_free_result($result);
+    /* Detect schema already ahead of the history before running pending DDL. */
+    if (($completed === 0 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market'") > 0)
+        || ($completed < 2 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_market' AND COLUMN_NAME = 'data_source'") > 0)) {
+        throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
+    }
+    for ($i = $completed; $i < count($files); $i++) {
+        $key = $files[$i];
+        [$sql, $sha] = $supported[$key];
+        acts_start_record($db, $key, $sha);
+        mysqli_query($db, $sql);
+        if (!acts_verify_migration($db, $i + 1)) {
+            throw new RuntimeException('Migration verification failed. Inspect before retrying.');
+        }
+        acts_complete_record($db, $key);
+        echo "Applied and verified $key\n";
+    }
+    if ($completed === count($files)) {
+        echo "Already current; no migrations applied.\n";
+    }
+} catch (Throwable $e) {
+    /* Do not emit connection details, SQL payloads, credentials or backtraces. */
+    fwrite(STDERR, $e instanceof mysqli_sql_exception
+        ? "Database operation failed. Check local configuration and schema history.\n"
+        : $e->getMessage() . "\n");
+    $exit = 1;
+} finally {
+    if ($db !== null && $db !== false) {
+        mysqli_close($db); /* Session close releases the advisory lock. */
+    }
+}
+exit($exit);
