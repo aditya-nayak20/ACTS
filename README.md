@@ -74,6 +74,11 @@ Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user see
 
 The simulator checks the signed-in user's wallet and ledger before each attempted demo fill. Opening funding, per-order cash/quantity deltas, record counts, current cash, holdings and the wallet's fee-day total must agree. If they do not, it returns `PAPER_LEDGER_MISMATCH` and writes no new simulated fill. The wallet page shows the invariant result without changing the data. This is a consistency check, not a tamper-proof audit log or an exchange reconciliation. Coordinated edits could still pass; there is no automatic repair. Staging restore drills and production audit controls remain separate.
 
+### Read-only operator wallet health check
+
+Run `php scripts/check-paper-wallets.php OWNER_ID` against the local or test database for one active demo account. It checks the fixed-price ledger, and the balances, holdings and active reservations of up to 50 priced INR/USDT wallets. It warns about history without an active wallet or a scan over the limit. Exit codes: 0 = checked wallets matched, 2 = review required, 3 = no wallets yet, 1 = database/check unavailable, 64 = bad arguments or account unavailable. The check neither repairs balances nor changes trading controls and does not use CoinDCX. No scheduler is installed.
+
+
 ## Upgrade and backup restore drill
 
 The GitHub Actions foundation workflow archives the known 15-migration ACTS baseline, builds an isolated MySQL 8.0 database and creates fictional users, wallets and orders using that version's tests. It takes a disposable logical backup and restores it into a second empty database. Both the old source and the restored copy are upgraded separately to the current head. The test compares their normalized schema and migration checksums to a clean install, verifies the original business-record fingerprints and paused control remain unchanged, reconciles both wallets, and reruns the migrations to confirm no changes. The dump never becomes a workflow artifact or a repository file.

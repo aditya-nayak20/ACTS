@@ -14,6 +14,17 @@ function acts_priced_market_policy(string $pair): ?array
     return acts_paper_quote_policy(str_ends_with($pair,'_INR') ? 'INR' : 'USDT');
 }
 
+function acts_priced_wallet_snapshot_issues(array $row,array $policy): array
+{
+    $cash=(int)$row['cash_minor']; $lots=(int)$row['lots'];
+    $heldCash=(int)$row['cash_held']; $heldLots=(int)$row['lots_held'];
+    $issues=[];
+    if ($cash!==$policy['opening']+(int)$row['cash_delta']) { $issues[]='CASH_MISMATCH'; }
+    if ($lots!==(int)$row['filled_lots']) { $issues[]='HOLDINGS_MISMATCH'; }
+    if ($heldCash<0 || $heldCash>$cash || $heldLots<0 || $heldLots>$lots) { $issues[]='RESERVATION_MISMATCH'; }
+    return $issues;
+}
+
 function acts_priced_micros(mixed $value): ?int
 {
     if (!is_string($value) || !preg_match('/\A(0|[1-9][0-9]{0,7})(?:\.([0-9]{1,12}))?\z/',$value,$m)) { return null; }

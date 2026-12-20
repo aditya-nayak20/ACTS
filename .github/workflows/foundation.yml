@@ -83,6 +83,7 @@ jobs:
           php tests/account_paper_risk.php
           php tests/paper_expiry.php
           php tests/paper_readiness.php
+          php tests/paper_wallet_health.php
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi
       - name: Refuse a changed historical file
         shell: bash

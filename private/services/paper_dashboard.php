@@ -26,8 +26,7 @@ function acts_paper_dashboard($db,array $session): ?array
         if ($policy===null) { $review=true; continue; }
         $cash=(int)$row['cash_minor']; $lots=(int)$row['lots'];
         $heldCash=(int)$row['cash_held']; $heldLots=(int)$row['lots_held'];
-        $reconciled=$cash===$policy['opening']+(int)$row['cash_delta'] && $lots===(int)$row['filled_lots'] &&
-            $heldCash>=0 && $heldCash<=$cash && $heldLots>=0 && $heldLots<=$lots;
+        $reconciled=acts_priced_wallet_snapshot_issues($row,$policy)===[];
         $review=$review || !$reconciled;
         $groups[$policy['quote']][]=[
             'pair'=>$row['pair'],'verified'=>$reconciled,'cash'=>$cash,'lots'=>$lots,
