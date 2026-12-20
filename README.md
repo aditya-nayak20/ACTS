@@ -13,7 +13,7 @@ Provisional development targets: PHP 8.3 with mysqli and MySQL 8.0. MariaDB is n
 
 ## Migrations
 
-Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The starter intentionally accepts only its nineteen reviewed, static migrations. Add a migration and its schema verifier together via review. Role lifecycle editing and exchange execution are not implemented. See the separate fictional paper simulator below.
+Full replay only for fresh databases; never combine it with a pre-applied snapshot. Migration keys are immutable once shared. A single MySQL advisory lock serializes a run; historic checksums are checked before applying changes. The runner inserts an in-progress ledger record before SQL and only marks it complete after a schema check. If it stops before success, inspect the ledger and schema; do not delete history or rerun SQL blindly. The runner accepts only reviewed, static migrations named in its allowlist. Add a migration and its schema verifier together via review. Role lifecycle editing and exchange execution are not implemented. See the separate fictional paper simulator below.
 
 ## Local demo login
 
@@ -55,12 +55,6 @@ The sample is a transparent one-unit, long-only demo rule. A signal uses the cur
 
 Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user sees their own latest 11 alerts, unread first, and can mark an unread item as read. A completed simulated fill adds one inbox entry in the same transaction as the fill and ledger updates. Retrying the original order key does not create a second alert. The inbox shows the current paper pause state; that banner is not a stored delivery or an email. No alerts are sent outside ACTS. No real-order capability was added.
 
-## Optional AI strategy advisor (review only)
-
-The local `advisor.php` page is off by default. To try it on the loopback-only demo, run a local Ollama server with cloud functionality disabled, install a local structured-output-capable model, and set `ACTS_ENABLE_LOCAL_AI=1` and `ACTS_OLLAMA_MODEL` in the PHP server environment. The adapter only addresses the local `127.0.0.1:11434` endpoint. Keep Ollama bound to loopback. The app sends candidate IDs and quote currency, not user IDs, credentials, balances, raw market data or execution tools. [Ollama local generate API](https://docs.ollama.com/api/generate).
-
-ACTS checks that paper controls are open, market data is fresh, and candidates are approved and enabled for the signed-in user. A returned ID must match the exact candidate set; extra fields, text, unavailable models or invalid states yield no recommendation. The advisor never modifies strategies, risk, orders or wallets. CI uses a fake local provider, not a downloaded model; real-model performance and availability are not established.
-
 ## Paper ledger reconciliation
 
 The simulator checks the signed-in user's wallet and ledger before each attempted demo fill. Opening funding, per-order cash/quantity deltas, record counts, current cash, holdings and the wallet's fee-day total must agree. If they do not, it returns `PAPER_LEDGER_MISMATCH` and writes no new simulated fill. The wallet page shows the invariant result without changing the data. This is a consistency check, not a tamper-proof audit log or an exchange reconciliation. Coordinated edits could still pass; there is no automatic repair. Staging restore drills and production audit controls remain separate.
@@ -101,11 +95,11 @@ For unattended operation, run the command every minute on the host that has PHP 
 The admin status page shows heartbeat, failed markets and stale-data warnings. One process per database runs at a time; an overlapping invocation exits successfully with `already_running`. Missing/stale/conflicting data is reported as unavailable for monitoring, and the last good value is kept for diagnosis. A failed or degraded run exits nonzero and can trigger the host scheduler's error reporting. If the process stops mid-run, the next scheduled run detects the interruption and starts a fresh read-only sync. Admin Status shows the last recovery and a persistent per-pair warning after three failed checks in a row. A successful check clears that pair's warning. A previous good snapshot is kept for diagnosis and never used to authorize an order. This release doesn't install a scheduler or send email/WhatsApp alerts.
 
 
-### Isolated paper staging and real-model check
+### Isolated paper staging
 
 Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.0 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
 
-The staging workflow starts [Ollama in CPU-only Docker](https://docs.ollama.com/docker) bound to loopback and pulls [Qwen2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b). It sends a synthetic review with one database-approved candidate through the actual local adapter. Both an allowed suggestion and an explicit abstention are valid; an unavailable model, invalid response or wallet/order change fails the run. This is not a model-quality assessment, external market validation, a persistent staging deployment, or a test on the user's XAMPP PC. Live trading remains disabled and advisor opt-in is not changed for installations.
+No local model or AI service is required. ACTS uses its deterministic paper strategy and risk checks only. The former Ollama advisor and model-download tests have been removed. This is not a persistent deployment or a test on the user's XAMPP PC. Live trading remains disabled.
 
 ### Windows/XAMPP local verification
 

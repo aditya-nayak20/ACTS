@@ -50,6 +50,7 @@ done
 at=$(csrf admin strategies.php); ut=$(csrf alice paper.php); bt=$(csrf bob paper.php)
 [[ ${#at} == 64 && ${#ut} == 64 && ${#bt} == 64 ]]
 expect 403 alice admin.php
+expect 404 alice advisor.php
 expect 403 alice risk.php --data-urlencode "csrf=$ut" --data-urlencode action=resume
 expect 303 admin strategies.php --data-urlencode "csrf=$at" -d 'action=create&quote=INR&title=Stage+paper+policy&amount=40.00'
 page admin strategies.php >"$work/s"
