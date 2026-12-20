@@ -27,8 +27,10 @@ try {
         }
         $action = $_POST['action'] ?? null;
         $id = filter_var($_POST['strategy_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-        if (!is_string($action) || $id === false ||
-            !acts_strategy_action($db,$_SESSION,$action,(int) $id,$_POST['amount'] ?? null)) {
+        $changed=$action==='create'
+            ? acts_strategy_create_version($db,$_SESSION,$_POST['quote'] ?? null,$_POST['title'] ?? null,$_POST['amount'] ?? null)>0
+            : is_string($action) && $id!==false && acts_strategy_action($db,$_SESSION,$action,(int)$id,$_POST['amount'] ?? null);
+        if (!$changed) {
             http_response_code(409);
             exit('No change made. Check the approved status, permissions and paper limit.');
         }
@@ -41,7 +43,8 @@ try {
         http_response_code(405);
         exit;
     }
-    $strategies = Strategies($db,['reviewer'=>$review]);
+    $history=acts_strategy_review_history($db,$_SESSION);
+    $strategies = Strategies($db,['reviewer'=>$review,'recent'=>true]);
     $settings = $enable ? array_column(UserStrategies($db,['user'=>$_SESSION['acts_user_id']]),null,'strategy_id') : [];
     mysqli_close($db);
 } catch (Throwable $e) {
@@ -56,10 +59,25 @@ function acts_strategy_html(mixed $value): string
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Paper Strategies</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Strategies</h1><p>Approval and opt-in do not place any order.</p>
+<?php if ($review): ?>
+<section><h2>Strategy Builder</h2>
+<p>Create a pending version of a paper policy. Review and user opt-in are required before use. This builder sets an order cap, not automatic trade signals.</p>
+<form method="post">
+<input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>">
+<label>Quote currency <select name="quote"><option>INR</option><option>USDT</option></select></label>
+<label>Version name <input name="title" maxlength="80" required></label>
+<label>Maximum demo order amount <input name="amount" type="number" min="0.01" max="10000" step="0.01" required></label>
+<button name="action" value="create">Create pending version</button>
+</form></section>
+<?php endif; ?>
 <?php foreach ($strategies as $strategy): $id=(int)$strategy['id']; $status=(int)$strategy['status']; ?>
 <section>
 <h2><?=acts_strategy_html($strategy['title'])?> v<?=acts_strategy_html($strategy['version'])?></h2>
-<p><?=acts_strategy_html([2=>'Pending review',6=>'Rejected',11=>'Approved'][$status] ?? 'Unavailable')?></p>
+<p><?=acts_strategy_html([0=>'Disabled globally',2=>'Pending review',6=>'Rejected',11=>'Approved'][$status] ?? 'Unavailable')?></p>
+<?php if ($strategy['version_max_notional']!==null): ?><p>Version order cap: <?=acts_strategy_html($strategy['version_max_notional'])?> <?=acts_strategy_html($strategy['quote_currency'])?></p><?php endif; ?>
+<?php if ($status===11 && $review): ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="strategy_id" value="<?=$id?>"><button name="action" value="retire">Disable this version for everyone</button></form>
+<?php endif; ?>
 <?php if ($status===2 && $review): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="strategy_id" value="<?=$id?>"><button name="action" value="approve">Approve paper demo</button><button name="action" value="reject">Reject</button></form>
 <?php elseif ($status===11 && $enable): ?>
@@ -67,11 +85,18 @@ function acts_strategy_html(mixed $value): string
 <?php if ((int) ($settings[$id]['status'] ?? 0)===1): ?>
 <p>Paper limit: <?=acts_strategy_html($settings[$id]['paper_max_notional'])?> <?=acts_strategy_html($strategy['quote_currency'])?></p><button name="action" value="disable">Disable</button>
 <?php else: ?>
-<label>Paper limit (<?=acts_strategy_html($strategy['quote_currency'])?>) <input name="amount" type="number" min="0.01" max="999999.99" step="0.01" required></label><button name="action" value="enable">Enable paper demo</button>
+<label>Paper limit (<?=acts_strategy_html($strategy['quote_currency'])?>) <input name="amount" type="number" min="0.01" max="<?=acts_strategy_html($strategy['version_max_notional'] ?? '999999.99')?>" step="0.01" required></label><button name="action" value="enable">Enable paper demo</button>
 <?php endif; ?>
 </form>
 <?php endif; ?>
 </section>
 <?php endforeach; ?>
+<?php if ($review): ?>
+<section><h2>Approval history</h2>
+<?php if (!$history): ?><p>No recorded events yet.</p><?php endif; ?>
+<ul><?php foreach ($history as $event): ?><li><?=acts_strategy_html($event['created'])?> UTC ·
+<?=acts_strategy_html($event['title'])?> v<?=(int)$event['version']?> · <?=acts_strategy_html(ucfirst($event['action']))?>
+· admin #<?=(int)$event['by']?></li><?php endforeach; ?></ul></section>
+<?php endif; ?>
 <?php if (!$strategies): ?><p>No approved strategies yet.</p><?php endif; ?>
 <p><a href="advisor.php">Optional AI advisor</a> · <a href="account.php">Back to account</a></p></main></body></html>

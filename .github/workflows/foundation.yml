@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_023_link_priced_order_fills.sql' first.log
+          grep -F 'Applied and verified 20261220_025_create_strategy_event.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -63,6 +63,7 @@ jobs:
           php tests/priced_paper.php
           php tests/priced_usdt.php
           php tests/priced_orders.php
+          php tests/strategy_builder.php
       - name: Refuse a changed historical file
         shell: bash
         run: |

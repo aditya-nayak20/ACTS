@@ -71,7 +71,7 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
                 ? ['filled'=>true,'reason'=>'ALREADY_SIMULATED','id'=>(int)$prior['id'],'live'=>false]
                 : $deny('REQUEST_KEY_CONFLICT');
         }
-        $r = mysqli_execute_query($db,"SELECT us.paper_max_notional FROM app_strategy s
+        $r = mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional FROM app_strategy s
             JOIN app_user_strategy us ON us.strategy_id=s.id AND us.user=? AND us.status=1
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key='DEMO_PAPER' AND s.quote_currency='INR' FOR UPDATE",
             [$owner,$strategy]);

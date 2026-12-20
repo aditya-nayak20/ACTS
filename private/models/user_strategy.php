@@ -40,9 +40,10 @@ function UserStrategyNew($db, array $fields): bool
         FROM app_strategy s JOIN app_user u ON u.id=? AND u.user=u.id AND u.status=1 AND u.role IN ('user','admin')
         JOIN app_role_permission rp ON rp.role=u.role AND rp.user=0 AND rp.status=1 AND rp.permission_key='strategy.enable'
         WHERE s.id=? AND s.user=0 AND s.status=11
+            AND (s.version_max_notional IS NULL OR CAST(? AS DECIMAL(8,2))<=s.version_max_notional)
         ON DUPLICATE KEY UPDATE status=1,paper_max_notional=?,
         modified=UTC_TIMESTAMP(),modified_at=UNIX_TIMESTAMP(),`by`=?");
-    mysqli_stmt_bind_param($stmt,'siisi',$amount,$user,$id,$amount,$user);
+    mysqli_stmt_bind_param($stmt,'siissi',$amount,$user,$id,$amount,$amount,$user);
     mysqli_stmt_execute($stmt);
     $ok = mysqli_stmt_affected_rows($stmt) > 0;
     mysqli_stmt_close($stmt);

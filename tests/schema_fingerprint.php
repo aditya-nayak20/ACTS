@@ -22,7 +22,10 @@ if ($mode==='business') {
     foreach ($selected as $table) {
         // The new read-only seed may be present only on the upgraded installation.
         $where=$table==='app_strategy' ? " WHERE strategy_key<>'DEMO_PRICED_USDT'" : '';
-        $data[$table]=fingerprint_rows($db,"SELECT * FROM $table$where ORDER BY id");
+        $columns=$table==='app_strategy'
+            ? 'id,user,status,created,created_at,modified,modified_at,`by`,strategy_key,version,title,quote_currency'
+            : '*';
+        $data[$table]=fingerprint_rows($db,"SELECT $columns FROM $table$where ORDER BY id");
     }
     if (count($data['app_user'])!==3 || count($data['app_paper_wallet'])!==2 ||
         count($data['app_paper_order'])!==2 || count($data['app_paper_ledger'])!==4 ||

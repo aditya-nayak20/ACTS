@@ -81,3 +81,10 @@ Buy and sell both stay in the fictional wallet. A sell needs enough lots for the
 ### Reserved demo orders
 
 Use **Reserve for partial fills** to lock a demo buy's cash and maximum rounding fees, or a demo sell's lots. The latest closed candle fixes the limit. Use **Simulate fill** to settle some or all remaining lots against a fresh closed candle at that limit or better. The order and fill update atomically, and reserved amounts cannot be spent by other demo orders. Cancel releases only the outstanding reservation, even while Emergency Stop is on. Previously settled fills remain in history. This is manual simulation, not an order book, liquidity model or exchange execution.
+
+
+### Paper Strategy Builder and approval history
+
+In `strategies.php`, a reviewer can create a new INR or USDT version with a title and maximum demo order amount. The version starts pending; it cannot be edited after creation. Approval and per-user opt-in are separate and do not place an order. The user limit cannot exceed the version cap, and execution checks the smaller of both amounts. Globally disabling an approved version blocks new fills, including remaining fills on reserved orders; owners can still cancel their demo reservations. Older versions are not disabled automatically.
+
+Reviewers can see the creation, approval, rejection and global disable history with actor ID and UTC time. These rows are written in the same transaction as the change. Past actions before the migration are not reconstructed. No automated signals, user-supplied code, live execution or exchange keys are part of the builder.

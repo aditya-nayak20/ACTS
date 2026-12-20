@@ -52,6 +52,17 @@ admin=http://127.0.0.1:8092/admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$admin?role=admin")" == 403 ]]
 curl --fail --silent --cookie "$work/c" "$admin" >"$work/admin.result"
 grep -Fq 'Admin status' "$work/admin.result"
+strategies=http://127.0.0.1:8092/strategies.php
+  curl --fail --silent --cookie "$work/a" "$strategies" >"$work/strategies.user"
+  curl --fail --silent --cookie "$work/c" "$strategies" >"$work/strategies.admin"
+  grep -Fq 'Strategy Builder' "$work/strategies.admin"
+  grep -Fq 'Approval history' "$work/strategies.admin"
+  if grep -Eq 'Strategy Builder|Approval history' "$work/strategies.user"; then
+    echo 'Reviewer UI exposed to a user' >&2
+    exit 1
+  fi
+  [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=create "$strategies")" == 403 ]]
+  echo 'PASS: reviewer-only Strategy Builder and history UI; strategy POST rejects missing CSRF.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

@@ -125,7 +125,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($prior!==null) { mysqli_rollback($db); return $replay($prior); }
         $now=$fixtureNow ?? (int)floor(microtime(true)*1000);
         if ($now-$candle['open_time_ms']-60000>120000) { mysqli_rollback($db); return $deny('MARKET_UNVERIFIED'); }
-        $r=mysqli_execute_query($db,"SELECT us.paper_max_notional FROM app_strategy s JOIN app_user_strategy us
+        $r=mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional FROM app_strategy s JOIN app_user_strategy us
             ON us.strategy_id=s.id AND us.user=? AND us.status=1
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key=? AND s.quote_currency=? FOR UPDATE",
             [$owner,$strategy,$policy['strategy'],$quote]);

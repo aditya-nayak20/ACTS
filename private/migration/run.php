@@ -130,6 +130,16 @@ function acts_verify_migration($db, int $step): bool
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND INDEX_NAME='ix_priced_order_fill'
             AND COLUMN_NAME IN ('user','priced_order_id')") === 2;
     }
+    if ($step === 24) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy' AND COLUMN_NAME='version_max_notional'
+            AND COLUMN_TYPE='decimal(8,2)' AND IS_NULLABLE='YES'") === 1;
+    }
+    if ($step === 25) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy_event' AND INDEX_NAME='uq_strategy_event_action'
+            AND NON_UNIQUE=0 AND COLUMN_NAME IN ('strategy_id','action')") === 2;
+    }
     return false;
 }
 
@@ -191,7 +201,8 @@ try {
         '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
         '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql',
         '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql','20261220_021_seed_usdt_priced_strategy.sql',
-        '20261220_022_create_priced_order.sql','20261220_023_link_priced_order_fills.sql'];
+        '20261220_022_create_priced_order.sql','20261220_023_link_priced_order_fills.sql',
+        '20261220_024_add_strategy_version_limit.sql','20261220_025_create_strategy_event.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -243,7 +254,7 @@ try {
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_risk_control'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
-    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order'] as $step=>$table) {
+    foreach ([13=>'app_paper_wallet',14=>'app_paper_order',15=>'app_paper_ledger',16=>'app_alert',18=>'app_priced_wallet',19=>'app_priced_fill',22=>'app_priced_order',25=>'app_strategy_event'] as $step=>$table) {
         if ($completed < $step && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'") > 0) {
             throw new RuntimeException('Unrecorded paper table exists. Inspect before retrying.');
@@ -277,6 +288,10 @@ try {
         if ($i === 22 && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND COLUMN_NAME='priced_order_id'") !== 0) {
             throw new RuntimeException('Unrecorded priced fill link exists. Inspect before retrying.');
+        }
+        if ($i === 23 && (int) acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy' AND COLUMN_NAME='version_max_notional'") !== 0) {
+            throw new RuntimeException('Unrecorded strategy limit exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);
