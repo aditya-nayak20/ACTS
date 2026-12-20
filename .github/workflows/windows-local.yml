@@ -41,3 +41,4 @@ jobs:
             throw 'A non-demo database was not rejected'
           }
           Write-Output 'PASS: real Windows PHP preflight, mysqli/curl, and non-demo DB rejection before connection.'
+          exit 0
