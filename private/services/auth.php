@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../models/user.php';
+require_once __DIR__ . '/rbac.php';
 
 function acts_auth_email(mixed $value): ?string
 {
@@ -27,5 +28,5 @@ function acts_auth_login($db, mixed $email, mixed $pass): ?int
 function acts_own_account($db, array $session): ?array
 {
     $id = $session['acts_user_id'] ?? null;
-    return is_int($id) && $id > 0 ? User($db, $id) : null;
+    return is_int($id) && $id > 0 && acts_can($db, $session, 'account.view.self') ? User($db, $id) : null;
 }

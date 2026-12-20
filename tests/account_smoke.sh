@@ -10,8 +10,10 @@ cleanup() {
 trap cleanup EXIT
 a="$(openssl rand -hex 16)"
 b="$(openssl rand -hex 16)"
+c="$(openssl rand -hex 16)"
 printf '%s\n' "$a" | php scripts/create-demo-user.php a@example.invalid 'Demo Alpha'
 printf '%s\n' "$b" | php scripts/create-demo-user.php b@example.invalid 'Demo Beta'
+printf '%s\n' "$c" | php scripts/create-demo-user.php c@example.invalid 'Demo Admin' admin
 php -S 127.0.0.1:8092 -t httpdocs >"$work/server.log" 2>&1 &
 server=$!
 url=http://127.0.0.1:8092/account.php
@@ -32,6 +34,7 @@ login() {
 }
 login a "$a"
 login b "$b"
+login c "$c"
 curl --fail --silent --cookie "$work/a" "$url?user=2&id=2" > "$work/a.result"
 curl --fail --silent --cookie "$work/b" "$url?user=1&id=1" > "$work/b.result"
 grep -Fq 'a@example.invalid' "$work/a.result"
@@ -43,3 +46,12 @@ code="$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$w
 curl --fail --silent "$url?user=1&id=1" > "$work/anon.result"
 if grep -Fq 'a@example.invalid' "$work/anon.result"; then echo 'User isolation failed' >&2; exit 1; fi
 echo 'PASS: two separate sessions, self-only account view, anonymous isolation, CSRF rejection.'
+
+admin=http://127.0.0.1:8092/admin.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$admin")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$admin?role=admin")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$admin" >"$work/admin.result"
+grep -Fq 'Admin status' "$work/admin.result"
+php tests/revoke_demo_admin.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
+echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'
