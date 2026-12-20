@@ -5,6 +5,7 @@ require_once __DIR__ . '/paper_wallet.php';
 require_once __DIR__ . '/../models/priced_paper.php';
 require_once __DIR__ . '/../models/priced_order.php';
 require_once __DIR__ . '/../models/auto_paper.php';
+require_once __DIR__ . '/../models/auto_paper_event.php';
 
 function acts_priced_market_policy(string $pair): ?array
 {
@@ -237,6 +238,12 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($order!==null && !PricedOrderUpdate($db,['owner'=>$owner,'id'=>$orderId,
             'before'=>(int)$order['remaining_lots'],'remaining'=>(int)$order['remaining_lots']-$lots])) {
             throw new RuntimeException('Priced order state mismatch.');
+        }
+        if ($auto!==null) {
+            if (!AutoPaperEventNew($db,['owner'=>$owner,'plan'=>$autoId,'strategy'=>$strategy,'pair'=>$pair,
+                'kind'=>'candle','bucket'=>$auto['candle'],'outcome'=>'fill','reason'=>'PRICED_PAPER_FILL','side'=>$side,'fill'=>$id])) {
+                throw new RuntimeException('Automatic fill audit mismatch.');
+            }
         }
         mysqli_commit($db);
         return ['filled'=>true,'reason'=>'PRICED_PAPER_FILL','id'=>$id,'live'=>false];

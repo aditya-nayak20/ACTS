@@ -36,9 +36,28 @@ try {
     $choices=array_filter(Strategies($db,['recent'=>true]),static fn(array $s):bool=>
         (int)$s['auto_paper_allowed']===1 && (int)($settings[(int)$s['id']]['status']??0)===1);
     $plans=AutoPaperPlans($db,['owner'=>$owner]);
+    $events=AutoPaperEvents($db,['owner'=>$owner]);
     mysqli_close($db);
 } catch (Throwable $e) { http_response_code(503); exit('Automatic paper settings unavailable.'); }
 function acts_auto_html(mixed $v): string { return htmlspecialchars((string)$v,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
+$reasonText=[
+    'PRICED_PAPER_FILL'=>'One fictional lot settled.',
+    'NO_DEMO_SIGNAL'=>'No three-candle reversal.',
+    'PAPER_PAUSED'=>'Paper entries paused.',
+    'STOPPED_OR_UNAUTHORIZED'=>'Paper entries paused or access changed.',
+    'MARKET_UNAVAILABLE'=>'Market feed unavailable.',
+    'MARKET_UNVERIFIED'=>'Candles were stale, incomplete or unusable.',
+    'AUTO_SIGNAL_PRICE_CHANGED'=>'The signal candle changed before settlement.',
+    'STRATEGY_UNAPPROVED_OR_DISABLED'=>'Strategy approval or user enablement missing.',
+    'AUTO_NOT_APPROVED_OR_OPTED_IN'=>'Automatic permission or opt-in no longer active.',
+    'ORDER_LIMIT'=>'Order limit reached.',
+    'DAILY_LOSS_LIMIT'=>'Daily demo loss limit reached.',
+    'EXPOSURE_LIMIT'=>'Demo exposure limit reached.',
+    'INSUFFICIENT_PAPER_FUNDS'=>'Not enough available demo cash.',
+    'INSUFFICIENT_PAPER_HOLDINGS'=>'Not enough available demo lots.',
+    'PRICE_BOOK_MISMATCH'=>'Demo wallet and fill history did not match.',
+    'SIMULATOR_UNAVAILABLE'=>'Simulator or audit storage unavailable.',
+];
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Automatic Paper Demo</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">FICTIONAL FUNDS ONLY</p><h1>Automatic paper demo</h1>
@@ -62,5 +81,20 @@ function acts_auto_html(mixed $v): string { return htmlspecialchars((string)$v,E
 <input type="hidden" name="plan_id" value="<?=(int)$plan['id']?>">
 <button name="action" value="disable">Opt out of this plan</button></form><?php endif; ?></section>
 <?php endforeach; ?>
+<section id="decision-history">
+<h2>Decision history</h2>
+<p>Recent automatic checks for your plans. A repeated check does not duplicate the record.</p>
+<?php if (!$events): ?><p>No decisions recorded yet.</p><?php endif; ?>
+<?php foreach ($events as $e): ?>
+<article>
+<p><strong><?=acts_auto_html(['fill'=>'Demo fill','no_signal'=>'No signal','no_trade'=>'No trade'][$e['outcome']]??'Unknown')?></strong>
+· Plan #<?=(int)$e['plan_id']?> · <?=acts_auto_html($e['pair'])?></p>
+<p><?=acts_auto_html($reasonText[$e['reason']]??$e['reason'])?>
+<?php if ($e['side']!==null): ?> · <?=acts_auto_html(strtoupper($e['side']))?><?php endif; ?>
+<?php if ($e['fill_id']!==null): ?> · Fill #<?=(int)$e['fill_id']?><?php endif; ?>
+· <?=acts_auto_html($e['created'])?> UTC</p>
+</article>
+<?php endforeach; ?>
+</section>
 <p><a href="paper-dashboard.php">Paper dashboard</a> · <a href="strategies.php">Strategies</a></p>
 </main></body></html>

@@ -75,10 +75,30 @@ verify_auto(acts_auto_paper_tick($db,$id2,$buy,$now)['filled'] &&
     (int)PricedWallet($db,$a,$pair2)['cash_minor']===99589 &&
     acts_auto_paper_disable($db,$sa,$id2) && acts_auto_paper_tick($db,$id2,$sell,$next)['reason']==='AUTO_NOT_OPTED_IN',
     'USDT demo, separate wallet or user opt-out failed.');
+$flat=$quote($next+60000,['41000.00','41000.00','41000.00']);
+verify_auto(acts_auto_paper_tick($db,$id,$flat,$next+60000)['reason']==='NO_DEMO_SIGNAL',
+    'A flat market was not logged as no signal.');
 $again=$quote($next+60000,['41000.00','39000.00','40000.00']);
 verify_auto(acts_strategy_action($db,$sc,'retire',$inr) &&
     acts_auto_paper_tick($db,$id,$again,$next+60000)['reason']==='STRATEGY_UNAPPROVED_OR_DISABLED' &&
     RiskControlStat($db,0,$admin,1),'Global disable did not stop automatic orders.');
+$events=AutoPaperEvents($db,['owner'=>$a]);
+$fills=array_values(array_filter($events,static fn(array $e):bool=>$e['outcome']==='fill'));
+$reasons=array_count_values(array_column($events,'reason'));
+verify_auto(count($fills)===3 && count(array_unique(array_column($fills,'fill_id')))===3 &&
+    ($reasons['MARKET_UNVERIFIED']??0)===1 && ($reasons['PAPER_PAUSED']??0)===1 &&
+    ($reasons['NO_DEMO_SIGNAL']??0)===1 && ($reasons['STRATEGY_UNAPPROVED_OR_DISABLED']??0)===1 &&
+    ($reasons['AUTO_SIGNAL_PRICE_CHANGED']??0)===1,'Decision history duplicated, lost an event, or showed the wrong outcome.');
+foreach ($fills as $event) {
+    $r=mysqli_execute_query($db,"SELECT auto_plan_id,candle_open_ms FROM app_priced_fill WHERE id=? AND user=?",
+        [(int)$event['fill_id'],$a]);
+    $fill=mysqli_fetch_assoc($r);
+    verify_auto($fill!==null && (int)$fill['auto_plan_id']===(int)$event['plan_id'] &&
+        (int)$fill['candle_open_ms']===(int)$event['bucket_ms'],'A history event was not linked to its own committed fill.');
+}
+verify_auto(AutoPaperEvents($db,['owner'=>$b])===[] && AutoPaperEvents($db,['owner'=>$admin])===[] &&
+    AutoPaperEvent($db,$b,(int)$fills[0]['id'])===null,'Decision history leaked across accounts.');
 putenv('ACTS_ENABLE_PAPER_AUTOMATION');
 mysqli_close($db);
 echo "PASS: default-off paper automation, approval and opt-in, fresh exact candle, INR/USDT fills, retry and revocation.\n";
+echo "PASS: owner-only decision journal ties fills to their candle and deduplicates no-trade checks.\n";

@@ -73,6 +73,11 @@ grep -Fq 'Paper trading dashboard' "$work/dashboard"
 grep -Fq 'No INR wallets yet.' "$work/dashboard"
 grep -Fq 'No USDT wallets yet.' "$work/dashboard"
 echo 'PASS: read-only paper dashboard renders for its signed-in owner and rejects anonymous access and POST.'
+auto=http://127.0.0.1:8092/paper-auto.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$auto")" == 401 ]]
+curl --fail --silent --cookie "$work/a" "$auto?user=2" >"$work/auto"
+grep -Fq 'Decision history' "$work/auto"
+grep -Fq 'No decisions recorded yet.' "$work/auto"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]
 echo 'PASS: admin status denies guest/user, permits seeded admin and honors immediate permission revocation.'

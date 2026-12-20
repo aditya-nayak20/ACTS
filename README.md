@@ -137,3 +137,8 @@ This is a virtual-day replay, not a 24-hour real-time uptime test, exchange test
 An admin creates a strategy version with the automatic paper permission, then approves it. The user first enables the approved version with a paper order cap, then explicitly opts in for one pair under **Automatic paper settings**. Older strategy versions are manual-only unless a new auto-enabled version is created and approved. Opting out or globally disabling the strategy stops new fills. Emergency Stop, limit checks, reconciled demo balances and fresh data are still required.
 
 The local operator can run `php scripts/paper-auto.php PLAN_ID` once per minute with `ACTS_ENABLE_PAPER_AUTOMATION=1` in that worker's environment. Without that flag the command does nothing. No scheduler gets installed by this release. The rule uses three consecutive closed 1-minute candles and settles at most one fictional 0.0001-asset lot per plan and signal candle. It rechecks the same candle and approval/opt-in at settlement and prevents duplicate fills after a retry. The normal market data worker stays read-only. No AI trader, exchange account, live orders or returns are promised.
+
+
+#### Automatic decision history
+
+**Automatic paper settings → Decision history** shows the last 50 checks for the signed-in owner's plans: settled fills, no signal and blocked attempts with their reasons. Repeated copies of the same decision for a candle (or minute without a valid candle) are not duplicated. A new automatic fill and its audit row are committed together; if the audit write fails, the simulator rolls back that fill. The journal starts after this migration; older fills are not backfilled. The worker remains opt-in and this view cannot place orders.

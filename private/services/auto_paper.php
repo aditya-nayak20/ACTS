@@ -69,8 +69,23 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         $plan=AutoPaperPlan($db,$id);
         if ($plan===null || (int)$plan['status']!==1) { return $deny('AUTO_NOT_OPTED_IN'); }
         $owner=(int)$plan['user']; $strategy=(int)$plan['strategy_id']; $session=['acts_user_id'=>$owner];
-        $log=static function(array $out,?int $candle=null) use ($db,$id,$owner,$strategy): array {
-            AutoPaperPlanUpdate($db,['id'=>$id,'owner'=>$owner,'strategy'=>$strategy,'reason'=>$out['reason'],'candle'=>$candle]);
+        $checkedAt=$fixtureNow ?? (int)floor(microtime(true)*1000);
+        $pair=$plan['pair'];
+        $log=static function(array $out,?int $candle=null,?string $side=null) use ($db,$id,$owner,$strategy,$pair,$checkedAt): array {
+            // Successful fills already have their journal row in the settlement transaction.
+            try {
+                if (!$out['filled']) {
+                    AutoPaperEventNew($db,['owner'=>$owner,'plan'=>$id,'strategy'=>$strategy,'pair'=>$pair,
+                        'kind'=>$candle===null ? 'check' : 'candle',
+                        'bucket'=>$candle??intdiv($checkedAt,60000)*60000,
+                        'outcome'=>$out['reason']==='NO_DEMO_SIGNAL' ? 'no_signal' : 'no_trade',
+                        'reason'=>$out['reason'],'side'=>$side]);
+                }
+                AutoPaperPlanUpdate($db,['id'=>$id,'owner'=>$owner,'strategy'=>$strategy,'reason'=>$out['reason'],'candle'=>$candle]);
+            } catch (Throwable $e) {
+                // Do not report that a committed demo fill failed just because the status summary failed.
+                $out['status_warning']='DECISION_STATUS_UPDATE_UNAVAILABLE';
+            }
             return $out;
         };
         if (!acts_can($db,$session,'strategy.enable')) { return $log($deny('AUTO_NOT_AUTHORIZED')); }
@@ -83,7 +98,7 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
         $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$signal['side'],
             $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close']]);
-        return $log($out,$signal['candle']);
+        return $log($out,$signal['candle'],$signal['side']);
     } finally {
         try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); }
         catch (Throwable $ignored) { /* A terminated CLI connection also releases the lock. */ }
