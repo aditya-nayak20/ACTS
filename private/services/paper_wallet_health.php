@@ -3,13 +3,19 @@ declare(strict_types=1);
 require_once __DIR__ . '/priced_paper.php';
 require_once __DIR__ . '/paper_reconcile.php';
 require_once __DIR__ . '/../models/user.php';
+require_once __DIR__ . '/rbac.php';
 
-/* Local operator check only. One owner per run; do not expose this via an HTTP route. */
-function acts_paper_wallet_health($db,int $owner): array
+/* CLI may choose an owner; a web check can only use the authorized session owner. */
+function acts_paper_wallet_health($db,int $owner,?array $session=null): array
 {
+    if ($session===null && PHP_SAPI!=='cli') { throw new InvalidArgumentException('Access denied.'); }
     mysqli_query($db,'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     mysqli_begin_transaction($db,MYSQLI_TRANS_START_READ_ONLY | MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
     try {
+        if ($session!==null &&
+            (($session['acts_user_id']??null)!==$owner || !acts_can($db,$session,'strategy.enable'))) {
+            throw new InvalidArgumentException('Access denied.');
+        }
         if (User($db,$owner)===null) {
             throw new InvalidArgumentException('No active demo account for that ID.');
         }

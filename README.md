@@ -74,6 +74,8 @@ Open `http://127.0.0.1:8080/alerts.php` after signing in. An authorized user see
 
 The simulator checks the signed-in user's wallet and ledger before each attempted demo fill. Opening funding, per-order cash/quantity deltas, record counts, current cash, holdings and the wallet's fee-day total must agree. If they do not, it returns `PAPER_LEDGER_MISMATCH` and writes no new simulated fill. The wallet page shows the invariant result without changing the data. This is a consistency check, not a tamper-proof audit log or an exchange reconciliation. Coordinated edits could still pass; there is no automatic repair. Staging restore drills and production audit controls remain separate.
 
+On your local installation, open **Paper dashboard → Wallet Health** after signing in. It checks only your own demo account and lists any mismatch by wallet. Matched means the records agree in this check; it is not a full audit or permission to trade. The page is read-only and does not attempt a repair.
+
 ### Read-only operator wallet health check
 
 Run `php scripts/check-paper-wallets.php OWNER_ID` against the local or test database for one active demo account. It checks the fixed-price ledger, and the balances, holdings and active reservations of up to 50 priced INR/USDT wallets. It warns about history without an active wallet or a scan over the limit. Exit codes: 0 = checked wallets matched, 2 = review required, 3 = no wallets yet, 1 = database/check unavailable, 64 = bad arguments or account unavailable. The check neither repairs balances nor changes trading controls and does not use CoinDCX. No scheduler is installed.
