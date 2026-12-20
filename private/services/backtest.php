@@ -62,6 +62,14 @@ function acts_backtest_validate(array $bars, int $lookback): void
     }
 }
 
+/* Shared rounding rules for the strategy and its buy-and-hold comparison. */
+function acts_backtest_fill_terms(int $open, bool $buy, int $feeBps, int $slipBps): array
+{
+    $slip=intdiv($open*$slipBps+9999,10000);
+    $price=$buy ? $open+$slip : max(1,$open-$slip);
+    return [$price,intdiv($price*$feeBps+9999,10000)];
+}
+
 /* Signal at close uses only earlier closes and that close. Fill uses next bar open. */
 function acts_backtest_replay(array $bars, int $lookback, int $capital, int $feeBps, int $slipBps, ?int $signalStartIndex = null): array
 {
@@ -79,9 +87,7 @@ function acts_backtest_replay(array $bars, int $lookback, int $capital, int $fee
     foreach ($bars as $i=>$bar) {
         if ($pending !== null) {
             $buy = $pending['side']==='buy';
-            $slip = intdiv($bar['open']*$slipBps+9999,10000);
-            $fill = $buy ? $bar['open']+$slip : max(1,$bar['open']-$slip);
-            $fee = intdiv($fill*$feeBps+9999,10000);
+            [$fill,$fee]=acts_backtest_fill_terms($bar['open'],$buy,$feeBps,$slipBps);
             if (!$buy || $cash >= $fill+$fee) {
                 $cash += $buy ? -$fill-$fee : $fill-$fee;
                 $held = $buy ? 1 : 0;
@@ -208,6 +214,10 @@ function acts_backtest_walk_forward(array $bars, array $lookbacks, int $capital,
         $validation=acts_backtest_replay(array_slice($bars,$start-$selected,$selected+$validationRows),
             $selected,$capital,$feeBps,$slipBps);
         $pnl=$validation['net_pnl_minor'];
+        /* The benchmark uses the same first possible fill, one unit, and final closing mark. */
+        [$holdPrice,$holdFee]=acts_backtest_fill_terms($bars[$start+1]['open'],true,$feeBps,$slipBps);
+        $holdPnl=$capital >= $holdPrice+$holdFee
+            ? $bars[$start+$validationRows-1]['close']-$holdPrice-$holdFee : null;
         if ($pnl>0) { $positive++; } elseif ($pnl<0) { $negative++; } else { $flat++; }
         if ($validation['fills_count']===0) { $noFills++; }
         $worstDrawdown=max($worstDrawdown,$validation['max_close_to_close_drawdown_bps']);
@@ -218,6 +228,8 @@ function acts_backtest_walk_forward(array $bars, array $lookbacks, int $capital,
             'validation_last_open_ms'=>$bars[$start+$validationRows-1]['time'],
             'selected_lookback'=>$selected,
             'net_pnl_minor'=>$pnl,
+            'buy_hold_pnl_minor'=>$holdPnl,
+            'strategy_minus_buy_hold_minor'=>$holdPnl===null ? null : $pnl-$holdPnl,
             'fees_paid_minor'=>$validation['fees_paid_minor'],
             'max_close_to_close_drawdown_bps'=>$validation['max_close_to_close_drawdown_bps'],
             'fills_count'=>$validation['fills_count'],

@@ -104,6 +104,7 @@ function acts_walk_time(int $ms): string { return gmdate('Y-m-d H:i',intdiv($ms,
 <h2 id="walk-result">Test results</h2>
 <p>Test windows: <?=$report['test_window_count']?> · Positive: <?=$report['positive_windows']?> · Flat: <?=$report['flat_windows']?> · Negative: <?=$report['negative_windows']?></p>
 <p>Windows with no fills: <?=$report['windows_without_fills']?> · Unused trailing candles: <?=$report['unused_trailing_rows']?>. Each window starts with fresh fictional cash. Amounts use the CSV market's quote currency.</p>
+<p>Buy-and-hold buys one demo unit at the second candle's open with the same costs, then values it at the last close. It is unavailable if there is not enough starting cash. The difference is strategy P&amp;L minus buy-and-hold P&amp;L.</p>
 <div class="wallet-grid">
 <?php foreach ($report['windows'] as $i=>$window): ?>
 <article class="wallet">
@@ -111,7 +112,9 @@ function acts_walk_time(int $ms): string { return gmdate('Y-m-d H:i',intdiv($ms,
 <p><?=acts_walk_time($window['validation_first_open_ms'])?> to <?=acts_walk_time($window['validation_last_open_ms'])?> UTC</p>
 <dl>
 <dt>Lookback</dt><dd><?=$window['selected_lookback']?></dd>
-<dt>Net P&amp;L</dt><dd><?=acts_walk_amount($window['net_pnl_minor'])?></dd>
+<dt>Strategy net P&amp;L</dt><dd><?=acts_walk_amount($window['net_pnl_minor'])?></dd>
+<dt>Buy-and-hold net P&amp;L</dt><dd><?=$window['buy_hold_pnl_minor']===null ? 'Unavailable' : acts_walk_amount($window['buy_hold_pnl_minor'])?></dd>
+<dt>Difference</dt><dd><?=$window['strategy_minus_buy_hold_minor']===null ? '—' : acts_walk_amount($window['strategy_minus_buy_hold_minor'])?></dd>
 <dt>Fees</dt><dd><?=acts_walk_amount($window['fees_paid_minor'])?></dd>
 <dt>Drawdown</dt><dd><?=acts_walk_amount($window['max_close_to_close_drawdown_bps'])?>%</dd>
 <dt>Demo fills</dt><dd><?=$window['fills_count']?></dd>

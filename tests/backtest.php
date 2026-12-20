@@ -119,3 +119,16 @@ try { acts_backtest_walk_forward($walkBars,[2,3],10000,100,100,5,3); }
 catch (InvalidArgumentException $e) { $refused=true; }
 verify_backtest($refused,'A single validation window was accepted as walk-forward.');
 echo "PASS: walk-forward independent windows, no future leakage and explicit incomplete tail.\n";
+
+verify_backtest($windows[0]['buy_hold_pnl_minor']===389 && $windows[1]['buy_hold_pnl_minor']===-23 &&
+    $windows[0]['strategy_minus_buy_hold_minor']===0 && $windows[1]['strategy_minus_buy_hold_minor']===0,
+    'Buy-and-hold used the wrong entry, fees or final price.');
+$flatBars=array_map(static fn(array $bar): array =>
+    ['time'=>$bar['time'],'open'=>1000,'high'=>1000,'low'=>1000,'close'=>1000],$walkBars);
+$flatBench=acts_backtest_walk_forward($flatBars,[2,3],10000,100,100,5,2)['windows'][0];
+verify_backtest($flatBench['net_pnl_minor']===0 && $flatBench['buy_hold_pnl_minor']===-21 &&
+    $flatBench['strategy_minus_buy_hold_minor']===21,'Benchmark was incorrectly tied to strategy entries.');
+$lowBench=acts_backtest_walk_forward($walkBars,[2,3],450,100,100,5,2)['windows'][0];
+verify_backtest($lowBench['buy_hold_pnl_minor']===null && $lowBench['strategy_minus_buy_hold_minor']===null,
+    'Unaffordable benchmark was counted as a valid comparison.');
+echo "PASS: buy-and-hold next-open entry, matching costs, and unaffordable benchmark.\n";

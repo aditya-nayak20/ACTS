@@ -133,6 +133,7 @@ curl --fail --silent --cookie "$work/a" "${walk_fields[@]}" \
      -F 'candles=@tests/fixtures/walk_forward_demo.csv' "$walk" >"$work/walk.result"
 grep -Fq 'Test windows: 2' "$work/walk.result"
 grep -Fq 'Test window 2' "$work/walk.result"
+grep -Fq 'Buy-and-hold net P&amp;L' "$work/walk.result"
 curl --fail --silent --cookie "$work/b" "$walk" >"$work/walk.other"
 if grep -Fq 'Test windows: 2' "$work/walk.other"; then echo 'Backtest results exposed to another session.' >&2; exit 1; fi
 printf 'not a candle CSV\n' >"$work/bad.csv"
@@ -146,7 +147,7 @@ curl --fail --silent --cookie "$work/a" "${walk_fields[@]}" -F action=download \
 grep -Fiq 'Content-Type: text/csv' "$work/walk.csv.headers"
 grep -Fiq 'filename="acts-walk-forward.csv"' "$work/walk.csv.headers"
 if grep -Fq 'private-candles.csv' "$work/walk.csv"; then echo 'Input filename leaked into export.' >&2; exit 1; fi
-php -r '$f=fopen($argv[1],"rb"); $h=fgetcsv($f,0,",","\"",""); $a=fgetcsv($f,0,",","\"",""); $b=fgetcsv($f,0,",","\"",""); exit($h[9]==="net_pnl" && $h[11]==="drawdown_percent" && $a[0]==="1" && $a[7]==="100" && $b[0]==="2" && $b[9]==="-0.23" && fgetcsv($f,0,",","\"","")===false ? 0 : 1);' "$work/walk.csv"
+php -r '$f=fopen($argv[1],"rb"); $h=fgetcsv($f,0,",","\"",""); $a=fgetcsv($f,0,",","\"",""); $b=fgetcsv($f,0,",","\"",""); exit($h[9]==="net_pnl" && $h[11]==="drawdown_percent" && $a[0]==="1" && $a[7]==="100" && $b[0]==="2" && $b[9]==="-0.23" && $h[14]==="buy_hold_net_pnl" && $a[14]==="3.89" && $b[15]==="0.00" && fgetcsv($f,0,",","\"","")===false ? 0 : 1);' "$work/walk.csv"
 echo 'PASS: signed-in CSV download, one computed row per window, fixed filename and export CSRF.'
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]

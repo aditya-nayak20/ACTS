@@ -18,7 +18,7 @@ function acts_walk_forward_csv(array $report): string
         };
         $write(['window','calibration_start_utc','calibration_end_utc','test_start_utc','test_end_utc',
             'lookback','fictional_starting_cash','fee_bps','slippage_bps','net_pnl','fees_paid','drawdown_percent',
-            'demo_fills','unused_trailing_candles']);
+            'demo_fills','unused_trailing_candles','buy_hold_net_pnl','strategy_minus_buy_hold']);
         $utc=static fn(int $ms): string => gmdate('Y-m-d H:i:s',intdiv($ms,1000));
         foreach ($report['windows'] as $i=>$w) {
             $write([$i+1,$utc($w['calibration_first_open_ms']),$utc($w['calibration_last_open_ms']),
@@ -26,7 +26,9 @@ function acts_walk_forward_csv(array $report): string
                 $w['selected_lookback'],acts_walk_amount($report['capital_per_window_minor']),
                 $report['fee_bps'],$report['slippage_bps'],acts_walk_amount($w['net_pnl_minor']),
                 acts_walk_amount($w['fees_paid_minor']),acts_walk_amount($w['max_close_to_close_drawdown_bps']),
-                $w['fills_count'],$report['unused_trailing_rows']]);
+                $w['fills_count'],$report['unused_trailing_rows'],
+                $w['buy_hold_pnl_minor']===null ? '' : acts_walk_amount($w['buy_hold_pnl_minor']),
+                $w['strategy_minus_buy_hold_minor']===null ? '' : acts_walk_amount($w['strategy_minus_buy_hold_minor'])]);
         }
         rewind($out);
         $contents=stream_get_contents($out);
