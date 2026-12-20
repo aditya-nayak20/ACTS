@@ -106,6 +106,12 @@ function acts_verify_migration($db, int $step): bool
         return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0") === 2;
     }
+    if ($step === 20) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_fill' AND IS_NULLABLE='NO'
+            AND ((COLUMN_NAME='side' AND COLUMN_DEFAULT='buy' AND DATA_TYPE='enum')
+              OR (COLUMN_NAME='released_cost_minor' AND COLUMN_DEFAULT='0' AND COLUMN_TYPE='bigint unsigned'))") === 2;
+    }
     return false;
 }
 
@@ -166,7 +172,7 @@ try {
         '20261220_012_seed_risk_control_permission.sql','20261220_013_create_paper_wallet.sql',
         '20261220_014_create_paper_order.sql','20261220_015_create_paper_ledger.sql',
         '20261220_016_create_alert.sql','20261220_017_seed_alert_permissions.sql',
-        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql'];
+        '20261220_018_create_priced_wallet.sql','20261220_019_create_priced_fill.sql','20261220_020_add_priced_sell.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {

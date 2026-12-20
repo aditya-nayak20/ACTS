@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_019_create_priced_fill.sql' first.log
+          grep -F 'Applied and verified 20261220_020_add_priced_sell.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation

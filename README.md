@@ -71,8 +71,8 @@ The GitHub Actions foundation workflow archives the known 15-migration ACTS base
 
 This verifies one pinned upgrade path with synthetic data only. It is not a production backup, production recovery approval, or verification of XAMPP/MariaDB. Existing historical fills are preserved; missing inbox notifications for pre-alert orders are not backfilled in this drill.
 
-## CoinDCX-priced paper buys (INR beta)
+## CoinDCX-priced paper trades (INR beta)
 
 Open `priced-paper.php` locally with an approved and enabled paper demo strategy and paper checks resumed. Enter an active CoinDCX INR catalog pair and number of lots (one lot is 0.0001 base asset). The server reads the latest completed 1-minute candle, rejects missing/stale/unsupported prices, and records the candle time and exact close (up to six fractional digits), notional and fictional fee. Actual cash arithmetic uses integer paisa. A separate fictional INR 10,000 balance is created per owner and market on the first valid buy. No balances from the fixed-price DEMO wallet are transferred. Reusing a request key cannot create a second fill.
 
-Only buys are implemented in this beta. This is not a quote, exchange match, real wallet, deposit, partial fill, position P&L or sell flow. No order is sent outside ACTS. CoinDCX data is read-only; CI covers settlement with a deterministic quote fixture.
+Buy and sell both stay in the fictional wallet. A sell needs enough lots for the same pair and records fee-adjusted realized P&L with weighted-average cost in paisa. The existing stop, stale-price, order and risk gates continue to apply; a mismatched wallet blocks settlement. This is not an executable quote, exchange match, real wallet, deposit or partial fill. No order is sent outside ACTS. CoinDCX data is read-only; CI covers settlement with deterministic quote fixtures.

@@ -16,16 +16,23 @@ function acts_priced_micros(mixed $value): ?int
 function acts_priced_paper_buy($db,array $session,int $strategy,string $pair,int $lots,string $key,
     ?callable $fixture=null,?int $fixtureNow=null): array
 {
+    return acts_priced_paper_trade($db,$session,$strategy,$pair,$lots,$key,'buy',$fixture,$fixtureNow);
+}
+
+function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,int $lots,string $key,string $side,
+    ?callable $fixture=null,?int $fixtureNow=null): array
+{
     $deny=static fn(string $reason): array=>['filled'=>false,'reason'=>$reason,'live'=>false];
-    if ($strategy<1 || $lots<1 || $lots>10000 || !acts_market_pair_valid($pair) ||
+    if (!in_array($side,['buy','sell'],true) || $strategy<1 || $lots<1 || $lots>10000 || !acts_market_pair_valid($pair) ||
         !str_ends_with($pair,'_INR') || !preg_match('/\A[a-f0-9]{32}\z/',$key) ||
         !acts_can($db,$session,'strategy.enable')) { return $deny('INVALID_OR_UNAUTHORIZED'); }
     if (($fixture!==null || $fixtureNow!==null) && (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test')) {
         return $deny('INVALID_OR_UNAUTHORIZED');
     }
+    $buy=$side==='buy';
     $owner=$session['acts_user_id'];
-    $replay=static function(array $row) use ($pair,$strategy,$lots,$deny): array {
-        return $row['pair']===$pair && (int)$row['strategy_id']===$strategy && (int)$row['lots']===$lots
+    $replay=static function(array $row) use ($pair,$strategy,$lots,$side,$deny): array {
+        return $row['pair']===$pair && (int)$row['strategy_id']===$strategy && (int)$row['lots']===$lots && $row['side']===$side
             ? ['filled'=>true,'reason'=>'ALREADY_SIMULATED','id'=>(int)$row['id'],'live'=>false]
             : $deny('REQUEST_KEY_CONFLICT');
     };
@@ -36,7 +43,9 @@ function acts_priced_paper_buy($db,array $session,int $strategy,string $pair,int
     $candle=$market['closed_candles'][0] ?? [];
     $close=acts_priced_micros($candle['close'] ?? null);
     if ($market['data_state']!=='fresh' || $close===null) { return $deny('MARKET_UNVERIFIED'); }
-    $amount=intdiv($close*$lots+99999999,100000000); // 1 lot = 0.0001 asset; paisa, rounded up.
+    // 1 lot = 0.0001 asset; round cash out up and cash in down to paisa.
+    $amount=intdiv($close*$lots+($buy ? 99999999 : 0),100000000);
+    if ($amount<1) { return $deny('BELOW_ONE_PAISA'); }
     if ($amount>1000000) { return $deny('DEMO_CAP'); }
     $fee=intdiv($amount*10+9999,10000); // fictional 10 bps rounded up.
     mysqli_begin_transaction($db);
@@ -58,16 +67,25 @@ function acts_priced_paper_buy($db,array $session,int $strategy,string $pair,int
         $cfg=mysqli_fetch_assoc($r);
         if ($cfg===null) { mysqli_rollback($db); return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
         $w=PricedWallet($db,$owner,$pair,true);
+        if ($w===null && !$buy) { mysqli_rollback($db); return $deny('INSUFFICIENT_PAPER_HOLDINGS'); }
         if ($w===null) {
             PricedWalletNew($db,['owner'=>$owner,'pair'=>$pair]);
             $w=PricedWallet($db,$owner,$pair,true);
         }
-        $r=mysqli_execute_query($db,"SELECT COALESCE(SUM(notional_minor + fee_minor),0) debits,
-            COALESCE(SUM(lots),0) lots,
-            COALESCE(SUM(CASE WHEN DATE(created)=UTC_DATE() THEN fee_minor ELSE 0 END),0) day_fees
+        $r=mysqli_execute_query($db,"SELECT
+            COALESCE(SUM(IF(side='buy',-CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED),
+                CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED))),0) cash_delta,
+            COALESCE(SUM(IF(side='buy',CAST(lots AS SIGNED),-CAST(lots AS SIGNED))),0) lots,
+            COALESCE(SUM(IF(side='buy',CAST(notional_minor AS SIGNED)+fee_minor,
+                -CAST(released_cost_minor AS SIGNED))),0) position_cost,
+            COALESCE(SUM(CASE WHEN DATE(created)=UTC_DATE() THEN IF(side='buy',fee_minor,
+                GREATEST(0,CAST(released_cost_minor AS SIGNED)+CAST(fee_minor AS SIGNED)-CAST(notional_minor AS SIGNED))) ELSE 0 END),0) day_loss
             FROM app_priced_fill WHERE user=? AND pair=? AND status=4",[$owner,$pair]);
         $book=mysqli_fetch_assoc($r);
-        if ($w===null || (int)$w['cash_minor']!==1000000-(int)$book['debits'] || (int)$w['lots']!==(int)$book['lots']) {
+        $cost=(int)$book['position_cost'];
+        if ($w===null || (int)$w['cash_minor']!==1000000+(int)$book['cash_delta'] ||
+            (int)$w['lots']!==(int)$book['lots'] || $cost<0 || $cost>4294967295 ||
+            ((int)$w['lots']===0 && $cost!==0)) {
             mysqli_rollback($db); return $deny('PRICE_BOOK_MISMATCH');
         }
         $cash=(int)$w['cash_minor']; $held=(int)$w['lots'];
@@ -75,15 +93,22 @@ function acts_priced_paper_buy($db,array $session,int $strategy,string $pair,int
             mysqli_rollback($db); return $deny('EXPOSURE_UNVERIFIED');
         }
         $exposure=intdiv($held*$close+99999999,100000000);
-        $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>'INR','notional'=>acts_demo_amount($amount)],[
+        if (!$buy && $lots>$held) { mysqli_rollback($db); return $deny('INSUFFICIENT_PAPER_HOLDINGS'); }
+        // Weighted-average allocation: the final sell always releases all remaining cost.
+        $released=$buy ? 0 : intdiv($cost*$lots,$held);
+        $nextCash=$buy ? $cash-$amount-$fee : $cash+$amount-$fee;
+        if ($nextCash>4294967295) { mysqli_rollback($db); return $deny('DEMO_CAP'); }
+        $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>'INR','notional'=>acts_demo_amount($amount),
+            'side'=>$side,'units'=>$lots],[
             'entries_open'=>true,'approved_version'=>true,'enabled_for_user'=>true,'market_state'=>'fresh','order_state_known'=>true,
-            'quote'=>'INR','paper_available'=>acts_demo_amount($cash),'estimated_fee'=>acts_demo_amount($fee),
+            'quote'=>'INR','paper_available'=>acts_demo_amount($cash),'estimated_fee'=>acts_demo_amount($fee),'owned_units'=>$held,
             'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>'5000.00',
-            'daily_realized_loss'=>acts_demo_amount((int)$book['day_fees']+$fee),'daily_loss_limit'=>'100.00']);
+            'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>'100.00']);
         if ($risk['decision']!=='PAPER_CHECKS_PASSED') { mysqli_rollback($db); return $deny($risk['reason']); }
         $id=PricedFillNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'lots'=>$lots,
-            'close'=>$close,'time'=>$candle['open_time_ms'],'observed'=>$market['fetched_at_ms'],'notional'=>$amount,'fee'=>$fee]);
-        if ($id<1 || !PricedWalletUpdate($db,['owner'=>$owner,'pair'=>$pair,'cash'=>$cash-$amount-$fee,'lots'=>$held+$lots])) {
+            'close'=>$close,'time'=>$candle['open_time_ms'],'observed'=>$market['fetched_at_ms'],'notional'=>$amount,'fee'=>$fee,
+            'side'=>$side,'released_cost'=>$released]);
+        if ($id<1 || !PricedWalletUpdate($db,['owner'=>$owner,'pair'=>$pair,'cash'=>$nextCash,'lots'=>$held+($buy ? $lots : -$lots)])) {
             throw new RuntimeException('Priced simulation state mismatch.');
         }
         mysqli_commit($db);

@@ -81,4 +81,4 @@ function acts_paper_html(mixed $v): string { return htmlspecialchars((string)$v,
 <li>#<?=(int)$row['id']?> <?=acts_paper_html($row['side'])?> <?=(int)$row['units']?> DEMO · <?=acts_paper_html($row['created'])?> UTC</li>
 <?php endforeach; ?></ul><?php endif; ?>
 <?php endif; ?>
-<p><a href="strategies.php">Strategies</a> · <a href="priced-paper.php">CoinDCX-priced paper buys</a> · <a href="account.php">Back to account</a></p></main></body></html>
+<p><a href="strategies.php">Strategies</a> · <a href="priced-paper.php">CoinDCX-priced paper trading</a> · <a href="account.php">Back to account</a></p></main></body></html>

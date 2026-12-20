@@ -57,3 +57,24 @@ for target in "$up" "$restore"; do
   grep -Fx 'Already current; no migrations applied.' "$scratch/rerun.log"
 done
 echo 'PASS: direct upgrade and restored upgrade preserved users, wallets and orders; both match fresh schema and migration history.'
+
+# Existing priced fills must survive the side/cost migration as historical buys.
+legacy=acts_test_priced_legacy
+mkdir "$scratch/priced"
+git archive 6d540e440f58c9a6c25288d9c2a38027532dee42 | tar -x -C "$scratch/priced"
+ci_mysql <<'SQL'
+CREATE DATABASE acts_test_priced_legacy;
+GRANT ALL ON acts_test_priced_legacy.* TO 'acts_test'@'%';
+SQL
+export ACTS_DB_NAME="$legacy"
+(
+  cd "$scratch/priced"
+  php private/migration/run.php
+  bash tests/account_smoke.sh
+  php tests/strategy_approval.php
+  php tests/risk_policy.php --db
+  php tests/priced_paper.php
+)
+php private/migration/run.php
+php tests/priced_paper.php --legacy
+echo 'PASS: an existing priced buy upgraded and settled as a paper sell.'
