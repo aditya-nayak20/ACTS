@@ -69,7 +69,7 @@ function acts_html(string $value): string
 <body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>ACTS account</h1>
 <?php if ($error !== ''): ?><p role="alert"><?=acts_html($error)?></p><?php endif; ?>
 <?php if ($account !== null): ?>
-<h2><?=acts_html($account['display_name'])?></h2><p><?=acts_html($account['email'])?></p>
+<h2><?=acts_html($account['display_name'])?></h2><p><?=acts_html($account['email'])?></p><p><a href="strategies.php">Paper strategies</a></p>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_html($_SESSION['acts_csrf'])?>"><button name="action" value="logout">Sign out</button></form>
 <?php if ($showAdmin): ?><p><a href="admin.php">Open admin status</a></p><?php endif; ?>
 <?php elseif (!isset($_SESSION['acts_user_id'])): ?>

@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../private/config/db.php';
+require __DIR__ . '/../private/services/local_session.php';
+require __DIR__ . '/../private/services/strategy.php';
+
+acts_local_session();
+if (!isset($_SESSION['acts_user_id'])) {
+    http_response_code(401);
+    exit('Sign in first.');
+}
+$_SESSION['acts_csrf'] ??= bin2hex(random_bytes(32));
+try {
+    $db = acts_app_db();
+    $review = acts_can($db,$_SESSION,'strategy.review');
+    $enable = acts_can($db,$_SESSION,'strategy.enable');
+    if (!$review && !$enable) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    if ($method === 'POST') {
+        $token = $_POST['csrf'] ?? null;
+        if (!is_string($token) || !hash_equals($_SESSION['acts_csrf'], $token)) {
+            http_response_code(403);
+            exit('Request rejected.');
+        }
+        $action = $_POST['action'] ?? null;
+        $id = filter_var($_POST['strategy_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if (!is_string($action) || $id === false ||
+            !acts_strategy_action($db,$_SESSION,$action,(int) $id,$_POST['amount'] ?? null)) {
+            http_response_code(409);
+            exit('No change made. Check the approved status, permissions and paper limit.');
+        }
+        mysqli_close($db);
+        header('Location: strategies.php', true, 303);
+        exit;
+    }
+    if ($method !== 'GET') {
+        header('Allow: GET, POST');
+        http_response_code(405);
+        exit;
+    }
+    $strategies = Strategies($db,['reviewer'=>$review]);
+    $settings = $enable ? array_column(UserStrategies($db,['user'=>$_SESSION['acts_user_id']]),null,'strategy_id') : [];
+    mysqli_close($db);
+} catch (Throwable $e) {
+    http_response_code(503);
+    exit('The local strategy service is unavailable.');
+}
+function acts_strategy_html(mixed $value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+?>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Paper Strategies</title><link rel="stylesheet" href="status.css"></head>
+<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Strategies</h1><p>Approval and opt-in do not place any order.</p>
+<?php foreach ($strategies as $strategy): $id=(int)$strategy['id']; $status=(int)$strategy['status']; ?>
+<section>
+<h2><?=acts_strategy_html($strategy['title'])?> v<?=acts_strategy_html($strategy['version'])?></h2>
+<p><?=acts_strategy_html([2=>'Pending review',6=>'Rejected',11=>'Approved'][$status] ?? 'Unavailable')?></p>
+<?php if ($status===2 && $review): ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="strategy_id" value="<?=$id?>"><button name="action" value="approve">Approve paper demo</button><button name="action" value="reject">Reject</button></form>
+<?php elseif ($status===11 && $enable): ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="strategy_id" value="<?=$id?>">
+<?php if ((int) ($settings[$id]['status'] ?? 0)===1): ?>
+<p>Paper limit: <?=acts_strategy_html($settings[$id]['paper_max_notional'])?> <?=acts_strategy_html($strategy['quote_currency'])?></p><button name="action" value="disable">Disable</button>
+<?php else: ?>
+<label>Paper limit (<?=acts_strategy_html($strategy['quote_currency'])?>) <input name="amount" type="number" min="0.01" max="999999.99" step="0.01" required></label><button name="action" value="enable">Enable paper demo</button>
+<?php endif; ?>
+</form>
+<?php endif; ?>
+</section>
+<?php endforeach; ?>
+<?php if (!$strategies): ?><p>No approved strategies yet.</p><?php endif; ?>
+<p><a href="account.php">Back to account</a></p></main></body></html>

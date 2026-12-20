@@ -55,6 +55,21 @@ function acts_verify_migration($db, int $step): bool
             AND ((role='user' AND permission_key='account.view.self')
               OR (role='admin' AND permission_key IN ('account.view.self','admin.status.view')))") === 3;
     }
+    if ($step === 6 || $step === 7) {
+        $table = $step === 6 ? 'app_strategy' : 'app_user_strategy';
+        $index = $step === 6 ? 'uq_strategy_version' : 'uq_user_strategy';
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND INDEX_NAME='$index' AND NON_UNIQUE=0") === 2;
+    }
+    if ($step === 8) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission WHERE user=0
+            AND ((role='admin' AND permission_key IN ('strategy.review','strategy.enable'))
+              OR (role='user' AND permission_key='strategy.enable'))") === 3;
+    }
+    if ($step === 9) {
+        return (int) acts_scalar($db, "SELECT COUNT(*) FROM app_strategy
+            WHERE user=0 AND strategy_key='DEMO_PAPER' AND version=1") === 1;
+    }
     return false;
 }
 
@@ -108,7 +123,9 @@ try {
         throw new RuntimeException('Another migration runner is active.');
     }
     $files = ['20261220_001_create_market.sql', '20261220_002_add_market_source.sql', '20261220_003_create_user.sql',
-        '20261220_004_create_role_permission.sql', '20261220_005_seed_role_permission.sql'];
+        '20261220_004_create_role_permission.sql', '20261220_005_seed_role_permission.sql',
+        '20261220_006_create_strategy.sql', '20261220_007_create_user_strategy.sql',
+        '20261220_008_seed_strategy_permissions.sql', '20261220_009_seed_demo_strategy.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -151,7 +168,11 @@ try {
         || ($completed < 3 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user'") > 0)
         || ($completed < 4 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
-           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_role_permission'") > 0)) {
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_role_permission'") > 0)
+        || ($completed < 6 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_strategy'") > 0)
+        || ($completed < 7 && (int) acts_scalar($db, "SELECT COUNT(*) FROM information_schema.TABLES
+           WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_user_strategy'") > 0)) {
         throw new RuntimeException('Schema already contains an unapplied change. Inspect before retrying.');
     }
     for ($i = $completed; $i < count($files); $i++) {
@@ -159,6 +180,12 @@ try {
         [$sql, $sha] = $supported[$key];
         if ($i === 4 && (int) acts_scalar($db, 'SELECT COUNT(*) FROM app_role_permission') !== 0) {
             throw new RuntimeException('Unrecorded role mappings exist. Inspect before retrying.');
+        }
+        if (($i === 7 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
+                WHERE permission_key IN ('strategy.review','strategy.enable')") !== 0)
+            || ($i === 8 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_strategy
+                WHERE strategy_key='DEMO_PAPER' AND version=1") !== 0)) {
+            throw new RuntimeException('Unrecorded strategy seed data exists. Inspect before retrying.');
         }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);
