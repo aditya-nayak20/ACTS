@@ -99,7 +99,7 @@ The admin status page shows heartbeat, failed markets and stale-data warnings. O
 
 Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.0 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
 
-No local model or AI service is required. ACTS uses its deterministic paper strategy and risk checks only. The former Ollama advisor and model-download tests have been removed. This is not a persistent deployment or a test on the user's XAMPP PC. Live trading remains disabled.
+No AI service is required for ACTS paper orders. Orders use deterministic paper rules and risk checks only. The former Ollama advisor and model-download tests have been removed. The optional OpenRouter review page is off in staging. This is not a persistent deployment or a test on the user's XAMPP PC. Live trading remains disabled.
 
 ### Windows/XAMPP local verification
 
@@ -141,3 +141,12 @@ The local operator can run `php scripts/paper-auto.php PLAN_ID` once per minute 
 ### Download paper reports
 
 Use **Paper dashboard → Download a paper CSV** for your priced demo fills or automatic decisions. Pick INR, USDT or both and an inclusive UTC range of at most 31 days. The file contains only your account's demo records. It labels the quote currency, separates manual/reserved/automatic activity, and shows fee-adjusted realized P&L on sells; no currency conversion is done. The separate fixed-price demo wallet is not included. The download is read-only, capped at 5,000 rows per report, and is not a tax or live trading statement.
+
+
+### Optional OpenRouter Free paper advisor
+
+The local administrator may enable **Free paper advisor** by configuring `ACTS_ENABLE_OPENROUTER=1` and a private `ACTS_OPENROUTER_API_KEY` in the PHP server environment. Do not commit or send API keys in chat. The page is disabled if either setting is missing. Existing demo trading continues without it.
+
+ACTS always requests [OpenRouter's free router](https://openrouter.ai/openrouter/free) and uses [zero price caps](https://openrouter.ai/docs/guides/routing/provider-selection), no paid model fallback, strict structured output and a provider data-collection restriction. Responses without verified zero usage cost, unsupported free capacity or invalid output result in no recommendation. Provider requests contain only a currency code and anonymous candidate count, not strategy identifiers, raw prices, account IDs, wallets, or order history. The review cannot execute trades and is never called by the automatic paper worker.
+
+CI checks gating, exact routing restrictions, response validation and access with synthetic responses. Live API access is not exercised in CI and requires a separately configured OpenRouter API key.

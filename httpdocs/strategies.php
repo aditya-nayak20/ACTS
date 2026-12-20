@@ -101,4 +101,4 @@ function acts_strategy_html(mixed $value): string
 · admin #<?=(int)$event['by']?></li><?php endforeach; ?></ul></section>
 <?php endif; ?>
 <?php if (!$strategies): ?><p>No approved strategies yet.</p><?php endif; ?>
-<p><a href="account.php">Back to account</a></p></main></body></html>
+<p><a href="free-advisor.php">Free paper advisor</a> · <a href="account.php">Back to account</a></p></main></body></html>
