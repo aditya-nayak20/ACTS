@@ -256,3 +256,8 @@ These modules are paper-only. Windows registration, private backup restore rehea
 ## Live trading readiness control (locked OFF)
 
 Open **Admin Status → Live Trading OFF**. The separate dashboard page shows local readiness and unmet live prerequisites. The ON control is intentionally disabled; this build has no real order submission or credential-entry path. An actual paper pilot, exchange connection verification, order/fee/precision and uncertain-result reconciliation testing, and separate release approval are required before considering any real-money execution. CoinDCX currently requires IP binding for new API credentials ([official security update](https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders)); never commit or share an API key/secret.
+
+
+## Optional CoinDCX account connection check (no orders)
+
+After setting `ACTS_ENV=local`, opt in with `ACTS_ENABLE_COINDCX_ACCOUNT_PROBE=1`. Set `ACTS_COINDCX_API_KEY` and `ACTS_COINDCX_API_SECRET` privately in the local CLI environment, then explicitly run `php scripts/check-coindcx-account.php --probe`. It performs a single signed balance-read request to CoinDCX, returns connection status only, and does not print, persist or use the balances. It cannot place orders or enable live mode. CoinDCX's credentials have trading capability; never share them or commit them. Verify IP binding on the actual local machine. Reference: [CoinDCX authentication and balances API](https://docs.coindcx.com/#get-balances).

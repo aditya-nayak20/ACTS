@@ -41,6 +41,7 @@ jobs:
           find httpdocs private tests scripts -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/unit.php
           php tests/market_data.php
+          php tests/coindcx_account_probe.php
           php tests/backtest.php
           php tests/advanced_backtest.php
           php tests/developer_dashboard.php
