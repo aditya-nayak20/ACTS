@@ -58,6 +58,10 @@ jobs:
           if ($paper.registered -or $paper.mode -ne '--run-paper 12 18' -or $paper.durationHours -ne 2) {
             throw 'Explicit demo plan preview is malformed.'
           }
+          $long = & ./scripts/install-paper-scheduler.ps1 -Hours 360 | ConvertFrom-Json
+          if ($long.registered -or $long.durationHours -ne 360 -or $long.mode -ne '--sync-only') {
+            throw '15-day pilot preview is malformed.'
+          }
           $refused = $false
           try { & ./scripts/install-paper-scheduler.ps1 -PlanIds 12,12 | Out-Null } catch { $refused = $true }
           if (-not $refused) { throw 'Duplicate plan IDs accepted.' }

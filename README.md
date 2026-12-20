@@ -261,3 +261,8 @@ Open **Admin Status → Live Trading OFF**. The separate dashboard page shows lo
 ## Optional CoinDCX account connection check (no orders)
 
 After setting `ACTS_ENV=local`, opt in with `ACTS_ENABLE_COINDCX_ACCOUNT_PROBE=1`. Set `ACTS_COINDCX_API_KEY` and `ACTS_COINDCX_API_SECRET` privately in the local CLI environment, then explicitly run `php scripts/check-coindcx-account.php --probe`. It performs a single signed balance-read request to CoinDCX, returns connection status only, and does not print, persist or use the balances. It cannot place orders or enable live mode. CoinDCX's credentials have trading capability; never share them or commit them. Verify IP binding on the actual local machine. Reference: [CoinDCX authentication and balances API](https://docs.coindcx.com/#get-balances).
+
+
+## 10–15 day paper pilot evidence
+
+The Windows scheduler preview accepts `-Hours 240` (10 days) through `-Hours 360` (15 days), with the default still 24 hours; registration must be an explicit local action. Select opted-in plan IDs separately for paper checks; otherwise it only syncs. Admin Status → **Paper Pilot Evidence** displays up to 15 complete past UTC days of recorded cycle minutes, missing paper-check minutes, incomplete runs and unresolved runs. Multiple cycles in one minute count once for coverage. Sync-only runs and no recorded time cannot count as completed paper checks. This is diagnostic evidence, not proof of actual uptime, profit, or approval for live orders.

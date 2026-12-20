@@ -3,7 +3,7 @@ param(
     [string]$PhpPath = 'php',
     [ValidatePattern('^ACTS [A-Za-z0-9 _-]{1,60}$')]
     [string]$TaskName = 'ACTS Paper Cycle',
-    [ValidateRange(1, 24)]
+    [ValidateRange(1, 360)]
     [int]$Hours = 24,
     [long[]]$PlanIds = @(),
     [switch]$Register

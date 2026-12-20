@@ -197,6 +197,12 @@ curl --fail --silent --cookie "$work/c" "$live?mode=live&enable=1" >"$work/live"
 grep -Fq 'Live Trading OFF' "$work/live"
 grep -Fq '<button type="button" disabled' "$work/live"
 grep -Fq 'Locked: this build cannot place real-money orders.' "$work/live"
+pilot=http://127.0.0.1:8092/paper-pilot.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$pilot")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$pilot")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$pilot?from=2001-01-01&to=2001-01-02" >"$work/pilot"
+grep -Fq 'Paper Pilot Evidence' "$work/pilot"
+grep -Fq 'Missing paper minutes</dt><dd>1440' "$work/pilot"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'
