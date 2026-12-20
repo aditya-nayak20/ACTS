@@ -202,6 +202,10 @@ PnL is attributed to the strategy recorded on the sell using the simulator's exi
 On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC daily risk, amount remaining, and a warning once 80% of either demo limit is used. At 100% the card explains which existing risk guard is reached. An unverified account snapshot is a warning, not zero usage. These are read-only dashboard notices, not new trade settings, push alerts or changes to the existing gate.
 
 
+### Check market feed health without a network call
+
+Run `php scripts/check-market-feed.php` using the same `ACTS_MARKET_PAIRS` as your worker. It reports missing, outdated, failed or fresh saved data for every configured pair, plus worker heartbeat/configuration and any automatic feed pause. Exit 0 means this feed check passed; 2 means review the reported problems; 1 means the check was unavailable; 64 means invalid local setup or arguments. Fresh prices do not clear a latched pause. This checks the feed only, not strategy approvals or risk limits, never calls CoinDCX, and does not start the worker or change any setting.
+
 ### Setup check for local paper operation
 
 Open **Admin Status → Setup check** from an admin session. The view checks the PHP and MySQL versions, recorded migration checksums, paper stop, recent market worker status, automatic configuration of the current server process, and whether the optional OpenRouter key is configured. It shows no credentials, makes no external provider call, and changes nothing. A heartbeat is not proof that a scheduler is installed, and a configured key is not proof that the real API works. The parallel CLI checker shares the same migration-history check.

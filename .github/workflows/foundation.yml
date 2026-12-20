@@ -74,6 +74,12 @@ jobs:
           php tests/priced_orders.php
           php tests/paper_dashboard.php
           php tests/strategy_builder.php
+          export ACTS_MARKET_PAIRS=I-BTC_INR,B-BTC_USDT
+          status=0
+          php scripts/check-market-feed.php > /tmp/acts-feed-health.json || status=$?
+          test "$status" -eq 2
+          php -r '$r=json_decode(file_get_contents("/tmp/acts-feed-health.json"),true,512,JSON_THROW_ON_ERROR); exit($r["state"]==="CHECK_REQUIRED" && count($r["pairs"])===2 && $r["live"]===false ? 0 : 1);'
+          unset ACTS_MARKET_PAIRS
           php tests/market_worker.php
           php tests/auto_paper.php
           php tests/auto_feed_gate.php

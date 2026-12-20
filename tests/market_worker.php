@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__ . '/../private/config/db.php';
-require __DIR__ . '/../private/services/market_worker.php';
+require __DIR__ . '/../private/services/market_feed_health.php';
 
 function verify_worker(bool $ok,string $message): void
 {
@@ -40,9 +40,21 @@ $before=$business();
 verify_worker(acts_market_worker_pairs(false)===[$pair] &&
     acts_market_worker_pairs("$pair, $usdt")===$pairs && acts_market_worker_pairs("$pair,$pair")===null &&
     acts_market_worker_pairs('')===null && acts_market_worker_health($db,$now)['state']==='not_started','Config or initial heartbeat wrong.');
+$empty=acts_market_feed_report($db,$pairs,$now);
+verify_worker($empty['worker_issues']===['NOT_STARTED'] && array_column($empty['pairs'],'data')===['MISSING','MISSING'],
+    'Feed check did not list unsynced configured pairs.');
 $first=acts_market_worker_tick($db,$pairs,$fetch,$clock);
 verify_worker($first===['state'=>'healthy','synced'=>2,'failed'=>0] && $calls===['markets'=>1,'candles'=>2] &&
     acts_market_worker_health($db,$now)['state']==='healthy','Initial market sync or catalog deduplication failed.');
+$ready=acts_market_feed_report($db,array_reverse($pairs),$now);
+verify_worker($ready['state']==='FEED_READY' && array_column($ready['pairs'],'data')===['FRESH','FRESH'],
+    'Feed check rejected fresh pairs in a different configured order.');
+$wrong=acts_market_feed_report($db,[$pair,'I-LTC_INR'],$now);
+verify_worker($wrong['state']==='CHECK_REQUIRED' && $wrong['worker_issues']===['PAIR_CONFIGURATION_MISMATCH'] &&
+    $wrong['pairs'][1]['data']==='MISSING','Feed check did not detect configuration drift.');
+$aged=acts_market_feed_report($db,$pairs,$now+181000);
+verify_worker($aged['worker_issues']===['HEARTBEAT_OUTDATED'] &&
+    array_column($aged['pairs'],'data')===['OUTDATED','OUTDATED'],'Feed check missed stale saved data.');
 $last=MarketSnapshot($db,$pair);
 verify_worker($last['last_close']==='40000' && (int)$last['candle_open_ms']===$stamp,'Snapshot was not exact.');
 
@@ -94,6 +106,11 @@ verify_worker(acts_market_worker_tick($db,$pairs,$fetch,$clock)['state']==='heal
     acts_market_worker_health($db,$now+130000)['state']==='quotes_outdated' &&
     acts_market_worker_health($db,$now+181000)['state']==='heartbeat_missing' && $business()===$before,
     'Recovery or age checks failed, or the worker changed paper orders/wallets.');
+$pause=acts_market_feed_report($db,$pairs,$now);
+verify_worker($pause['state']==='CHECK_REQUIRED' && $pause['pairs'][0]['data']==='FRESH' &&
+    $pause['pairs'][0]['automatic_feed_block']==='AUTO_FEED_PAUSED' &&
+    $pause['pairs'][1]['automatic_feed_block']===null && $business()===$before,
+    'Fresh data masked a latched pause, or feed check changed business records.');
 $recovered=WorkerStatus($db,'market_sync');
 verify_worker((int)$recovered['recovery_count']===1 && (int)$recovered['last_recovery_ms']===$now &&
     (int)MarketSnapshot($db,$pair)['failure_streak']===0 && MarketSnapshot($db,$pair)['warning_since_ms']===null,
@@ -106,3 +123,4 @@ verify_worker(acts_market_worker_tick($db,[$pair],$fetch,$clock)['state']==='hea
 mysqli_close($db);
 echo "PASS: read-only worker, restart/concurrency guard, exact snapshots, stale data, outage recovery and heartbeat.\n";
 echo "PASS: interrupted worker recovery, durable per-pair failure streak at three, and warning clears on success.\n";
+echo "PASS: market feed health checks expected pairs, staleness and latched pauses without changing orders.\n";
