@@ -204,6 +204,8 @@ On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC dail
 
 ### Check market feed health without a network call
 
+On a local installation, open **Admin Status → Market Feed Health**. This section lists each expected pair even before the first worker run. Pair settings must agree between the web process and the worker, and a fresh saved price can still show an automatic feed pause.
+
 Run `php scripts/check-market-feed.php` using the same `ACTS_MARKET_PAIRS` as your worker. It reports missing, outdated, failed or fresh saved data for every configured pair, plus worker heartbeat/configuration and any automatic feed pause. Exit 0 means this feed check passed; 2 means review the reported problems; 1 means the check was unavailable; 64 means invalid local setup or arguments. Fresh prices do not clear a latched pause. This checks the feed only, not strategy approvals or risk limits, never calls CoinDCX, and does not start the worker or change any setting.
 
 ### Setup check for local paper operation

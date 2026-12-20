@@ -14,7 +14,7 @@ c="$(openssl rand -hex 16)"
 printf '%s\n' "$a" | php scripts/create-demo-user.php a@example.invalid 'Demo Alpha'
 printf '%s\n' "$b" | php scripts/create-demo-user.php b@example.invalid 'Demo Beta'
 printf '%s\n' "$c" | php scripts/create-demo-user.php c@example.invalid 'Demo Admin' admin
-php -S 127.0.0.1:8092 -t httpdocs >"$work/server.log" 2>&1 &
+ACTS_MARKET_PAIRS=I-BTC_INR,B-BTC_USDT php -S 127.0.0.1:8092 -t httpdocs >"$work/server.log" 2>&1 &
 server=$!
 url=http://127.0.0.1:8092/account.php
 for _ in {1..20}; do
@@ -54,6 +54,13 @@ curl --fail --silent --cookie "$work/c" "$admin" >"$work/admin.result"
 grep -Fq 'Admin status' "$work/admin.result"
 grep -Fq 'Market sync worker' "$work/admin.result"
 grep -Fq 'Not started' "$work/admin.result"
+grep -Fq 'Market Feed Health' "$work/admin.result"
+grep -Fq 'I-BTC_INR' "$work/admin.result"
+grep -Fq 'B-BTC_USDT' "$work/admin.result"
+[[ "$(grep -Fc 'Missing data' "$work/admin.result")" == 2 ]]
+grep -Fq 'Automatic feed not verified' "$work/admin.result"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=resume "$admin")" == 405 ]]
+echo 'PASS: admin-only feed health lists expected missing pairs before the first worker run and refuses writes.'
 strategies=http://127.0.0.1:8092/strategies.php
   curl --fail --silent --cookie "$work/a" "$strategies" >"$work/strategies.user"
   curl --fail --silent --cookie "$work/c" "$strategies" >"$work/strategies.admin"
