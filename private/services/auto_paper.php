@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/priced_paper.php';
+require_once __DIR__ . '/auto_paper_exit.php';
 
-function acts_auto_paper_enable($db,array $session,int $id,string $pair,string $confirmation): bool
+function acts_auto_paper_enable($db,array $session,int $id,string $pair,string $confirmation,bool $exitEnabled=false): bool
 {
     $policy=acts_priced_market_policy($pair);
     if ($id<1 || $policy===null || $confirmation!=='ENABLE PAPER AUTO' ||
@@ -18,7 +19,7 @@ function acts_auto_paper_enable($db,array $session,int $id,string $pair,string $
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.auto_paper_allowed=1 AND s.strategy_key=?
                 AND s.quote_currency=? FOR UPDATE",[$owner,$id,$policy['strategy'],$policy['quote']]);
         if (mysqli_fetch_assoc($r)===null ||
-            !AutoPaperPlanNew($db,['owner'=>$owner,'strategy'=>$id,'pair'=>$pair])) {
+            !AutoPaperPlanNew($db,['owner'=>$owner,'strategy'=>$id,'pair'=>$pair,'exit_enabled'=>$exitEnabled])) {
             mysqli_rollback($db); return false;
         }
         mysqli_commit($db);
@@ -96,11 +97,18 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         catch (Throwable $e) { return $log($deny('MARKET_UNAVAILABLE')); }
         $signal=acts_auto_paper_signal($market);
         if ($signal===null) { return $log($deny('MARKET_UNVERIFIED')); }
-        if ($signal['side']===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
+        $exit=null;
+        if ((int)$plan['exit_enabled']===1) {
+            $candidate=acts_auto_exit_candidate($db,$owner,$pair,$signal['close']);
+            if ($candidate==='REVIEW_REQUIRED') { return $log($deny('AUTO_EXIT_POSITION_UNVERIFIED'),$signal['candle']); }
+            if (in_array($candidate,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)) { $exit=$candidate; }
+        }
+        $side=$exit===null?$signal['side']:'sell';
+        if ($side===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
         $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
-        $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$signal['side'],
-            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close']]);
-        return $log($out,$signal['candle'],$signal['side']);
+        $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$side,
+            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit]);
+        return $log($out,$signal['candle'],$side);
     } finally {
         try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); }
         catch (Throwable $ignored) { /* A terminated CLI connection also releases the lock. */ }

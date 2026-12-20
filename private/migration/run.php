@@ -209,6 +209,11 @@ function acts_verify_migration($db, int $step): bool
         return (int)acts_scalar($db,"SELECT COUNT(*) FROM app_paper_risk_rule WHERE user=0 AND status=1
             AND quote IN ('INR','USDT')")===2;
     }
+    if ($step===40) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_auto_paper_plan' AND COLUMN_NAME='exit_enabled'
+            AND IS_NULLABLE='NO'")===1;
+    }
     return false;
 }
 
@@ -276,7 +281,7 @@ try {
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
         '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
-        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql'];
+        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -385,6 +390,9 @@ try {
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_priced_order'
                 AND COLUMN_NAME IN ('ttl_minutes','expired_ms')")!==0) {
             throw new RuntimeException('Unrecorded paper expiry schema exists. Inspect before retrying.');
+        }
+        if ($i===39 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_auto_paper_plan' AND COLUMN_NAME='exit_enabled'")!==0) {
+            throw new RuntimeException('Unrecorded automatic exit schema exists. Inspect before retrying.');
         }
         if ($i===38 && (int)acts_scalar($db,'SELECT COUNT(*) FROM app_paper_risk_rule WHERE user=0')!==0) {
             throw new RuntimeException('Unrecorded risk settings exist. Inspect before retrying.');

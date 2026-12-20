@@ -31,12 +31,12 @@ try {
 function acts_rule_html(string $v): string { return htmlspecialchars($v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 $labels=['pair_exposure_minor'=>'Per-pair exposure cap','pair_daily_loss_minor'=>'Per-pair daily loss cap',
     'account_exposure_minor'=>'Total currency exposure cap','account_daily_loss_minor'=>'Total currency daily loss cap',
-    'stop_loss_bps'=>'Stop Loss (%) — stored for preview','take_profit_bps'=>'Take Profit (%) — stored for preview'];
+    'stop_loss_bps'=>'Stop Loss (%)','take_profit_bps'=>'Take Profit (%)'];
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ACTS Paper Risk Settings</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>My paper risk settings</h1>
-<p>Save your own caps while Paper Emergency Stop is paused. They take effect for the next new simulated order or fill. Existing holdings are not automatically sold. The percent-based exit thresholds are stored for review; automatic stop-loss and take-profit execution is not implemented.</p>
+<p>Save your own caps while Paper Emergency Stop is paused. They take effect for the next new simulated order or fill. Existing holdings are not automatically sold. Percent-based exit thresholds apply to automatic paper exits only after you opt in for that pair under Automatic paper settings. All existing risk gates still apply; a threshold does not guarantee a fill.</p>
 <?php foreach ($rules as $quote=>$rule): ?>
 <h2><?=acts_rule_html($quote)?></h2>
 <?php if ($rule===null): ?><p>Risk rule unavailable. Review database configuration.</p>

@@ -25,7 +25,7 @@ try {
         $strategy=filter_var($_POST['strategy_id']??null,FILTER_VALIDATE_INT);
         $plan=filter_var($_POST['plan_id']??null,FILTER_VALIDATE_INT);
         $ok=($action==='enable' && is_string($pair) && is_string($confirm) && is_int($strategy) &&
-            acts_auto_paper_enable($db,$_SESSION,$strategy,$pair,$confirm)) ||
+            acts_auto_paper_enable($db,$_SESSION,$strategy,$pair,$confirm,($_POST['exit_enabled']??null)==='1')) ||
             ($action==='disable' && is_int($plan) && acts_auto_paper_disable($db,$_SESSION,$plan));
         if ($ok) { header('Location: paper-auto.php',true,303); exit; }
         $error='No change made. Check permission, currency, strategy approval and the confirmation text.';
@@ -42,6 +42,10 @@ try {
 function acts_auto_html(mixed $v): string { return htmlspecialchars((string)$v,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
 $reasonText=[
     'PRICED_PAPER_FILL'=>'One fictional lot settled.',
+    'PAPER_STOP_LOSS_FILL'=>'Stop-loss: one fictional lot sold.',
+    'PAPER_TAKE_PROFIT_FILL'=>'Take-profit: one fictional lot sold.',
+    'AUTO_EXIT_CHANGED'=>'Exit threshold changed before settlement; no new fill.',
+    'AUTO_EXIT_POSITION_UNVERIFIED'=>'Position or risk rule could not be verified.',
     'AUTO_FEED_PAUSED'=>'Automatic checks paused after feed failures. An admin must review and resume.',
     'AUTO_FEED_UNVERIFIED'=>'A fresh market-worker heartbeat and verified data for this pair are required.',
     'NO_DEMO_SIGNAL'=>'No three-candle reversal.',
@@ -73,12 +77,12 @@ $reasonText=[
 <?php foreach($choices as $s): ?><option value="<?=(int)$s['id']?>"><?=acts_auto_html($s['title'])?> v<?=(int)$s['version']?> · <?=acts_auto_html($s['quote_currency'])?></option><?php endforeach; ?>
 </select></label>
 <label>Type ENABLE PAPER AUTO <input name="confirmation" autocomplete="off" required></label>
-<button name="action" value="enable">Opt in for this paper pair</button></form>
+<label><input type="checkbox" name="exit_enabled" value="1"> Also opt in to automatic paper Stop Loss / Take Profit for this pair's entire demo wallet (one unreserved lot per candle; other risk gates still apply)</label><button name="action" value="enable">Opt in for this paper pair</button></form>
 <?php else: ?><p>No auto-eligible strategy enabled. An admin must approve a version that permits automatic paper orders and you must enable it under Strategies first.</p><?php endif; ?>
 <h2>My demo plans</h2>
 <?php if (!$plans): ?><p>No plans yet.</p><?php endif; ?>
 <?php foreach($plans as $plan): ?><section>
-<p>Plan #<?=(int)$plan['id']?> · <?=acts_auto_html($plan['pair'])?> · <?=((int)$plan['status']===1 ? 'Opted in' : 'Off')?> · <?=acts_auto_html($plan['last_reason'])?></p>
+<p>Plan #<?=(int)$plan['id']?> · <?=acts_auto_html($plan['pair'])?> · <?=((int)$plan['status']===1 ? 'Opted in' : 'Off')?> · exits <?=((int)$plan['exit_enabled']===1?'ON':'OFF')?> · <?=acts_auto_html($plan['last_reason'])?></p>
 <?php if ((int)$plan['status']===1): ?><form method="post"><input type="hidden" name="csrf" value="<?=acts_auto_html($_SESSION['acts_csrf'])?>">
 <input type="hidden" name="plan_id" value="<?=(int)$plan['id']?>">
 <button name="action" value="disable">Opt out of this plan</button></form><?php endif; ?></section>
@@ -98,5 +102,5 @@ $reasonText=[
 </article>
 <?php endforeach; ?>
 </section>
-<p><a href="paper-dashboard.php">Paper dashboard</a> · <a href="strategies.php">Strategies</a></p>
+<p><a href="paper-risk-settings.php">My Risk Settings</a> · <a href="paper-dashboard.php">Paper dashboard</a> · <a href="strategies.php">Strategies</a></p>
 </main></body></html>

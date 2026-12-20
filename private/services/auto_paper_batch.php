@@ -40,7 +40,7 @@ function acts_auto_paper_batch($db,array $ids,?callable $fixture=null,?int $fixt
                 // The existing tick rechecks approvals, feed, risk and permissions under its own locks.
                 $out=acts_auto_paper_tick($db,$id,$fixture,$fixtureNow);
                 // An idempotent replay returns filled=true for its existing fill, not a new one.
-                $newFill=$out['filled'] && $out['reason']==='PRICED_PAPER_FILL';
+                $newFill=$out['filled'] && in_array($out['reason'],['PRICED_PAPER_FILL','PAPER_STOP_LOSS_FILL','PAPER_TAKE_PROFIT_FILL'],true);
                 $summary['plans'][]=['plan_id'=>$id,'new_fill'=>$newFill,'reason'=>$out['reason'],
                     'status_warning'=>$out['status_warning']??null];
                 $summary['checked']++;

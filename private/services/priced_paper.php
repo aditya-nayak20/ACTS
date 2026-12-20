@@ -7,6 +7,7 @@ require_once __DIR__ . '/../models/priced_order.php';
 require_once __DIR__ . '/../models/auto_paper.php';
 require_once __DIR__ . '/../models/auto_paper_event.php';
 require_once __DIR__ . '/auto_feed_gate.php';
+require_once __DIR__ . '/auto_paper_exit.php';
 
 function acts_priced_market_policy(string $pair): ?array
 {
@@ -109,6 +110,8 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         return $deny('INVALID_OR_UNAUTHORIZED');
     }
     $autoId=$auto['id']??null;
+    $exit=$auto['exit']??null;
+    if ($exit!==null && (!in_array($exit,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true) || $side!=='sell')) { return $deny('AUTO_EXIT_INVALID'); }
     if ($auto!==null && (PHP_SAPI!=='cli' || getenv('ACTS_ENABLE_PAPER_AUTOMATION')!=='1' ||
         !in_array(getenv('ACTS_ENV'),['local','test'],true) || $orderId!==null || $reserve || $lots!==1 ||
         !is_int($autoId) || $autoId<1 || !is_int($auto['candle']??null) || !is_int($auto['close']??null))) {
@@ -246,6 +249,21 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($nextCash>4294967295) { mysqli_rollback($db); return $deny('DEMO_CAP'); }
         $rules=acts_paper_rule_current($db,$owner,$quote);
         if ($rules===null) { mysqli_rollback($db); return $deny('ACCOUNT_RISK_UNVERIFIED'); }
+        $fillReason='PRICED_PAPER_FILL';
+        if ($auto!==null) {
+            if ($exit!==null && (int)$plan['exit_enabled']!==1) {
+                mysqli_rollback($db); return $deny('AUTO_EXIT_DISABLED');
+            }
+            if ((int)$plan['exit_enabled']===1) {
+                $threshold=acts_auto_exit_threshold($rules,$held,$cost,$close);
+                if ($threshold==='REVIEW_REQUIRED') { mysqli_rollback($db); return $deny('AUTO_EXIT_POSITION_UNVERIFIED'); }
+                $hit=in_array($threshold,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true);
+                if (($exit!==null && $threshold!==$exit) || ($exit===null && $hit)) {
+                    mysqli_rollback($db); return $deny('AUTO_EXIT_CHANGED');
+                }
+                if ($exit!==null) { $fillReason=$exit==='STOP_LOSS_THRESHOLD'?'PAPER_STOP_LOSS_FILL':'PAPER_TAKE_PROFIT_FILL'; }
+            }
+        }
         $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>$quote,'notional'=>acts_demo_amount($amount),
             'side'=>$side,'units'=>$lots],[
             'entries_open'=>true,'approved_version'=>true,'enabled_for_user'=>true,'market_state'=>'fresh','order_state_known'=>true,
@@ -277,12 +295,12 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         }
         if ($auto!==null) {
             if (!AutoPaperEventNew($db,['owner'=>$owner,'plan'=>$autoId,'strategy'=>$strategy,'pair'=>$pair,
-                'kind'=>'candle','bucket'=>$auto['candle'],'outcome'=>'fill','reason'=>'PRICED_PAPER_FILL','side'=>$side,'fill'=>$id])) {
+                'kind'=>'candle','bucket'=>$auto['candle'],'outcome'=>'fill','reason'=>$fillReason,'side'=>$side,'fill'=>$id])) {
                 throw new RuntimeException('Automatic fill audit mismatch.');
             }
         }
         mysqli_commit($db);
-        return ['filled'=>true,'reason'=>'PRICED_PAPER_FILL','id'=>$id,'live'=>false];
+        return ['filled'=>true,'reason'=>$fillReason,'id'=>$id,'live'=>false];
     } catch (Throwable $e) {
         mysqli_rollback($db);
         return $deny('SIMULATOR_UNAVAILABLE');

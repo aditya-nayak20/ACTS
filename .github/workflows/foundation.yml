@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_039_seed_paper_risk_rule.sql' first.log
+          grep -F 'Applied and verified 20261220_040_add_auto_paper_exit.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -108,6 +108,7 @@ jobs:
           php tests/strategy_comparison.php
           php tests/account_paper_risk.php
           php tests/paper_risk_rules.php
+          php tests/auto_paper_exit.php
           php tests/paper_expiry.php
           php tests/paper_readiness.php
           php tests/paper_wallet_health.php
