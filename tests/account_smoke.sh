@@ -78,6 +78,11 @@ auto=http://127.0.0.1:8092/paper-auto.php
 curl --fail --silent --cookie "$work/a" "$auto?user=2" >"$work/auto"
 grep -Fq 'Decision history' "$work/auto"
 grep -Fq 'No decisions recorded yet.' "$work/auto"
+feed=http://127.0.0.1:8092/auto-feed.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$feed")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$feed" >"$work/feed"
+grep -Fq 'Feed safety controls' "$work/feed"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data 'pair=I-BTC_INR&confirmation=RESUME+AUTO+PAPER' "$feed")" == 403 ]]
 export_url=http://127.0.0.1:8092/paper-export.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$export_url")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$export_url?from=oops")" == 400 ]]

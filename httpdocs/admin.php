@@ -47,7 +47,7 @@ $healthLabels=[
 ?>
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Admin Status</title><link rel="stylesheet" href="status.css"></head>
-<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Admin status</h1><dl><dt>Live trading</dt><dd>Disabled</dd><dt>Paper orders</dt><dd>Manual simulation only</dd><dt>Access editing</dt><dd>Disabled</dd></dl><section><h2>Market sync worker</h2>
+<body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Admin status</h1><dl><dt>Live trading</dt><dd>Disabled</dd><dt>Paper orders</dt><dd>Paper simulation only</dd><dt>Access editing</dt><dd>Disabled</dd></dl><section><h2>Market sync worker</h2>
 <p role="status"><?=acts_status_html($healthLabels[$health['state']] ?? 'Unknown')?></p>
 <p>Read-only CoinDCX telemetry. These snapshots do not place orders or override trade checks.</p>
 <?php if ($health['worker']!==null): $worker=$health['worker']; ?>
@@ -62,4 +62,4 @@ $healthLabels=[
 (<?=acts_status_html(acts_status_time($p['candle_open_ms']))?> candle open)
 <?php if ($p['warning_since_ms']!==null): ?><strong role="alert">Repeated sync failure: <?=(int)$p['failure_streak']?> consecutive checks. Warning since <?=acts_status_html(acts_status_time($p['warning_since_ms']))?>.</strong><?php endif; ?></li><?php endforeach; ?></ul>
 <?php endif; ?>
-</section><p><a href="risk.php">Paper entry controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>
+</section><p><a href="risk.php">Paper entry controls</a> · <a href="auto-feed.php">Automatic feed controls</a></p><p><a href="account.php">Back to account</a></p></main></body></html>

@@ -6,6 +6,7 @@ require_once __DIR__ . '/../models/priced_paper.php';
 require_once __DIR__ . '/../models/priced_order.php';
 require_once __DIR__ . '/../models/auto_paper.php';
 require_once __DIR__ . '/../models/auto_paper_event.php';
+require_once __DIR__ . '/auto_feed_gate.php';
 
 function acts_priced_market_policy(string $pair): ?array
 {
@@ -156,6 +157,8 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $cfg=mysqli_fetch_assoc($r);
         if ($cfg===null) { mysqli_rollback($db); return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
         if ($auto!==null) {
+            $feedBlock=acts_auto_feed_reason($db,$pair,$now,true);
+            if ($feedBlock!==null) { mysqli_rollback($db); return $deny($feedBlock); }
             $plan=AutoPaperPlan($db,$autoId,$owner,true);
             if ((int)$cfg['auto_paper_allowed']!==1 || $plan===null || (int)$plan['status']!==1 ||
                 (int)$plan['strategy_id']!==$strategy || $plan['pair']!==$pair) {

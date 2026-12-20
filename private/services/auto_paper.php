@@ -90,6 +90,8 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         };
         if (!acts_can($db,$session,'strategy.enable')) { return $log($deny('AUTO_NOT_AUTHORIZED')); }
         if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $log($deny('PAPER_PAUSED')); }
+        $feedBlock=acts_auto_feed_reason($db,$pair,$checkedAt);
+        if ($feedBlock!==null) { return $log($deny($feedBlock)); }
         try { $market=acts_market_candles($plan['pair'],'1m',3,$fixture,$fixtureNow); }
         catch (Throwable $e) { return $log($deny('MARKET_UNAVAILABLE')); }
         $signal=acts_auto_paper_signal($market);

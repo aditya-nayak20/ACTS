@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
 require_once __DIR__ . '/../models/market_worker.php';
+require_once __DIR__ . '/../models/auto_feed_gate.php';
 
 function acts_market_worker_pairs(string|false $setting): ?array
 {
@@ -80,7 +81,8 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
                 $error='MARKET_DATA_UNAVAILABLE';
             }
             $now=$clock();
-            $prior=MarketSnapshot($db,$pair);
+            mysqli_begin_transaction($db);
+            $prior=MarketSnapshot($db,$pair,true);
             if ($error===null && ($open+60000>$now || $now-$open-60000>120000)) {
                 $error='STALE_OR_FUTURE_CANDLE';
             }
@@ -95,6 +97,8 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
             $entry=['streak'=>$streak,'warning'=>$warning,'pair'=>$pair,'now'=>$now,'success'=>$error===null ? $now : null,
                 'candle'=>$error===null ? $open : null,'close'=>$error===null ? $close : null,'error'=>$error];
             if ($prior===null) { MarketSnapshotNew($db,$entry); } else { MarketSnapshotUpdate($db,$entry); }
+            if ($streak>=3) { AutoFeedGateNew($db,['pair'=>$pair,'now'=>$now]); }
+            mysqli_commit($db);
             if ($error===null) { $done++; } else { $bad++; }
             WorkerStatusUpdate($db,['key'=>$key,'now'=>$now,'phase'=>'running','failed'=>$bad,'finished'=>null]);
         }
@@ -103,6 +107,7 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
         WorkerStatusUpdate($db,['key'=>$key,'now'=>$now,'phase'=>$phase,'failed'=>$bad,'finished'=>$now]);
         return ['state'=>$phase,'synced'=>$done,'failed'=>$bad];
     } catch (Throwable $e) {
+        try { mysqli_rollback($db); } catch (Throwable $ignored) { /* Lost connection. */ }
         if ($started) {
             try {
                 $now=$clock();

@@ -4,6 +4,7 @@ if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!==
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/strategy.php';
 require __DIR__ . '/../private/services/auto_paper.php';
+require __DIR__ . '/../private/services/market_worker.php';
 
 function verify_auto(bool $ok,string $message): void
 {
@@ -51,6 +52,9 @@ verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_DISABLED',
 putenv('ACTS_ENABLE_PAPER_AUTOMATION=1');
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='PAPER_PAUSED' &&
     RiskControlStat($db,1,$admin,0),'Emergency Stop did not block the automatic check.');
+verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_FEED_UNVERIFIED' &&
+    acts_market_worker_tick($db,[$pair,$pair2],$buy,static fn():int=>$now)['state']==='healthy',
+    'Automatic paper allowed an unmonitored pair or test feed setup failed.');
 verify_auto(acts_auto_paper_tick($db,$id,$stale,$now)['reason']==='MARKET_UNVERIFIED' &&
     acts_auto_paper_tick($db,$id,$gap,$now)['reason']==='MARKET_UNVERIFIED' &&
     PricedWallet($db,$a,$pair)===null,'Stale or gapped data created a fill.');

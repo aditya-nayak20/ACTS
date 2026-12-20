@@ -42,6 +42,8 @@ try {
 function acts_auto_html(mixed $v): string { return htmlspecialchars((string)$v,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'); }
 $reasonText=[
     'PRICED_PAPER_FILL'=>'One fictional lot settled.',
+    'AUTO_FEED_PAUSED'=>'Automatic checks paused after feed failures. An admin must review and resume.',
+    'AUTO_FEED_UNVERIFIED'=>'A fresh market-worker heartbeat and verified data for this pair are required.',
     'NO_DEMO_SIGNAL'=>'No three-candle reversal.',
     'PAPER_PAUSED'=>'Paper entries paused.',
     'STOPPED_OR_UNAUTHORIZED'=>'Paper entries paused or access changed.',

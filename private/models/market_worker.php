@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-function WorkerStatus($db,string $key): ?array
+function WorkerStatus($db,string $key,bool $lock=false): ?array
 {
     $r=mysqli_execute_query($db,'SELECT worker_key,phase,started_ms,heartbeat_ms,finished_ms,pair_count,failed_count,pair_set,recovery_count,last_recovery_ms
-        FROM app_worker_status WHERE user=0 AND worker_key=? AND status=1',[$key]);
+        FROM app_worker_status WHERE user=0 AND worker_key=? AND status=1'.($lock?' FOR UPDATE':''),[$key]);
     return mysqli_fetch_assoc($r) ?: null;
 }
 
@@ -41,10 +41,10 @@ function WorkerStatusUpdate($db,array $f): bool
 
 function WorkerStatusStat($db,int $id,int $status): bool { return false; }
 
-function MarketSnapshot($db,string $pair): ?array
+function MarketSnapshot($db,string $pair,bool $lock=false): ?array
 {
     $r=mysqli_execute_query($db,'SELECT pair,checked_ms,success_ms,candle_open_ms,last_close,error_code,failure_streak,warning_since_ms
-        FROM app_market_snapshot WHERE user=0 AND pair=? AND status=1',[$pair]);
+        FROM app_market_snapshot WHERE user=0 AND pair=? AND status=1'.($lock?' FOR UPDATE':''),[$pair]);
     return mysqli_fetch_assoc($r) ?: null;
 }
 

@@ -31,6 +31,7 @@ if ($mode==='fingerprint') {
          FROM app_worker_status ORDER BY id",
         "SELECT user,status,pair,checked_ms,success_ms,candle_open_ms,last_close,error_code,failure_streak,warning_since_ms
          FROM app_market_snapshot ORDER BY pair",
+        "SELECT user,status,pair,paused_ms,resumed_ms,`by` FROM app_auto_feed_gate ORDER BY pair",
         "SELECT migration_key,checksum,status FROM app_migration ORDER BY id",
         "SELECT id FROM app_paper_order ORDER BY id",
     ];
