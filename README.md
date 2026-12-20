@@ -270,3 +270,7 @@ The Windows scheduler preview accepts `-Hours 240` (10 days) through `-Hours 360
 ## Offline live order lifecycle contract
 
 Run `php tests/live_order_contract.php`. This isolated fixture test models CoinDCX spot limit-order status, matches the recorded client order identity, validates exact bounded quantities, rejects inconsistent or regressing responses and holds uncertain orders for review instead of retrying. Exchange terminal status still requires independent trade/fee and wallet reconciliation. CoinDCX numeric JSON responses will require a separately verified lossless adapter. This is not a real order adapter, durable journal, live risk engine or activation path. See [CoinDCX spot reference](https://docs.coindcx.com/). Live remains locked OFF.
+
+## Dynamic personal paper risk rules
+
+Paper dashboard → **My Risk Settings** saves separate INR and USDT rules per account. The 038/039 migrations seed the previous demo caps as system defaults. New simulated orders and fills (fixed and priced, including automatic) read verified database caps; missing or invalid rules fail closed. Owners may tighten caps within the existing maximum safety ceilings only while the paper switch is paused. Old positions and reservations are not modified; subsequent risk checks use the saved limits. Stop-loss and take-profit percentages are stored in basis points (e.g. 2% = 200, 4% = 400) for a pure fee-adjusted threshold preview, not automatic exits. Live trading remains OFF.

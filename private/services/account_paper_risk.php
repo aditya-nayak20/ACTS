@@ -2,15 +2,14 @@
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
 require_once __DIR__ . '/paper_reconcile.php';
+require_once __DIR__ . '/paper_risk_rules.php';
 require_once __DIR__ . '/../models/priced_order.php';
 
 function acts_paper_quote_policy(string $quote): ?array
 {
     return match ($quote) {
-        'INR'=>['quote'=>'INR','strategy'=>'DEMO_PAPER','opening'=>1000000,'exposure'=>'5000.00',
-            'daily_loss'=>'100.00','account_exposure'=>750000,'account_loss'=>15000],
-        'USDT'=>['quote'=>'USDT','strategy'=>'DEMO_PRICED_USDT','opening'=>100000,'exposure'=>'500.00',
-            'daily_loss'=>'20.00','account_exposure'=>75000,'account_loss'=>3000],
+        'INR'=>['quote'=>'INR','strategy'=>'DEMO_PAPER','opening'=>1000000],
+        'USDT'=>['quote'=>'USDT','strategy'=>'DEMO_PRICED_USDT','opening'=>100000],
         default=>null,
     };
 }
@@ -19,7 +18,7 @@ function acts_paper_quote_policy(string $quote): ?array
 function acts_account_paper_risk($db,int $owner,string $quote): ?array
 {
     $policy=acts_paper_quote_policy($quote);
-    if ($owner<1 || $policy===null) { return null; }
+    if ($owner<1 || $policy===null || ($rules=acts_paper_rule_current($db,$owner,$quote))===null) { return null; }
     $active=ACTS_PAPER_ORDER_ACTIVE;
     $r=mysqli_execute_query($db,"WITH pairs AS (
         SELECT pair FROM app_priced_wallet WHERE user=? AND status=1 AND SUBSTRING_INDEX(pair,'_',-1)=?
@@ -74,7 +73,7 @@ function acts_account_paper_risk($db,int $owner,string $quote): ?array
             if ((int)$orphan[0]!==0) { return null; }
         }
     }
-    return ['exposure'=>$exposure,'daily_loss'=>$loss,'exposure_cap'=>$policy['account_exposure'],'daily_cap'=>$policy['account_loss']];
+    return ['exposure'=>$exposure,'daily_loss'=>$loss,'exposure_cap'=>$rules['account_exposure_minor'],'daily_cap'=>$rules['account_daily_loss_minor']];
 }
 
 function acts_account_paper_gate($db,int $owner,string $quote,int $delta,int $addedLoss): ?string

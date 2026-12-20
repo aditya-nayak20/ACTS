@@ -81,6 +81,8 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
         $fees = $wallet['fee_day'] === $day ? (int)$wallet['daily_fees_minor'] : 0;
         $held = (int)$wallet['demo_units'];
         $cash = (int)$wallet['cash_minor'];
+        $rules=acts_paper_rule_current($db,$owner,'INR');
+        if ($rules===null) { mysqli_rollback($db); return $deny('ACCOUNT_RISK_UNVERIFIED'); }
         $risk = acts_risk_evaluate(['mode'=>'paper','side'=>$side,'units'=>$units,'quote'=>'INR',
             'notional'=>acts_demo_amount($cost)],[
             'entries_open'=>$state !== null && (int)$state['status']===1,
@@ -88,8 +90,8 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
             'market_state'=>'fresh','order_state_known'=>true,'quote'=>'INR',
             'paper_available'=>acts_demo_amount($cash),'estimated_fee'=>acts_demo_amount($fee),
             'order_limit'=>$cfg['paper_max_notional'] ?? null,'owned_units'=>$held,
-            'current_exposure'=>acts_demo_amount($held*$price),'exposure_limit'=>'5000.00',
-            'daily_realized_loss'=>acts_demo_amount($fees+$fee),'daily_loss_limit'=>'100.00']);
+            'current_exposure'=>acts_demo_amount($held*$price),'exposure_limit'=>acts_demo_amount($rules['pair_exposure_minor']),
+            'daily_realized_loss'=>acts_demo_amount($fees+$fee),'daily_loss_limit'=>acts_demo_amount($rules['pair_daily_loss_minor'])]);
         if ($risk['decision'] !== 'PAPER_CHECKS_PASSED') {
             mysqli_rollback($db); return $deny($risk['reason']);
         }

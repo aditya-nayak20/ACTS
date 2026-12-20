@@ -244,12 +244,14 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $released=$buy ? 0 : intdiv($cost*$lots,$held);
         $nextCash=$buy ? $cash-$amount-$fee : $cash+$amount-$fee;
         if ($nextCash>4294967295) { mysqli_rollback($db); return $deny('DEMO_CAP'); }
+        $rules=acts_paper_rule_current($db,$owner,$quote);
+        if ($rules===null) { mysqli_rollback($db); return $deny('ACCOUNT_RISK_UNVERIFIED'); }
         $risk=acts_risk_evaluate(['mode'=>'paper','quote'=>$quote,'notional'=>acts_demo_amount($amount),
             'side'=>$side,'units'=>$lots],[
             'entries_open'=>true,'approved_version'=>true,'enabled_for_user'=>true,'market_state'=>'fresh','order_state_known'=>true,
             'quote'=>$quote,'paper_available'=>acts_demo_amount($usableCash),'estimated_fee'=>acts_demo_amount($fee),'owned_units'=>$usableLots,
-            'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>$policy['exposure'],
-            'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>$policy['daily_loss']]);
+            'order_limit'=>$cfg['paper_max_notional'],'current_exposure'=>acts_demo_amount($exposure),'exposure_limit'=>acts_demo_amount($rules['pair_exposure_minor']),
+            'daily_realized_loss'=>acts_demo_amount((int)$book['day_loss']+($buy ? $fee : max(0,$released+$fee-$amount))),'daily_loss_limit'=>acts_demo_amount($rules['pair_daily_loss_minor'])]);
         if ($risk['decision']!=='PAPER_CHECKS_PASSED') { mysqli_rollback($db); return $deny($risk['reason']); }
         $delta=$reserve ? $reservePerLot*$lots :
             ($buy ? $amount+$fee-($order!==null ? (int)$order['hold_per_lot']*$lots : 0) : -$released);
