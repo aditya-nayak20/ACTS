@@ -4,6 +4,7 @@ if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!==
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/strategy.php';
 require __DIR__ . '/../private/services/auto_paper.php';
+require __DIR__ . '/../private/services/auto_paper_dry_run.php';
 require __DIR__ . '/../private/services/market_worker.php';
 
 function verify_auto(bool $ok,string $message): void
@@ -48,6 +49,10 @@ $plans=array_column(AutoPaperPlans($db,['owner'=>$a]),null,'pair');
 $id=(int)$plans[$pair]['id']; $id2=(int)$plans[$pair2]['id'];
 verify_auto(AutoPaperPlans($db,['owner'=>$b])===[] && !acts_auto_paper_disable($db,$sb,$id),'A user accessed another plan.');
 putenv('ACTS_ENABLE_PAPER_AUTOMATION');
+$off=acts_auto_paper_dry_run($db,$now);
+verify_auto($off['state']==='REVIEW_REQUIRED' && $off['plans_checked']===2 &&
+    $off['global_blockers']===['AUTO_DISABLED','PAPER_PAUSED'] && $off['execution_allowed']===false,
+    'Dry run missed the disabled automation or emergency stop.');
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_DISABLED','Automation not off by default.');
 putenv('ACTS_ENABLE_PAPER_AUTOMATION=1');
 verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='PAPER_PAUSED' &&
@@ -58,6 +63,13 @@ verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_FEED_UNVER
 verify_auto(acts_auto_paper_tick($db,$id,$stale,$now)['reason']==='MARKET_UNVERIFIED' &&
     acts_auto_paper_tick($db,$id,$gap,$now)['reason']==='MARKET_UNVERIFIED' &&
     PricedWallet($db,$a,$pair)===null,'Stale or gapped data created a fill.');
+$beforeDry=[AutoPaperPlans($db,['owner'=>$a]),AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a])];
+$ready=acts_auto_paper_dry_run($db,$now);
+$staleDry=acts_auto_paper_dry_run($db,$now+181000);
+verify_auto($ready['state']==='ELIGIBLE_FOR_EVALUATION' && $ready['eligible_for_evaluation']===2 &&
+    in_array('AUTO_FEED_UNVERIFIED',$staleDry['plans'][0]['blockers'],true) &&
+    $beforeDry===[AutoPaperPlans($db,['owner'=>$a]),AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a])],
+    'Dry run ignored stale feed or changed a plan, order or journal.');
 $changed=$quote($now,['42000.00','39000.00','40000.00']);
 $shift=static fn(string $kind,array $query):array=>$kind==='candles' && ($query['limit']??0)===2
     ? $changed($kind,$query) : $buy($kind,$query);
@@ -86,6 +98,10 @@ $again=$quote($next+60000,['41000.00','39000.00','40000.00']);
 verify_auto(acts_strategy_action($db,$sc,'retire',$inr) &&
     acts_auto_paper_tick($db,$id,$again,$next+60000)['reason']==='STRATEGY_UNAPPROVED_OR_DISABLED' &&
     RiskControlStat($db,0,$admin,1),'Global disable did not stop automatic orders.');
+$finishedDry=acts_auto_paper_dry_run($db,$now);
+verify_auto($finishedDry['plans_checked']===1 && $finishedDry['plans'][0]['plan_id']===$id &&
+    in_array('STRATEGY_UNAPPROVED_OR_DISABLED',$finishedDry['plans'][0]['blockers'],true),
+    'Dry run listed a disabled plan or missed revoked strategy approval.');
 $events=AutoPaperEvents($db,['owner'=>$a]);
 $fills=array_values(array_filter($events,static fn(array $e):bool=>$e['outcome']==='fill'));
 $reasons=array_count_values(array_column($events,'reason'));
@@ -106,3 +122,4 @@ putenv('ACTS_ENABLE_PAPER_AUTOMATION');
 mysqli_close($db);
 echo "PASS: default-off paper automation, approval and opt-in, fresh exact candle, INR/USDT fills, retry and revocation.\n";
 echo "PASS: owner-only decision journal ties fills to their candle and deduplicates no-trade checks.\n";
+echo "PASS: automation dry run checks opted-in plans, pause, approval and stale feed without orders or journal writes.\n";

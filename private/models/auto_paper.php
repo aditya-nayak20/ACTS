@@ -13,6 +13,11 @@ function AutoPaperPlan($db,int $id,?int $owner=null,bool $lock=false): ?array
 
 function AutoPaperPlans($db,array $f): array
 {
+    if (($f['operator_active']??false)===true) {
+        if (PHP_SAPI!=='cli' || !in_array(getenv('ACTS_ENV'),['local','test'],true)) { return []; }
+        return mysqli_fetch_all(mysqli_query($db,'SELECT id,user,pair,strategy_id
+            FROM app_auto_paper_plan WHERE status=1 ORDER BY id LIMIT 101'),MYSQLI_ASSOC);
+    }
     $owner=(int)($f['owner']??0);
     if ($owner<1) { return []; }
     $r=mysqli_execute_query($db,'SELECT id,status,pair,strategy_id,last_reason,last_candle_ms

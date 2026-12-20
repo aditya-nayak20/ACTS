@@ -81,6 +81,10 @@ jobs:
           php -r '$r=json_decode(file_get_contents("/tmp/acts-feed-health.json"),true,512,JSON_THROW_ON_ERROR); exit($r["state"]==="CHECK_REQUIRED" && count($r["pairs"])===2 && $r["live"]===false ? 0 : 1);'
           unset ACTS_MARKET_PAIRS
           php tests/market_worker.php
+          status=0
+          php scripts/check-paper-plans.php > /tmp/acts-auto-dry.json || status=$?
+          test "$status" -eq 3
+          php -r '$r=json_decode(file_get_contents("/tmp/acts-auto-dry.json"),true,512,JSON_THROW_ON_ERROR); exit($r["mode"]==="dry_run" && $r["execution_allowed"]===false && $r["plans_checked"]===0 ? 0 : 1);'
           php tests/auto_paper.php
           php tests/auto_feed_gate.php
           php tests/paper_report.php

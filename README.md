@@ -202,6 +202,10 @@ PnL is attributed to the strategy recorded on the sell using the simulator's exi
 On **Paper dashboard**, the INR and USDT cards show committed exposure, UTC daily risk, amount remaining, and a warning once 80% of either demo limit is used. At 100% the card explains which existing risk guard is reached. An unverified account snapshot is a warning, not zero usage. These are read-only dashboard notices, not new trade settings, push alerts or changes to the existing gate.
 
 
+### Dry run for automatic paper plans
+
+Run `php scripts/check-paper-plans.php` as a local operator to check up to 100 currently opted-in paper plans together. It reports the automation flag, Emergency Stop, current approval and permission, and saved feed blocks for each plan. **Eligible for evaluation** does not mean a trade will fill: signals, balances, limits and settlement are not evaluated in this dry run. The command sends no market request, places no order, writes no decision history, and installs no schedule. Exit codes are 0 eligible, 2 review required, 3 no active plans, 1 unavailable and 64 invalid invocation.
+
 ### Check market feed health without a network call
 
 On a local installation, open **Admin Status → Market Feed Health**. This section lists each expected pair even before the first worker run. Pair settings must agree between the web process and the worker, and a fresh saved price can still show an automatic feed pause.
