@@ -221,6 +221,10 @@ Use the dry run above to see plan IDs. With local paper automation explicitly en
 
 Run `php scripts/paper-cycle.php` to refresh public market snapshots and check feed health, without simulating any orders. To explicitly run the opted-in plans after a successful sync, pass `--run-paper PLAN_ID ...` (maximum four distinct IDs). The automation environment flag must still be enabled for demo fills. A failed sync, stale feed or latched feed pause prevents the batch. Existing strategy, user, risk, balance and duplicate-fill checks remain authoritative. One cycle uses an overlap guard; it does not install a scheduler or run continuously. Live execution is unavailable.
 
+### Windows Task Scheduler: 24-hour local pilot
+
+From PowerShell in the ACTS checkout, preview with `./scripts/install-paper-scheduler.ps1 -PhpPath 'C:/xampp/php/php.exe'`. It will not create or start anything. After setting the existing ACTS variables in your Windows user environment (not in command arguments, code or task logs), running the same command with `-Register` checks your local demo MySQL 8.0 and migrations, then creates a limited task for the current signed-in user, running once per minute for 24 hours. Existing tasks are not overwritten. Use `-PlanIds 12,18` only with your explicitly selected demo plan IDs and with demo automation enabled; otherwise the task is market sync only. Keep the PC awake, signed in and the local database running; Windows defaults may suspend tasks on battery. Review/disable the task in Task Scheduler. Verify actual heartbeat and paper decisions locally; the GitHub Windows test exercises preview only, not installation or continuous operation.
+
 ### Check market feed health without a network call
 
 On a local installation, open **Admin Status → Market Feed Health**. This section lists each expected pair even before the first worker run. Pair settings must agree between the web process and the worker, and a fresh saved price can still show an automatic feed pause.

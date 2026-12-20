@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/windows-local.yml'
       - 'scripts/verify-local.php'
+      - 'scripts/install-paper-scheduler.ps1'
+      - 'scripts/paper-cycle.php'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,3 +44,20 @@ jobs:
           }
           Write-Output 'PASS: real Windows PHP preflight, mysqli/curl, and non-demo DB rejection before connection.'
           exit 0
+
+      - name: Verify the Windows scheduler installer preview
+        shell: pwsh
+        run: |
+          $preview = & ./scripts/install-paper-scheduler.ps1 | ConvertFrom-Json
+          if ($preview.registered -or $preview.liveTrading -or $preview.mode -ne '--sync-only' -or
+              $preview.intervalMinutes -ne 1 -or $preview.durationHours -ne 24) {
+            throw 'Default scheduler preview is unsafe or malformed.'
+          }
+          $paper = & ./scripts/install-paper-scheduler.ps1 -PlanIds 12,18 -Hours 2 | ConvertFrom-Json
+          if ($paper.registered -or $paper.mode -ne '--run-paper 12 18' -or $paper.durationHours -ne 2) {
+            throw 'Explicit demo plan preview is malformed.'
+          }
+          $refused = $false
+          try { & ./scripts/install-paper-scheduler.ps1 -PlanIds 12,12 | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Duplicate plan IDs accepted.' }
+          Write-Output 'PASS: Windows scheduler preview defaults to sync only, validates demo IDs and never registers.'
