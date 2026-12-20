@@ -64,3 +64,9 @@ ACTS checks that paper controls are open, market data is fresh, and candidates a
 ## Paper ledger reconciliation
 
 The simulator checks the signed-in user's wallet and ledger before each attempted demo fill. Opening funding, per-order cash/quantity deltas, record counts, current cash, holdings and the wallet's fee-day total must agree. If they do not, it returns `PAPER_LEDGER_MISMATCH` and writes no new simulated fill. The wallet page shows the invariant result without changing the data. This is a consistency check, not a tamper-proof audit log or an exchange reconciliation. Coordinated edits could still pass; there is no automatic repair. Staging restore drills and production audit controls remain separate.
+
+## Upgrade and backup restore drill
+
+The GitHub Actions foundation workflow archives the known 15-migration ACTS baseline, builds an isolated MySQL 8.0 database and creates fictional users, wallets and orders using that version's tests. It takes a disposable logical backup and restores it into a second empty database. Both the old source and the restored copy are upgraded separately to the current head. The test compares their normalized schema and migration checksums to a clean install, verifies the original business-record fingerprints and paused control remain unchanged, reconciles both wallets, and reruns the migrations to confirm no changes. The dump never becomes a workflow artifact or a repository file.
+
+This verifies one pinned upgrade path with synthetic data only. It is not a production backup, production recovery approval, or verification of XAMPP/MariaDB. Existing historical fills are preserved; missing inbox notifications for pre-alert orders are not backfilled in this drill.

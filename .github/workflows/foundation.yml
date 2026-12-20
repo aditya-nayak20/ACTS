@@ -29,6 +29,8 @@ jobs:
       ACTS_DB_PASSWORD: acts-ci-only
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -69,3 +71,8 @@ jobs:
           fi
           grep -F 'Migration history or schema mismatch' changed.log
           git restore -- sql/migrations/20261220_001_create_market.sql
+      - name: Verify old database upgrade and backup restore
+        env:
+          ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          ACTS_CI_ROOT_PASSWORD: acts-ci-root
+        run: bash tests/upgrade_restore.sh
