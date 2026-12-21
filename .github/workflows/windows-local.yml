@@ -109,4 +109,9 @@ jobs:
           if ($demo.registered -or $demo.liveTrading -or -not $demo.demoOnly -or $demo.intervalMinutes -ne 1) {
             throw 'External demo scheduler preview unsafe.'
           }
-          Write-Output 'PASS: explicit demo plan preview does not register.'
+          $all = & ./scripts/install-demo-scheduler.ps1 -AdminId 1 -AllPlans | ConvertFrom-Json
+          if ($all.registered -or $all.liveTrading -or -not $all.allEnabledPlans -or $all.arguments -notmatch 'tick-all 1$') { throw 'Dynamic demo scheduler preview unsafe.' }
+          $refused = $false
+          try { & ./scripts/install-demo-scheduler.ps1 -AdminId 1 -PlanId 2 -AllPlans | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Conflicting plan selectors accepted.' }
+          Write-Output 'PASS: explicit and dynamic demo plan previews do not register.'

@@ -24,6 +24,29 @@ try {
         auto_demo_expect(!acts_demo_auto_enable($db,$session,$f,'YES')&&acts_demo_auto_enable($db,$session,$f,'ENABLE DEMO AUTO'),'Explicit plan approval failed.');
     }
     $plans=array_column(DemoAutoPlans($db,$owner),null,'provider');
+    // Five extra pairs are configurable without touching the existing BTC plans.
+    $extra=['ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT'];
+    foreach($extra as $symbol) {
+        $f=['provider'=>'binance_testnet','symbol'=>$symbol,'strategy_id'=>$strategy,'quantity'=>'0.001','max_daily_attempts'=>2];
+        auto_demo_expect(acts_demo_auto_control($db,$session,'save',$f),'Dynamic pair not saved.');
+    }
+    $binance=array_column(array_filter(DemoAutoPlans($db,$owner),static fn($p)=>$p['provider']==='binance_testnet'),null,'symbol');
+    auto_demo_expect(count($binance)===6&&count(DemoAutoPlans($db,$owner,true))===2,'New pairs were not OFF.');
+    foreach($extra as $symbol) {
+        $id=(int)$binance[$symbol]['id'];
+        auto_demo_expect(!acts_demo_auto_control($db,$session,'on',[],$id,'YES')&&
+            acts_demo_auto_control($db,$session,'on',[],$id,'ENABLE DEMO AUTO')&&
+            (int)DemoAutoPlan($db,$id)['status']===1,'Dynamic ON failed.');
+        auto_demo_expect(acts_demo_auto_control($db,$session,'off',[],$id)&&
+            (int)DemoAutoPlan($db,$id)['status']===0,'Dynamic OFF failed.');
+    }
+    $id=(int)$binance['ETHUSDT']['id'];
+    auto_demo_expect(!acts_demo_auto_control($db,['acts_user_id'=>$owner+1],'on',[],$id,'ENABLE DEMO AUTO'),'Unauthorized ON.');
+    $f=['provider'=>'binance_testnet','symbol'=>'ETHUSDT','strategy_id'=>$strategy,'quantity'=>'0.002','max_daily_attempts'=>3];
+    auto_demo_expect(acts_demo_auto_control($db,$session,'on',[],$id,'ENABLE DEMO AUTO')&&acts_demo_auto_control($db,$session,'save',$f)&&
+        (int)DemoAutoPlan($db,$id)['status']===0&&DemoAutoPlan($db,$id)['quantity']==='0.002'&&count(DemoAutoPlans($db,$owner,true))===2,
+        'Updating pair did not save OFF or changed active list.');
+
     $calls=[];$price=['49800.00','49900.00','50000.00'];
     $market=static function(string $provider,string $symbol)use(&$now,&$price):array {
         $bars=[];

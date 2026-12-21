@@ -227,6 +227,15 @@ pilot=http://127.0.0.1:8092/paper-pilot.php
 curl --fail --silent --cookie "$work/c" "$pilot?from=2001-01-01&to=2001-01-02" >"$work/pilot"
 grep -Fq 'Paper Pilot Evidence' "$work/pilot"
 grep -Fq 'Missing paper minutes</dt><dd>1440' "$work/pilot"
+demo_pairs=http://127.0.0.1:8092/demo-pairs.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pairs")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pairs")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$demo_pairs" >"$work/demo-pairs"
+grep -Fq 'Demo pair settings' "$work/demo-pairs"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=on "$demo_pairs")" == 403 ]]
+pair_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/demo-pairs" | head -1)"
+[[ ${#pair_token} -eq 64 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data "csrf=$pair_token&action=on&plan_id=999999&confirmation=ENABLE+DEMO+AUTO" "$demo_pairs")" == 409 ]]
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'

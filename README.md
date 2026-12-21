@@ -490,14 +490,18 @@ flags, and `ACTS_ENABLE_DEMO_AUTOMATION=1`. CLI syntax:
 php scripts/demo-auto.php enable ADMIN_ID PROVIDER SYMBOL STRATEGY_ID QUANTITY DAILY_MAX "ENABLE DEMO AUTO"
 php scripts/demo-auto.php list ADMIN_ID
 php scripts/demo-auto.php tick ADMIN_ID PLAN_ID
+php scripts/demo-auto.php tick-all ADMIN_ID
 php scripts/demo-auto.php disable ADMIN_ID PLAN_ID
 ```
+
+Dashboard → Demo Exchanges → **Manage dynamic pair ON/OFF settings** lets an admin add or edit any supported USDT symbol. Save creates or updates an OFF plan; explicit ON requires confirmation and the approved enabled strategy. No hardcoded symbol list. The same database state drives workers; OFF prevents new automatic orders, not cancellation of existing orders.
+The bounded `tick-all` CLI checks up to 12 enabled plans from the database (rejects larger sets); no symbol list is compiled into code. It does not register a scheduler.
 
 Use a supported Binance Testnet or Bybit Demo USDT pair and your approved
 strategy ID. The Windows scheduler helper
 `scripts/install-demo-scheduler.ps1 -AdminId ID -PlanId ID -Hours 240`
 previews only; explicit `-Register` requires the local flags, setup verification
-and an enabled plan. It never registers in CI and doesn't install or enable
+and an enabled plan. Use `-AdminId ID -AllPlans -Hours 240` instead to schedule the dynamic enabled-pair list, not individual IDs. It never registers in CI and doesn't install or enable
 live trading. Actual demo account connectivity, API exchange filters, network
 response and scheduler must be verified on the user's PC before continuous
 paper testing. Automated provider checks use fixtures only.

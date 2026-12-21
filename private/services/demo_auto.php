@@ -16,16 +16,49 @@ function acts_demo_auto_version($db,array $session,int $strategy): ?array
     if ($userCap===null||$versionCap===null||min($userCap,$versionCap)<1) { return null; }
     return $s+['cap_minor'=>min($userCap,$versionCap)];
 }
+// Configuration only: never makes an exchange request. All changes share the
+// provider lock with order submission, so an OFF response cannot race a new order.
+function acts_demo_auto_control($db,array $session,string $action,array $f=[],int $id=0,string $confirm=''): bool
+{
+    if (!in_array(getenv('ACTS_ENV'),['local','test'],true)||
+        !in_array($action,['save','enable','on','off'],true)||
+        !acts_can($db,$session,'admin.status.view')||!acts_can($db,$session,'risk.control')||!acts_can($db,$session,'strategy.enable')) { return false; }
+    $owner=$session['acts_user_id'];
+    if (in_array($action,['on','off'],true)) {
+        $plan=DemoAutoPlan($db,$id);
+        if ($plan===null||(int)$plan['user']!==$owner) { return false; }
+        $provider=$plan['provider'];
+    } else { $provider=$f['provider']??null; }
+    if (!is_string($provider)||!acts_demo_provider($provider)) { return false; }
+    if (in_array($action,['enable','on'],true)&&$confirm!=='ENABLE DEMO AUTO') { return false; }
+    $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+    $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
+    if ((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1) { return false; }
+    try {
+        if (!acts_can($db,$session,'admin.status.view')||!acts_can($db,$session,'risk.control')||!acts_can($db,$session,'strategy.enable')) { return false; }
+        if (in_array($action,['on','off'],true)) {
+            $plan=DemoAutoPlan($db,$id);
+            if ($plan===null||(int)$plan['user']!==$owner||$plan['provider']!==$provider) { return false; }
+            if ($action==='off') { return (int)$plan['status']===0||DemoAutoPlanStat($db,$id,$owner,0); }
+            $f=['provider'=>$provider,'symbol'=>$plan['symbol'],'strategy_id'=>(int)$plan['strategy_id'],
+                'quantity'=>$plan['quantity'],'max_daily_attempts'=>(int)$plan['max_daily_attempts']];
+        }
+        if (!acts_demo_symbol($f['symbol']??null)||!is_int($f['strategy_id']??null)||
+            !is_int($f['max_daily_attempts']??null)||$f['max_daily_attempts']<1||$f['max_daily_attempts']>5||
+            acts_demo_auto_version($db,$session,$f['strategy_id'])===null) { return false; }
+        $q=acts_live_contract_quantity($f['quantity']??null);
+        if ($q===null||acts_live_u($q)==='0') { return false; }
+        if ($action==='on') { return (int)$plan['status']===1||DemoAutoPlanStat($db,$id,$owner,1); }
+        // The dashboard always saves/edits OFF; CLI enable is an explicit opt-in.
+        return DemoAutoPlanNew($db,$owner,$f,$action==='enable'?1:0);
+    } catch(Throwable $e) { return false; }
+    finally { try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); } catch(Throwable $ignored){} }
+}
 function acts_demo_auto_enable($db,array $session,array $f,string $confirm): bool
 {
-    if (PHP_SAPI!=='cli'||!in_array(getenv('ACTS_ENV'),['local','test'],true)||$confirm!=='ENABLE DEMO AUTO'||
-        !acts_demo_provider($f['provider']??'')||!acts_demo_symbol($f['symbol']??null)||
-        !is_int($f['strategy_id']??null)||!is_int($f['max_daily_attempts']??null)||
-        $f['max_daily_attempts']<1||$f['max_daily_attempts']>5||acts_demo_auto_version($db,$session,$f['strategy_id'])===null) { return false; }
-    $q=acts_live_contract_quantity($f['quantity']??null);
-    if ($q===null||acts_live_u($q)==='0') { return false; }
-    return DemoAutoPlanNew($db,$session['acts_user_id'],$f);
+    return PHP_SAPI==='cli'&&acts_demo_auto_control($db,$session,'enable',$f,0,$confirm);
 }
+
 function acts_demo_auto_tick($db,array $session,int $id,?callable $marketFixture=null,?callable $orderFixture=null,?int $fixtureNow=null): array
 {
     $deny=static fn(string $reason):array=>['state'=>$reason,'requested'=>false,'demo_only'=>true,'live'=>false];
@@ -47,6 +80,8 @@ function acts_demo_auto_tick($db,array $session,int $id,?callable $marketFixture
         $candidate='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
         if ((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$candidate]))[0]!==1) { return $deny('PROVIDER_BUSY'); }
         $providerLock=$candidate;
+        $plan=DemoAutoPlan($db,$id);
+        if ($plan===null||(int)$plan['status']!==1||(int)$plan['user']!==$owner||$plan['provider']!==$provider||$plan['symbol']!==$symbol) { return $deny('PLAN_DISABLED'); }
         $version=acts_demo_auto_version($db,$session,(int)$plan['strategy_id']);
         if ($version===null) { return $deny('STRATEGY_NOT_APPROVED'); }
         if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $deny('EMERGENCY_STOP'); }
