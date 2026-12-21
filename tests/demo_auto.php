@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
+require __DIR__.'/../private/services/demo_auto.php';
+require_once __DIR__.'/../private/models/user.php';
+require_once __DIR__.'/../private/services/strategy.php';
+function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
+$db=acts_app_db();
+$owner=UserNew($db,['email'=>'demo-auto-fixture@example.invalid','display_name'=>'Demo auto fixture','role'=>'admin',
+    'password_hash'=>password_hash(bin2hex(random_bytes(20)),PASSWORD_BCRYPT)]);
+$session=['acts_user_id'=>$owner];
+$prior=(int)mysqli_fetch_row(mysqli_query($db,"SELECT status FROM app_role_permission WHERE user=0 AND role='admin' AND permission_key='admin.status.view'"))[0];
+mysqli_execute_query($db,"UPDATE app_role_permission SET status=1 WHERE user=0 AND role='admin' AND permission_key='admin.status.view'");
+putenv('ACTS_API_SETTINGS_SOURCE=database');putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));putenv('ACTS_ENABLE_DEMO_EXCHANGES=1');
+putenv('ACTS_ENABLE_DEMO_ORDERS=1');putenv('ACTS_ENABLE_DEMO_AUTOMATION=1');
+$now=1800000000000;
+try {
+    $strategy=acts_strategy_create_version($db,$session,'USDT','Demo auto momentum fixture','100.00',true,'momentum','0.00');
+    auto_demo_expect($strategy>0&&acts_strategy_action($db,$session,'approve',$strategy)&&acts_strategy_action($db,$session,'enable',$strategy,'100.00'),'Demo strategy approval failed.');
+    $creds=['key'=>'fixture-key-demo','secret'=>'fixture-secret-demo'];
+    foreach (['bybit_demo','binance_testnet'] as $provider) {
+        auto_demo_expect(acts_api_profile_change($db,$session,$provider,'save',$creds)&&acts_api_profile_change($db,$session,$provider,'enable'),'Profile failed.');
+        $f=['provider'=>$provider,'symbol'=>'BTCUSDT','strategy_id'=>$strategy,'quantity'=>'0.001','max_daily_attempts'=>1];
+        auto_demo_expect(!acts_demo_auto_enable($db,$session,$f,'YES')&&acts_demo_auto_enable($db,$session,$f,'ENABLE DEMO AUTO'),'Explicit plan approval failed.');
+    }
+    $plans=array_column(DemoAutoPlans($db,$owner),null,'provider');
+    $calls=[];$price=['49800.00','49900.00','50000.00'];
+    $market=static function(string $provider,string $symbol)use(&$now,&$price):array {
+        $bars=[];
+        foreach ($price as $i=>$p) {
+            $time=$now-(3-$i)*60000;
+            $bars[]=[$provider==='bybit_demo'?(string)$time:$time,$p,$p,$p,$p,'1',$provider==='bybit_demo'?'100':$time+59999];
+        }
+        $data=$provider==='bybit_demo'?['retCode'=>0,'result'=>['category'=>'spot','symbol'=>$symbol,'list'=>array_reverse($bars)]]:$bars;
+        return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+    };
+    $order=static function(string $provider,string $action,array $intent,array $keys)use(&$calls):array {
+        $calls[]=[$provider,$action];
+        if ($action==='account') { $d=$provider==='binance_testnet'?['canTrade'=>true,'balances'=>[]]:['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>[]]]]]; }
+        elseif ($action==='submit') { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id']]:
+            ['retCode'=>0,'result'=>['orderId'=>'demo-auto-42','orderLinkId'=>$intent['client_id']]]; }
+        else { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id'],'origQty'=>$intent['quantity'],'price'=>$intent['limit_price'],
+            'executedQty'=>$intent['quantity'],'type'=>'LIMIT','side'=>'BUY','status'=>'FILLED']:
+            ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$intent['symbol'],'orderId'=>'demo-auto-42','orderLinkId'=>$intent['client_id'],
+                'qty'=>$intent['quantity'],'price'=>$intent['limit_price'],'cumExecQty'=>$intent['quantity'],'orderType'=>'Limit','side'=>'Buy','orderStatus'=>'Filled']]]]; }
+        return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
+    };
+    auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plans['bybit_demo']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP'&&$calls===[],'Stopped demo auto sent request.');
+    auto_demo_expect(RiskControlStat($db,1,$owner,0),'Resume fixture failed.');
+    foreach($plans as $provider=>$plan){
+        $id=(int)$plan['id'];
+        $invalid=static fn():array=>['status'=>200,'body'=>'[]'];
+        auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$invalid,$order,$now)['state']==='MARKET_UNVERIFIED','Invalid feed accepted.');
+        $r=acts_demo_auto_tick($db,$session,$id,$market,$order,$now);
+        auto_demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS'&&!$r['live'],'Automatic demo submit failed.');
+        $r=acts_demo_auto_tick($db,$session,$id,$market,$order,$now);
+        auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed.');
+        $before=count($calls);
+        auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='DUPLICATE_CANDLE'&&count($calls)===$before,'Same candle re-submitted.');
+    }
+    $now+=60000;
+    foreach($plans as $provider=>$plan) {
+        auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plan['id'],$market,$order,$now)['state']==='DAILY_ATTEMPT_LIMIT','Daily attempt limit failed.');
+    }
+    $id=(int)$plans['bybit_demo']['id'];
+    auto_demo_expect(DemoAutoPlanStat($db,$id,$owner,0)&&acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='PLAN_DISABLED','Disabled plan ran.');
+    auto_demo_expect(acts_demo_market_candles('binance_testnet','BTCUSDT',$market('binance_testnet','BTCUSDT'),$now+300000)===null,'Stale candle accepted.');
+    auto_demo_expect(RiskControlStat($db,0,$owner,1),'Stop fixture failed.');
+    auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plans['binance_testnet']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP','Emergency stop not enforced.');
+    putenv('ACTS_ENABLE_DEMO_AUTOMATION');auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='AUTO_DISABLED','Flag off not enforced.');
+    echo "PASS: approved provider auto signals, one order per candle, status-only recovery, daily caps, opt-out and Emergency Stop.\n";
+} finally {
+    if ((int)RiskControl($db,'paper_entries')['status']===1) { RiskControlStat($db,0,$owner,1); }
+    mysqli_execute_query($db,"UPDATE app_role_permission SET status=? WHERE user=0 AND role='admin' AND permission_key='admin.status.view'",[$prior]);
+    mysqli_close($db);
+}

@@ -9,6 +9,7 @@ on:
       - 'private/config/db.php'
       - 'private/config/db_engine.php'
       - 'scripts/install-paper-scheduler.ps1'
+      - 'scripts/install-demo-scheduler.ps1'
       - 'scripts/paper-cycle.php'
       - 'scripts/install-backup-scheduler.ps1'
   workflow_dispatch:
@@ -100,3 +101,12 @@ jobs:
           try { & ./scripts/setup-local-windows.ps1 -Mode InitializeACTS -ExpectedMySQLDataDir 'E:/MySQL84/data' -ConfirmInitialize 'INITIALIZE ACTS' | Out-Null } catch { $refused = $true }
           if (-not $refused) { throw 'Missing backup evidence accepted.' }
           Write-Output 'PASS: preview is non-mutating and port, directory, confirmation and backup prerequisites are enforced.'
+
+      - name: Verify external demo scheduler preview
+        shell: pwsh
+        run: |
+          $demo = & ./scripts/install-demo-scheduler.ps1 -AdminId 1 -PlanId 2 | ConvertFrom-Json
+          if ($demo.registered -or $demo.liveTrading -or -not $demo.demoOnly -or $demo.intervalMinutes -ne 1) {
+            throw 'External demo scheduler preview unsafe.'
+          }
+          Write-Output 'PASS: explicit demo plan preview does not register.'

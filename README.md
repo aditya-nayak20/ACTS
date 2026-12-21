@@ -438,8 +438,7 @@ No production endpoint, leverage, futures, withdrawal, deposit or live order
 path is included.
 
 The local CLI supports explicit account checks, limit-order submission, status,
-cancellation and history. It never records real-money orders or automatically
-trades through these providers. Admin ID is shown on the **Demo Exchanges** page.
+cancellation and history. It never records real-money orders. Optional separately approved demo automation is described below. Admin ID is shown on the **Demo Exchanges** page.
 In your private local PHP process, after enabling the correct demo profile:
 
 ```powershell
@@ -469,5 +468,36 @@ any timeout requires status review, not repeat submission. Cancellation is
 explicit and permitted during Emergency Stop, but status must still confirm an
 outcome. Exchange balance data is not printed or copied to the CoinDCX simulator.
 API fixtures and migrations are tested in CI; no real demo credentials or
-requests are used by CI. Automated strategies and external demo P&L/fee and
-account reconciliation are separate pending work. Live trading remains OFF.
+requests are used by CI. External demo P&L/fee and account reconciliation are separate pending work. Live trading remains OFF.
+
+
+### External demo automatic strategy plans
+
+Both virtual providers can use a separately opted-in, approved and user-enabled
+USDT strategy version with a fixed demo quantity and 1–5 daily attempts. The
+worker uses the provider's own closed 1-minute candles, verifies continuity and
+freshness, and runs the approved reversal/momentum rule. An existing unresolved
+order receives only a status check. Each plan reserves the last checked candle
+before submission, uses a deterministic client ID, respects the existing global
+paper Emergency Stop, strategy order cap and daily notional cap, and never
+submits to a production endpoint. Demo balances and P&L remain separate from the
+CoinDCX simulator. No real-money functionality is enabled.
+
+Configure on the local PC with distinct demo keys, existing provider and order
+flags, and `ACTS_ENABLE_DEMO_AUTOMATION=1`. CLI syntax:
+
+```
+php scripts/demo-auto.php enable ADMIN_ID PROVIDER SYMBOL STRATEGY_ID QUANTITY DAILY_MAX "ENABLE DEMO AUTO"
+php scripts/demo-auto.php list ADMIN_ID
+php scripts/demo-auto.php tick ADMIN_ID PLAN_ID
+php scripts/demo-auto.php disable ADMIN_ID PLAN_ID
+```
+
+Use a supported Binance Testnet or Bybit Demo USDT pair and your approved
+strategy ID. The Windows scheduler helper
+`scripts/install-demo-scheduler.ps1 -AdminId ID -PlanId ID -Hours 240`
+previews only; explicit `-Register` requires the local flags, setup verification
+and an enabled plan. It never registers in CI and doesn't install or enable
+live trading. Actual demo account connectivity, API exchange filters, network
+response and scheduler must be verified on the user's PC before continuous
+paper testing. Automated provider checks use fixtures only.

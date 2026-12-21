@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261221_047_create_demo_exchange_order.sql' first.log
+          grep -F 'Applied and verified 20261221_048_create_demo_auto_plan.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -121,6 +121,7 @@ jobs:
           php tests/dynamic_strategy_signal.php
           php tests/api_profiles.php
           php tests/demo_exchanges.php
+          php tests/demo_auto.php
           php tests/live_order_journal.php
           php tests/spot_fixture.php
           php tests/live_fixture_risk.php
