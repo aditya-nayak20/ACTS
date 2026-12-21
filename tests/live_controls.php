@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/live_readiness.php';
+require __DIR__.'/../private/services/live_order_preview.php';
 function controls_expect(bool $ok,string $message): void { if (!$ok) { throw new RuntimeException($message); } }
 $full=['expected_minutes'=>1440,'paper_completed_minutes'=>1440,'missing_paper_minutes'=>0,'paper_incomplete'=>0,'unresolved'=>0];
 $gap=array_replace($full,['paper_completed_minutes'=>1439,'missing_paper_minutes'=>1]);
@@ -48,6 +49,9 @@ try {
     controls_expect(acts_live_risk_plan_save($db,$admin,'INR',array_replace($draft,['stop_loss_bps'=>'1.50']),'SAVE OFF DRAFT')&&
         acts_live_risk_plan_view($db,$admin)['INR']['stop_loss_bps']===150&&
         acts_live_risk_plan_view($db,$admin)['USDT']['stop_loss_bps']===200,'Edit or currency isolation failed.');
+    $preview=['symbol'=>'BTCINR','side'=>'buy','quantity'=>'0.001','price'=>'9000','available_base'=>'0','available_quote'=>'20','exposure'=>'20','daily_loss'=>'0'];
+    controls_expect(acts_live_order_preview($db,$admin,$preview)['draft_checks_match']&&acts_live_order_preview($db,$user,$preview)['reason']==='ACCESS_DENIED','Preview owner or draft lookup failed.');
+    controls_expect(!acts_live_order_preview($db,$admin,$preview)['execution_allowed'],'Preview authorized execution.');
     $status=acts_live_readiness($db,$admin);
     controls_expect($status['mode']==='OFF'&&!$status['execution_allowed']&&!$status['can_enable']&&$status['checks']['live_risk_drafts']==='drafts_saved_not_active'&&
         !LiveRiskPlanStat($db,$admin['acts_user_id'],'INR',1),'Saved drafts unlocked live.');

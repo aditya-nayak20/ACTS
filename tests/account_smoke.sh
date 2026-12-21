@@ -251,6 +251,15 @@ live_risk=http://127.0.0.1:8092/live-risk-settings.php
 curl --fail --silent --cookie "$work/c" "$live_risk" >"$work/live-risk"
 grep -Fq 'CONFIGURATION DRAFT ONLY' "$work/live-risk"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=on "$live_risk")" == 403 ]]
+live_preview=http://127.0.0.1:8092/live-order-preview.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$live_preview")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$live_preview")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$live_preview" >"$work/live-preview"
+grep -Fq 'LIVE OFF · OFFLINE HYPOTHETICAL CHECK' "$work/live-preview"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=order "$live_preview")" == 403 ]]
+preview_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live-preview" | head -1)"
+curl --fail --silent --cookie "$work/c" --data "csrf=$preview_token&symbol=BTCINR&side=buy" "$live_preview" >"$work/live-preview-result"
+grep -Fq 'MISSING_DRAFT' "$work/live-preview-result"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'

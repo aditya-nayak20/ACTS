@@ -525,3 +525,13 @@ Only authenticated local admins may save a validated draft with
 authorize orders. Paper limits and paper balances are unchanged. Exchange
 verification, actual paper pilot, live risk enforcement and release review
 remain prerequisites; real order transport is not implemented.
+
+### Offline live order preview
+
+Live Trading → Offline order risk preview compares a hypothetical spot order
+with the owner's saved inactive INR/USDT draft using exact decimal arithmetic.
+Enter hypothetical quantity, price, available quote/base, exposure and daily
+loss. The conservative fee allowance is the saved maximum fee. This does not
+query current exchange balances, validate the exchange symbol/filters, approve
+strategies, change wallets/journals, or execute anything. Even a matching
+draft is not live readiness or permission to trade.
