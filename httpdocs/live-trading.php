@@ -58,7 +58,7 @@ function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOT
 <?php endforeach; ?>
 </dl>
 <?php if ($status['pilot_window']!==null): ?><p>Last 15 complete UTC days: <?=$status['pilot_window']['complete_days']?> days with complete paper-minute evidence; longest continuous run: <?=$status['pilot_window']['longest_run']?> days. These counts require separate review and are not proof of profit or live readiness.</p><?php endif; ?>
-<p><a href="paper-pilot.php">Review paper pilot evidence</a> · <a href="live-risk-settings.php">Configure OFF live risk drafts</a> · <a href="live-order-preview.php">Offline order risk preview</a></p>
+<p><a href="paper-pilot.php">Review paper pilot evidence</a> · <a href="live-risk-settings.php">Configure OFF live risk drafts</a> · <a href="live-order-preview.php">Offline order risk preview</a> · <a href="live-market-check.php">CoinDCX public spot filters</a></p>
 <p>Paper test results are not automatically treated as live approval. Do not enter exchange secrets here or in GitHub.</p>
 <p><a href="risk.php">Paper Emergency Stop</a> · <a href="admin.php">Admin Status</a></p>
 </main></body></html>

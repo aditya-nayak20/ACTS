@@ -66,14 +66,14 @@ function acts_spot_json_value(array $tokens,int &$i,int $depth): mixed
     if ($token[0]==='"') { return json_decode($token,true,2,JSON_THROW_ON_ERROR); }
     return match($token) {'true'=>true,'false'=>false,'null'=>null,default=>$token};
 }
-function acts_spot_lossless_json(string $raw): mixed
+function acts_spot_lossless_json(string $raw,int $maxBytes=65536,int $maxTokens=4096): mixed
 {
-    if ($raw===''||strlen($raw)>65536) { throw new RuntimeException('Response size invalid.'); }
+    if ($maxBytes<1||$maxBytes>4194304||$maxTokens<1||$maxTokens>350000||$raw===''||strlen($raw)>$maxBytes) { throw new RuntimeException('Response size invalid.'); }
     json_decode($raw,false,16,JSON_THROW_ON_ERROR);
     $pattern=<<<'REGEX'
 ~"(?:\\.|[^"\\])*"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null|[{}\[\]:,]~
 REGEX;
-    if (preg_match_all($pattern,$raw,$m)===false||count($m[0])>4096) { throw new RuntimeException('Response token limit.'); }
+    if (preg_match_all($pattern,$raw,$m)===false||count($m[0])>$maxTokens) { throw new RuntimeException('Response token limit.'); }
     $i=0;$result=acts_spot_json_value($m[0],$i,0);
     if ($i!==count($m[0])) { throw new RuntimeException('Unexpected JSON tokens.'); }
     return $result;

@@ -35,4 +35,4 @@ $labels=['quantity'=>'Hypothetical order quantity','price'=>'Hypothetical limit 
 <?php foreach(['gross_quote'=>'Gross notional','gross_plus_fee_cap'=>'Gross plus maximum fee allowance','max_order_quote'=>'Saved order cap'] as $key=>$label): ?>
 <?php if(isset($result[$key])): ?><p><?=live_preview_html($label)?>: <?=live_preview_html($result[$key])?> <?=live_preview_html($result['quote']??'')?></p><?php endif; ?>
 <?php endforeach; ?></section><?php endif; ?>
-<p><a href="live-trading.php">Readiness checklist</a></p></main></body></html>
+<p><a href="live-trading.php">Readiness checklist</a> · <a href="live-market-check.php">CoinDCX public spot filter preview</a></p></main></body></html>

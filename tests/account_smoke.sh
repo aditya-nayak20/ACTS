@@ -260,6 +260,15 @@ grep -Fq 'LIVE OFF · OFFLINE HYPOTHETICAL CHECK' "$work/live-preview"
 preview_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live-preview" | head -1)"
 curl --fail --silent --cookie "$work/c" --data "csrf=$preview_token&symbol=BTCINR&side=buy" "$live_preview" >"$work/live-preview-result"
 grep -Fq 'MISSING_DRAFT' "$work/live-preview-result"
+live_market=http://127.0.0.1:8092/live-market-check.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$live_market")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$live_market")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$live_market" >"$work/live-market"
+grep -Fq 'PUBLIC EXCHANGE FILTERS ONLY' "$work/live-market"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=order "$live_market")" == 403 ]]
+market_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live-market" | head -1)"
+curl --fail --silent --cookie "$work/c" --data "csrf=$market_token&pair=I-BTC_INR&quantity=0.001&price=1000" "$live_market" >"$work/live-market-result"
+grep -Fq 'PUBLIC_FILTERS_UNVERIFIED' "$work/live-market-result"
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'

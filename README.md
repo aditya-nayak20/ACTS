@@ -535,3 +535,13 @@ loss. The conservative fee allowance is the saved maximum fee. This does not
 query current exchange balances, validate the exchange symbol/filters, approve
 strategies, change wallets/journals, or execute anything. Even a matching
 draft is not live readiness or permission to trade.
+
+### CoinDCX public spot filter preview
+
+Live Trading → CoinDCX public spot filters reads the exchange's official
+[market details endpoint](https://docs.coindcx.com/#markets-details) without API
+credentials. It checks a hypothetical INR/USDT limit-order pair, quantity and
+price ranges, exact decimal precision, quantity increment and minimum notional.
+No rounding, private order request or execution authorization. Inactive,
+ambiguous, unavailable or unsupported metadata is rejected; public matching
+does not verify a private account or authorize trading.
