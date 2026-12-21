@@ -117,6 +117,7 @@ jobs:
           php tests/api_profiles.php
           php tests/live_order_journal.php
           php tests/spot_fixture.php
+          php tests/live_fixture_risk.php
           php tests/paper_expiry.php
           php tests/paper_readiness.php
           php tests/paper_wallet_health.php

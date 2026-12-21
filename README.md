@@ -379,3 +379,16 @@ required and never authorizes resubmission. Run `php tests/spot_fixture.php`
 in the disposable test database. See [CoinDCX spot API reference](https://docs.coindcx.com/).
 The actual order adapter, verified market quantity/price restrictions, balances,
 trade/fee reconciliation and live activation are not enabled.
+
+### Offline risk and trade reconciliation
+The isolated test journal now has synthetic risk checks against explicit
+approved limits, Emergency Stop, current account evidence, available quote/base,
+order and exposure caps, daily loss and unresolved order records. This is not a
+real live risk engine; it uses only disposable fixture policy/balance inputs.
+Terminal synthetic order reconciliation verifies unique trade IDs, order identity,
+exact total filled amount, price limit, quote-currency fees, and isolated before/
+after total balance changes using string arithmetic. Unsupported fee currencies,
+incomplete evidence, duplicates and balance mismatches require review.
+A matched fixture does not settle wallets, clear a journal, permit retry, or
+authorize real orders. Run `php tests/live_fixture_risk.php` in the disposable
+acts_test database; live trading stays OFF.
