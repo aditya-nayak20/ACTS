@@ -4,7 +4,7 @@ Phase 1 foundation for the internal ACTS project. PHP is procedural; MySQL acces
 
 ## Local setup
 
-Provisional development targets: PHP 8.3 with mysqli and MySQL 8.0. MariaDB is not validated. Verify your XAMPP database engine before using this example; it may differ.
+Provisional development targets: PHP 8.3 with mysqli and MySQL 8.4 LTS (legacy 8.0 regression only). MariaDB is not validated. Verify your XAMPP database engine before using this example; it may differ.
 
 1. Create a disposable MySQL database named `acts_dev` and a dedicated migration account with access only to that database. Do not use your production database or PHP web-account credentials.
 2. Set `ACTS_DB_HOST`, `ACTS_DB_PORT` (default 3306), `ACTS_DB_NAME=acts_dev`, `ACTS_DB_USER`, `ACTS_DB_PASSWORD` and `ACTS_ENV=local` in your shell. An empty password is refused. Sharing code does not share these values.
@@ -86,7 +86,7 @@ Run `php scripts/check-paper-wallets.php OWNER_ID` against the local or test dat
 
 ## Upgrade and backup restore drill
 
-The GitHub Actions foundation workflow archives the known 15-migration ACTS baseline, builds an isolated MySQL 8.0 database and creates fictional users, wallets and orders using that version's tests. It takes a disposable logical backup and restores it into a second empty database. Both the old source and the restored copy are upgraded separately to the current head. The test compares their normalized schema and migration checksums to a clean install, verifies the original business-record fingerprints and paused control remain unchanged, reconciles both wallets, and reruns the migrations to confirm no changes. The dump never becomes a workflow artifact or a repository file.
+The GitHub Actions foundation workflow archives the known 15-migration ACTS baseline, builds an isolated MySQL 8.0 and 8.4 databases and creates fictional users, wallets and orders using that version's tests. It takes a disposable logical backup and restores it into a second empty database. Both the old source and the restored copy are upgraded separately to the current head. The test compares their normalized schema and migration checksums to a clean install, verifies the original business-record fingerprints and paused control remain unchanged, reconciles both wallets, and reruns the migrations to confirm no changes. The dump never becomes a workflow artifact or a repository file.
 
 This verifies one pinned upgrade path with synthetic data only. It is not a production backup, production recovery approval, or verification of XAMPP/MariaDB. Existing historical fills are preserved; missing inbox notifications for pre-alert orders are not backfilled in this drill.
 
@@ -122,7 +122,7 @@ The admin status page shows heartbeat, failed markets and stale-data warnings. O
 
 ### Isolated paper staging
 
-Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.0 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
+Run **ACTS paper staging** from GitHub Actions on main. It uses a temporary MySQL 8.4 database and loopback PHP 8.3 server. The HTTP smoke test exercises the fixed-price paper flow: sign-in and authorization, strategy version approval and opt-in, the order limit, Emergency Stop, buy/sell, duplicate prevention, ledger check and private alerts. The foundation workflow separately exercises the INR/USDT priced and partial-fill flows with deterministic market fixtures.
 
 No AI service is required for ACTS paper orders. Orders use deterministic paper rules and risk checks only. The former Ollama advisor and model-download tests have been removed. The optional OpenRouter review page is off in staging. This is not a persistent deployment or a test on the user's XAMPP PC. Live trading remains disabled.
 
@@ -132,7 +132,7 @@ No AI service is required for ACTS paper orders. Orders use deterministic paper 
    ```powershell
    & 'C:\xampp\php\php.exe' .\scripts\verify-local.php --php-only
    ```
-2. Use a dedicated loopback **MySQL 8.0** database such as `acts_dev`, a dedicated password-protected ACTS account, and the regular `ACTS_DB_*` settings with `ACTS_ENV=local`. Do not use a production schema or the database root account. XAMPP distributions may ship [MariaDB](https://www.apachefriends.org/faq_windows.html) under the MySQL label; this project has not validated that engine. XAMPP PHP can be used separately from the database service. Keep database credentials local and out of chat, command history, and the repo.
+2. Use a dedicated loopback **MySQL 8.4 LTS** database such as `acts_dev`, a dedicated password-protected ACTS account, and the regular `ACTS_DB_*` settings with `ACTS_ENV=local`. Do not use a production schema or the database root account. XAMPP distributions may ship [MariaDB](https://www.apachefriends.org/faq_windows.html) under the MySQL label; this project has not validated that engine. XAMPP PHP can be used separately from the database service. Keep database credentials local and out of chat, command history, and the repo.
 3. After backing up any existing demo database, explicitly apply migrations with `& 'C:\xampp\php\php.exe' .\private\migration\run.php`. Run the checker again without `--php-only` to verify the database, the recorded migration checksums and the current paper risk control. The checker does not alter any of them. Serve only `httpdocs` on loopback (see local setup above).
 4. Run the market worker once with `& 'C:\xampp\php\php.exe' .\scripts\market-worker.php`. Set up the host scheduler as described above under your local account. After the scheduled task has run, use `--require-worker` to check for a recent heartbeat and fresh market snapshots, and use [Get-ScheduledTaskInfo](https://learn.microsoft.com/powershell/module/scheduledtasks/get-scheduledtaskinfo) for the task's last result and next run. A manual heartbeat alone does not prove scheduling: wait for it to update on the next interval without another manual run.
 
@@ -223,7 +223,7 @@ Run `php scripts/paper-cycle.php` to refresh public market snapshots and check f
 
 ### Windows Task Scheduler: 24-hour local pilot
 
-From PowerShell in the ACTS checkout, preview with `./scripts/install-paper-scheduler.ps1 -PhpPath 'C:/xampp/php/php.exe'`. It will not create or start anything. After setting the existing ACTS variables in your Windows user environment (not in command arguments, code or task logs), running the same command with `-Register` checks your local demo MySQL 8.0 and migrations, then creates a limited task for the current signed-in user, running once per minute for 24 hours. Existing tasks are not overwritten. Use `-PlanIds 12,18` only with your explicitly selected demo plan IDs and with demo automation enabled; otherwise the task is market sync only. Keep the PC awake, signed in and the local database running; Windows defaults may suspend tasks on battery. Review/disable the task in Task Scheduler. Verify actual heartbeat and paper decisions locally; the GitHub Windows test exercises preview only, not installation or continuous operation.
+From PowerShell in the ACTS checkout, preview with `./scripts/install-paper-scheduler.ps1 -PhpPath 'C:/xampp/php/php.exe'`. It will not create or start anything. After setting the existing ACTS variables in your Windows user environment (not in command arguments, code or task logs), running the same command with `-Register` checks your local demo MySQL 8.4 LTS (legacy 8.0 also checked) and migrations, then creates a limited task for the current signed-in user, running once per minute for 24 hours. Existing tasks are not overwritten. Use `-PlanIds 12,18` only with your explicitly selected demo plan IDs and with demo automation enabled; otherwise the task is market sync only. Keep the PC awake, signed in and the local database running; Windows defaults may suspend tasks on battery. Review/disable the task in Task Scheduler. Verify actual heartbeat and paper decisions locally; the GitHub Windows test exercises preview only, not installation or continuous operation.
 
 ### Check market feed health without a network call
 
@@ -404,3 +404,16 @@ The admin can press **Emergency Stop (paper)** to pause new demo entries using
 the existing durable audit and permission checks. That action cannot resume any
 mode, cancel an exchange order, or liquidate balances. A repeated pause is a
 no-op; if audit storage fails, the existing fail-closed stop behavior remains.
+
+
+### MySQL 8.4 LTS local compatibility
+Use a separate Oracle MySQL 8.4 LTS loopback service and fresh ACTS demo schema.
+MySQL 8.0 reached end of life in April 2026 ([Oracle release notes](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/));
+8.0 remains a legacy regression matrix job, not the recommendation for new installs.
+The application connection and migration runner validate the expected dedicated
+schema, TCP port and supported engine before changes. Run
+`php scripts/verify-local.php --connection-only` first and check the reported
+version, port, schema and data directory. Do not point at XAMPP MariaDB or
+replace its files. Back up existing databases separately before changing services.
+The Windows preflight only tests PHP and scheduler preview; actual PC setup is
+separate. See [Hinglish local setup](docs/ACTS_LOCAL_SETUP_HINGLISH.md).

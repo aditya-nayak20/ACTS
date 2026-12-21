@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/windows-local.yml'
       - 'scripts/verify-local.php'
+      - 'private/config/db.php'
+      - 'private/config/db_engine.php'
       - 'scripts/install-paper-scheduler.ps1'
       - 'scripts/paper-cycle.php'
       - 'scripts/install-backup-scheduler.ps1'

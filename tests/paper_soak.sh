@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
    "${ACTS_DB_HOST:-}" == 127.0.0.1 && "${ACTS_DB_PORT:-}" == 3306 &&
    "${ACTS_DB_NAME:-}" == acts_test && "${ACTS_MYSQL_CONTAINER:-}" =~ ^[a-f0-9]{64}$ &&
    -n "${ACTS_CI_ROOT_PASSWORD:-}" ]]
-[[ "$(docker inspect --format '{{.Config.Image}}' "$ACTS_MYSQL_CONTAINER")" == 'mysql:8.0' ]]
+[[ "${ACTS_CI_MYSQL_IMAGE:-}" =~ ^mysql:8\.(0|4)$ && "$(docker inspect --format '{{.Config.Image}}' "$ACTS_MYSQL_CONTAINER")" == "$ACTS_CI_MYSQL_IMAGE" ]]
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 umask 077

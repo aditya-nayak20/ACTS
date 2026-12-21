@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../config/db.php';
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -285,25 +286,9 @@ function acts_complete_record($db, string $key): void
 $db = null;
 $exit = 0;
 try {
-    $name = getenv('ACTS_DB_NAME');
-    $user = getenv('ACTS_DB_USER');
-    $pass = getenv('ACTS_DB_PASSWORD');
-    $port = getenv('ACTS_DB_PORT') ?: '3306';
-    if (!in_array(getenv('ACTS_ENV'), ['local','test'], true) ||
-        !is_string($name) || !preg_match('/\Aacts_(?:dev|test)(?:_[a-z0-9_]+)?\z/', $name) ||
-        strlen($name) > 64 || !$user || $pass === false || $pass === '' ||
-        !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
-        throw new RuntimeException('Use local/test configuration and a dedicated acts_dev or acts_test database.');
-    }
-    if (!extension_loaded('mysqli')) {
-        throw new RuntimeException('Enable the MySQLi PHP extension before running migrations.');
-    }
-    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $db = mysqli_connect(getenv('ACTS_DB_HOST') ?: '127.0.0.1', $user, $pass, $name, (int) $port);
-    mysqli_set_charset($db, 'utf8mb4');
-    if (acts_scalar($db, 'SELECT DATABASE()') !== $name) {
-        throw new RuntimeException('Connected database does not match configuration.');
-    }
+    $name=getenv('ACTS_DB_NAME');
+    // Shared guard validates the exact schema, TCP port and supported engine before any DDL.
+    $db=acts_app_db();
     $lock = 'acts_migrate_' . substr(hash('sha256', $name), 0, 40);
     if ((int) acts_scalar($db, "SELECT GET_LOCK('$lock', 0)") !== 1) {
         throw new RuntimeException('Another migration runner is active.');

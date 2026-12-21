@@ -6,7 +6,7 @@ require __DIR__.'/../private/services/paper_readiness.php';
 require __DIR__.'/../private/services/local_backup.php';
 $flag=$argv[1]??'';
 if ($argc>2 || !in_array($flag,['','--run'],true)) { fwrite(STDERR,"Usage: php scripts/backup-local.php [--run]\n"); exit(64); }
-if ($flag==='') { echo "Preview only: local MySQL 8.0 demo backup; no connection or file created. Configure ACTS_MYSQLDUMP_PATH and use --run explicitly.\n"; exit(0); }
+if ($flag==='') { echo "Preview only: local MySQL 8.4 LTS / legacy 8.0 demo backup; no connection or file created. Configure ACTS_MYSQLDUMP_PATH and use --run explicitly.\n"; exit(0); }
 try {
     $env=getenv(); $options=acts_backup_options($env);
     $dump=$env['ACTS_MYSQLDUMP_PATH']??'';
@@ -14,15 +14,14 @@ try {
         !in_array(strtolower(basename(str_replace('\\','/',$dump))),['mysqldump','mysqldump.exe'],true) || !is_file($dump)) {
         throw new RuntimeException('Set an absolute MySQL 8 mysqldump executable path.');
     }
-    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-    $db=mysqli_connect('127.0.0.1',$env['ACTS_DB_USER'],$env['ACTS_DB_PASSWORD'],$env['ACTS_DB_NAME'],(int)($env['ACTS_DB_PORT']??'3306'));
+    $db=acts_app_db();
     try {
         $lock='acts_migrate_'.substr(hash('sha256',$env['ACTS_DB_NAME']),0,40);
         $locked=mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]));
         if ((int)($locked[0]??0)!==1) { throw new RuntimeException('Migration or backup in progress.'); }
         $version=mysqli_fetch_row(mysqli_query($db,'SELECT VERSION()'))[0]??'';
         if (!acts_setup_mysql_supported($version) || acts_setup_migration_history($db)['state']!=='verified') {
-            throw new RuntimeException('Verified MySQL 8.0 and current migrations required.');
+            throw new RuntimeException('Verified MySQL 8.4 LTS or legacy 8.0 and current migrations required.');
         }
         // The consistent-read guarantee requires transactional tables.
         $row=mysqli_fetch_row(mysqli_query($db,"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND (engine IS NULL OR engine<>'InnoDB')"));

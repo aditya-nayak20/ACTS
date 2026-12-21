@@ -39,7 +39,7 @@ $schema=$check['migrations'];
 <p>This page does not run migrations, start jobs, call OpenRouter or place orders.</p>
 <section><h2>PHP and database</h2>
 <p>PHP: <?=$check['php'] ? '64-bit PHP with mysqli and curl available.' : 'Use 64-bit PHP 8.3+ with mysqli and curl.'?></p>
-<p>Database: <?=$check['mysql'] ? 'MySQL 8.0 detected.' : 'This database version is not in the verified MySQL 8.0 setup.'?></p>
+<p>Database: <?=$check['mysql'] ? 'Supported MySQL detected (8.4 LTS preferred).' : 'This database version is unsupported.'?></p>
 <p>Migration history: <?=$schema['applied']?> of <?=$schema['expected']?> files matched.
 <?php if ($schema['state']==='verified'): ?>Recorded checksums match this checkout.
 <?php elseif ($schema['state']==='pending'): ?>Migrations pending. Check before applying on the demo database.

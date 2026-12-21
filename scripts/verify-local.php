@@ -11,8 +11,8 @@ function acts_local_check_error(string $message): never
 }
 
 $flag=$argv[1]??'';
-if ($argc>2 || !in_array($flag,['','--php-only','--require-worker'],true)) {
-    acts_local_check_error('Usage: php scripts/verify-local.php [--php-only|--require-worker]');
+if ($argc>2 || !in_array($flag,['','--php-only','--connection-only','--require-worker'],true)) {
+    acts_local_check_error('Usage: php scripts/verify-local.php [--php-only|--connection-only|--require-worker]');
 }
 if (PHP_VERSION_ID<80300 || PHP_INT_SIZE!==8 || !extension_loaded('mysqli') || !extension_loaded('curl')) {
     acts_local_check_error('Use 64-bit PHP 8.3 or newer with mysqli and curl enabled in the CLI php.ini.');
@@ -35,12 +35,11 @@ if (strtolower((string)getenv('ACTS_DB_USER'))==='root') {
 
 try {
     $db=acts_app_db();
-    $version=mysqli_fetch_row(mysqli_query($db,'SELECT VERSION()'))[0]??'';
-    if (!acts_setup_mysql_supported($version)) {
-        mysqli_close($db);
-        acts_local_check_error('This setup has been verified on MySQL 8.0 only. Detected another database engine/version; no changes made.');
-    }
-    echo 'Loopback MySQL 8.0 connection verified. No changes made by this checker.'.PHP_EOL;
+    $identity=acts_db_connection_identity($db);
+    echo 'Loopback MySQL '.$identity['version'].' connection verified. No changes made by this checker.'.PHP_EOL;
+    echo 'Port: '.$identity['port'].'; schema: '.$identity['db_name'].'; data directory: '.$identity['data_directory'].PHP_EOL;
+    if (str_starts_with($identity['version'],'8.0.')) { echo 'Legacy MySQL 8.0: end of life; prefer 8.4 LTS for new ACTS installations.'.PHP_EOL; }
+    if ($flag==='--connection-only') { mysqli_close($db); exit(0); }
     $history=acts_setup_migration_history($db);
     if ($history['state']!=='verified') {
         mysqli_close($db);
@@ -63,5 +62,5 @@ try {
     }
     echo 'This checker does not place orders, start jobs or register a scheduled task.'.PHP_EOL;
 } catch (Throwable $e) {
-    acts_local_check_error('Local verification failed. Check MySQL service, private ACTS database settings and the migrations.');
+    acts_local_check_error('Local verification failed. Check the Oracle MySQL 8.4 LTS service, exact loopback port, dedicated ACTS credentials and migration state; no changes made.');
 }

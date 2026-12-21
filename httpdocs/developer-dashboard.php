@@ -22,7 +22,7 @@ $states=['verified'=>'Recorded checksums match this checkout','pending'=>'Pendin
 <body><main class="paper-dashboard"><header><p class="badge">LOCAL DEMO · ADMIN · READ ONLY</p><h1>Developer Dashboard</h1>
 <nav><a href="admin.php">Back to Admin Status</a> · <a href="setup-check.php">Setup Check</a></nav></header>
 <section><h2>Release readiness</h2><p>Paper-only development checkout. Live trading: disabled.</p>
-<dl><dt>PHP baseline</dt><dd><?=$report['php_supported']?'Supported':'Needs review'?></dd><dt>Database baseline</dt><dd><?=$report['mysql_supported']?'MySQL 8.0 detected':'Needs review'?></dd>
+<dl><dt>PHP baseline</dt><dd><?=$report['php_supported']?'Supported':'Needs review'?></dd><dt>Database baseline</dt><dd><?=$report['mysql_supported']?'Supported MySQL detected (8.4 LTS preferred)':'Needs review'?></dd>
 <dt>Verified migrations</dt><dd><?=$report['history']['applied']?> / <?=$report['history']['expected']?></dd></dl>
 <p><?=$esc($states[$report['history']['state']]??'Not verified')?></p>
 <p>Migration set fingerprint: <code><?=$esc($report['migration_set'])?></code></p>

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/rbac.php';
+require_once __DIR__ . '/../config/db_engine.php';
 require_once __DIR__ . '/market_worker.php';
 require_once __DIR__ . '/../models/risk_control.php';
 require_once __DIR__ . '/../models/auto_feed_gate.php';
@@ -8,8 +9,7 @@ require_once __DIR__ . '/../adapters/openrouter_advisor.php';
 
 function acts_setup_mysql_supported(mixed $version): bool
 {
-    return is_string($version) && preg_match('/\A8\.0\.\d+(?:[-+ ].*)?\z/',$version)===1 &&
-        stripos($version,'mariadb')===false;
+    return acts_mysql_version_supported($version);
 }
 
 function acts_setup_migration_history($db): array

@@ -5,9 +5,13 @@ permissions:
 jobs:
   foundation:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ['8.0', '8.4']
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:${{ matrix.mysql }}
         env:
           MYSQL_ROOT_PASSWORD: acts-ci-root
           MYSQL_DATABASE: acts_test
@@ -21,6 +25,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     env:
+      ACTS_CI_MYSQL_IMAGE: mysql:${{ matrix.mysql }}
       ACTS_ENV: test
       ACTS_DB_HOST: 127.0.0.1
       ACTS_DB_PORT: 3306
@@ -134,6 +139,12 @@ jobs:
           fi
           grep -F 'Migration history or schema mismatch' changed.log
           git restore -- sql/migrations/20261220_001_create_market.sql
+      - name: Verify local connection, actual backup and restore
+        env:
+          ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          ACTS_CI_ROOT_PASSWORD: acts-ci-root
+        run: bash tests/mysql_local_preflight.sh
+
       - name: Verify old database upgrade and backup restore
         env:
           ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}

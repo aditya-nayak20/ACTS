@@ -44,7 +44,7 @@ verify_setup($broken['migrations']['state']==='mismatch' && $broken['paper']==='
     $broken['worker']==='not_checked' && acts_setup_migration_history($db)['state']==='verified',
     'A checksum mismatch was treated as ready or changed recovery state.');
 verify_setup(acts_setup_mysql_supported('8.0.40') && !acts_setup_mysql_supported('10.11.11-MariaDB') &&
-    !acts_setup_mysql_supported('8.4.0'),'Unverified database engine/version was approved.');
+    acts_setup_mysql_supported('8.4.0') && !acts_setup_mysql_supported('9.7.0'),'Unverified database engine/version was approved.');
 mysqli_execute_query($db,"UPDATE app_role_permission SET status=?
     WHERE user=0 AND role='admin' AND permission_key='admin.status.view'",[(int)$before]);
 mysqli_close($db);
