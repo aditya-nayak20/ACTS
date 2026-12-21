@@ -269,7 +269,7 @@ The Windows scheduler preview accepts `-Hours 240` (10 days) through `-Hours 360
 
 ## Offline live order lifecycle contract
 
-Run `php tests/live_order_contract.php`. This isolated fixture test models CoinDCX spot limit-order status, matches the recorded client order identity, validates exact bounded quantities, rejects inconsistent or regressing responses and holds uncertain orders for review instead of retrying. Exchange terminal status still requires independent trade/fee and wallet reconciliation. CoinDCX numeric JSON responses will require a separately verified lossless adapter. This is not a real order adapter, durable journal, live risk engine or activation path. See [CoinDCX spot reference](https://docs.coindcx.com/). Live remains locked OFF.
+Run `php tests/live_order_contract.php`. This isolated fixture test models CoinDCX spot limit-order status, matches the recorded client order identity, validates exact bounded quantities, rejects inconsistent or regressing responses and holds uncertain orders for review instead of retrying. Exchange terminal status still requires independent trade/fee and wallet reconciliation. CoinDCX numeric JSON responses will require a separately verified lossless adapter. This pure contract is not a real order adapter, live risk engine or activation path. See [CoinDCX spot reference](https://docs.coindcx.com/). Live remains locked OFF.
 
 ## Dynamic personal paper risk rules
 
@@ -351,3 +351,18 @@ availability depends on the user's network and exchange; automated tests use
 fixtures, not a real exchange connection. The existing REST worker, history
 archive, paper risk checks and live-trading OFF boundary are unchanged. It is
 display-only, not a background worker or execution price source.
+
+
+### Durable offline order journal and recovery (fixture only)
+
+Migrations 044–045 add a separate order intent journal and append-only transition
+history. The disposable test service preserves a unique client order ID, exact
+quantity and limit, owner, revision, state and normalized status evidence. An
+unknown result stays under review across database reconnects; duplicate
+observations do not change revision, and a conflicting/terminal response still
+requires independent exchange trade, fee and wallet reconciliation. Transition
+and current status are written in the same transaction. No result authorizes
+automatic retry. The fixture CLI on the disposable `acts_test` database is the
+only write path; `php tests/live_order_journal.php` runs the synthetic checks.
+There is no HTTP order submission, credential access, live settlement, or dashboard
+activation. Live trading remains locked OFF.

@@ -1,0 +1,23 @@
+CREATE TABLE app_live_order_intent (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  client_order_id VARCHAR(37) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  market VARCHAR(34) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  side ENUM('buy','sell') NOT NULL,
+  total_quantity VARCHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  price_per_unit VARCHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  source ENUM('fixture') NOT NULL,
+  recovery_state ENUM('DRAFT','REVIEW_REQUIRED','EXCHANGE_OPEN','TERMINAL_NEEDS_LEDGER_REVIEW') NOT NULL,
+  observation_json TEXT DEFAULT NULL,
+  revision BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY(id),
+  UNIQUE KEY uq_live_client (client_order_id),
+  KEY ix_live_owner_state (user,recovery_state,id),
+  CHECK (status=1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

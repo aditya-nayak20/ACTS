@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261221_043_create_candle_history.sql' first.log
+          grep -F 'Applied and verified 20261221_045_create_live_order_event.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -115,6 +115,7 @@ jobs:
           php tests/auto_paper_exit.php
           php tests/dynamic_strategy_signal.php
           php tests/api_profiles.php
+          php tests/live_order_journal.php
           php tests/paper_expiry.php
           php tests/paper_readiness.php
           php tests/paper_wallet_health.php
