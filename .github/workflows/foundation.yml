@@ -40,6 +40,7 @@ jobs:
         run: |
           find httpdocs private tests scripts -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/unit.php
+          node tests/market_chart.js
           php tests/market_data.php
           php tests/coindcx_account_probe.php
           php tests/live_order_contract.php
@@ -88,6 +89,7 @@ jobs:
           unset ACTS_MARKET_PAIRS
           php tests/market_worker.php
           php tests/candle_history.php
+          php tests/market_chart.php
           status=0
           php scripts/check-paper-plans.php > /tmp/acts-auto-dry.json || status=$?
           test "$status" -eq 3

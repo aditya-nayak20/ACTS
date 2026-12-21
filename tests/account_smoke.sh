@@ -83,6 +83,20 @@ grep -Fq 'Below warning level' "$work/dashboard"
 grep -Fq 'No INR wallets yet.' "$work/dashboard"
 grep -Fq 'No USDT wallets yet.' "$work/dashboard"
 echo 'PASS: read-only paper dashboard renders for its signed-in owner and rejects anonymous access and POST.'
+chart=http://127.0.0.1:8092/market-chart.php
+chart_data=http://127.0.0.1:8092/chart-data.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$chart")" == 401 ]]
+curl --fail --silent --cookie "$work/a" --dump-header "$work/chart.headers" "$chart" >"$work/chart"
+grep -Fq 'CoinDCX candlestick chart' "$work/chart"
+grep -Fq 'market-chart.js' "$work/chart"
+grep -Fiq "script-src 'self'" "$work/chart.headers"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=trade "$chart")" == 405 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$chart_data?pair=I-BTC_INR&interval=1m")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$chart_data?pair=I-BTC_INR&interval=2m")" == 400 ]]
+curl --fail --silent --cookie "$work/a" "$chart_data?pair=I-BTC_INR&interval=1m" >"$work/chart.json"
+php -r '$r=json_decode(file_get_contents($argv[1]),true,32,JSON_THROW_ON_ERROR); exit($r["state"]==="missing" && $r["candles"]===[] && $r["live"]===false && $r["execution_allowed"]===false?0:1);' "$work/chart.json"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=trade "$chart_data")" == 405 ]]
+echo 'PASS: authenticated read-only chart HTML and JSON, valid interval, missing history and no orders.'
 auto=http://127.0.0.1:8092/paper-auto.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$auto")" == 401 ]]
 curl --fail --silent --cookie "$work/a" "$auto?user=2" >"$work/auto"

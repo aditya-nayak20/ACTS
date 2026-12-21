@@ -322,3 +322,14 @@ The list reads saved candles in ascending time order. The sync stores only retur
 closed history; it does not invent missing candles or guarantee exchange retention.
 Run the extra interval syncs periodically if needed. Outage gaps may persist beyond
 the provider's recent window. There is no automatic deletion or live trading.
+
+### Market Candlestick Chart
+Paper dashboard → **Market chart** opens the authenticated, read-only local chart.
+Select a CoinDCX pair and 1m, 15m, 1h or 1d. The latest 100 saved closed candles
+are displayed with OHLC, a volume histogram, gap markers and exact values for the
+last 12 rows. The browser polls only local database data every 15 seconds; it
+does not call CoinDCX, place trades, or manufacture missing candles. Missing,
+stale or unavailable history is labelled. Start the market worker for continuing
+1m updates, and periodically run the documented history sync for other intervals.
+Chart axes use display-only floating-point numbers; the exact values remain
+available in the table/database. Live exchange WebSocket streaming is separate.

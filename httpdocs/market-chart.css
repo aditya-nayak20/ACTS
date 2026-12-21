@@ -1,0 +1,9 @@
+.market-chart{width:min(100%,76rem);padding:clamp(1rem,3vw,2rem)}.market-chart h1{font-size:clamp(1.6rem,3vw,2.6rem)}
+#chart-filters{display:grid;grid-template-columns:minmax(12rem,2fr) minmax(7rem,1fr) auto;align-items:end;margin:1.2rem 0}
+#chart-filters select{font:inherit;padding:.55rem;border:1px solid #9aaed4;border-radius:.45rem;background:white}
+.chart-status{border:1px solid #d8e3ff;padding:.65rem;border-radius:.5rem;background:#eff5ff;font-weight:600;overflow-wrap:anywhere}
+.plot{border:1px solid #d8e3ff;border-radius:.65rem;padding:.35rem;background:#fff}.plot canvas{width:100%;height:auto;display:block}
+.legend{font-size:.85rem;margin:.3rem .5rem}.green{color:#087b58}.red{color:#b82c40}
+.table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.85rem}td,th{padding:.55rem;border-bottom:1px solid #d8e3ff;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+details{margin-top:1rem}summary{cursor:pointer;font-weight:700}
+@media(max-width:650px){#chart-filters{grid-template-columns:1fr}.market-chart{padding:1rem}.legend{font-size:.75rem}}

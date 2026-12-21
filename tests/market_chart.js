@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {actsChartPoints,actsDrawCandles}=require('../httpdocs/market-chart.js');
+const base={open:'10.123456789012345678',high:'12.00',low:'9.0',close:'11.25',volume:'0.02'};
+const candles=[{...base,open_time_ms:1800000000000},{...base,open_time_ms:1800000120000,close:'9.5'}];
+const points=actsChartPoints(candles,'1m');
+assert.equal(points.length,2);assert.equal(points[1].gap,true);assert(points[0].k>points[0].o);assert(points[1].k<points[1].o);
+assert.throws(()=>actsChartPoints([...candles].reverse(),'1m'));assert.throws(()=>actsChartPoints(candles,'2m'));
+assert.throws(()=>actsChartPoints([{...candles[0],high:'1'}],'1m'));
+let rectangles=0,lines=0,dashed=false;
+const ctx={clearRect(){},fillRect(...args){assert(args.every(Number.isFinite));rectangles++;},fillText(){},measureText(){return{width:100};},beginPath(){},moveTo(...args){assert(args.every(Number.isFinite));},lineTo(...args){assert(args.every(Number.isFinite));lines++;},stroke(){},setLineDash(x){if(x.length)dashed=true;}};
+const canvas={width:1000,height:440,getContext(){return ctx;}};
+actsDrawCandles(canvas,points);assert(rectangles>=5&&lines>=8&&dashed);
+actsDrawCandles(canvas,[]);actsDrawCandles(canvas,actsChartPoints([{...base,open_time_ms:1800000000000,open:'10',high:'10',low:'10',close:'10'}],'1m'));
+console.log('PASS: chart geometry, candles, gap marker, zero-range and empty chart.');
