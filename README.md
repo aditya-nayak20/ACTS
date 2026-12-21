@@ -545,3 +545,15 @@ price ranges, exact decimal precision, quantity increment and minimum notional.
 No rounding, private order request or execution authorization. Inactive,
 ambiguous, unavailable or unsupported metadata is rejected; public matching
 does not verify a private account or authorize trading.
+
+### External demo fill evidence (virtual only)
+
+After status confirms a terminal order, use
+`php scripts/demo-exchange.php reconcile PROVIDER ADMIN_ID CLIENT_ID` on the
+local PC. Only the correct saved demo account may read that order's fills.
+The read-only sandbox endpoints match identities, execution IDs, quantities,
+limit prices, quote values and fee assets against the terminal journal.
+Incomplete/paged, duplicate, conflicting or unsupported evidence is rejected;
+no inferred fee conversion. Exact matched fills and fee totals are persisted
+immutably and shown in Demo Exchanges. P&L and account-balance reconciliation
+remain separate. No real-money functionality or new order is enabled by this check.

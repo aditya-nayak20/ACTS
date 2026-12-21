@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
-require __DIR__.'/../private/services/demo_exchange.php';
+require __DIR__.'/../private/services/demo_fill_reconciliation.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -59,6 +59,46 @@ try {
     demo_expect(RiskControlStat($db,0,$admin['acts_user_id'],1)&&acts_demo_gateway($db,$admin,'bybit_demo','cancel',$byb,$fixture)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Emergency stop prevented explicit demo cancellation.');
     $current='filled';demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='TERMINAL','Bybit terminal state failed.');
     demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','status',$bin,$fixture)['state']==='TERMINAL','Binance terminal state failed.');
+    // Fixture executions are read via the same terminal owner/key binding.
+    $fillCalls=0;$mode='normal';
+    $fillFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$fillCalls,&$mode):array{
+        $fillCalls++;
+        demo_expect($action==='fills','Unexpected request in reconciliation.');
+        $ids=['1','2'];$qty=['0.0004','0.0006'];$price=['49000','50000'];$value=['19.6','30'];
+        $fees=['0.000001','0.01'];$assets=['BTC','USDT'];$rows=[];
+        if($mode==='conflict'){$fees[1]='0.02';}
+        for($i=0;$i<2;$i++){
+            $rows[]=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>123,'id'=>(int)$ids[$i],
+                'qty'=>$qty[$i],'price'=>$price[$i],'quoteQty'=>$value[$i],'commission'=>$fees[$i],'commissionAsset'=>$assets[$i],'isBuyer'=>true]:
+                ['symbol'=>$intent['symbol'],'orderId'=>$intent['exchange_id'],'orderLinkId'=>$intent['client_id'],'side'=>'Buy','orderType'=>'Limit',
+                'execType'=>'Trade','execId'=>$ids[$i],'execQty'=>$qty[$i],'execPrice'=>$price[$i],'execValue'=>$value[$i],'execFee'=>$fees[$i],'feeCurrency'=>$assets[$i]];
+        }
+        if($mode==='missing'){array_pop($rows);}
+        if($mode==='duplicate'){$rows[]=$rows[0];}
+        $d=$provider==='binance_testnet'?$rows:['retCode'=>0,'result'=>['category'=>'spot','nextPageCursor'=>$mode==='paged'?'next':'','list'=>array_reverse($rows)]];
+        return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
+    };
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $row=DemoExchangeOrder($db,$admin['acts_user_id'],$provider,$intent['client_id']);
+        $request=acts_demo_request($provider,'fills',$row,$credentials,1800000000000);
+        demo_expect($request['method']==='GET'&&str_starts_with($request['url'],$provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/myTrades?':'https://api-demo.bybit.com/v5/execution/list?'),'Fill request sandbox route incorrect.');
+        demo_expect(acts_demo_reconcile_fills($db,$user,$provider,$intent['client_id'],$fillFixture)['state']==='DISABLED_OR_DENIED','Unauthorized fill access.');
+        foreach(['missing','duplicate'] as $mode){demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$intent['client_id'],$fillFixture)['state']==='FILL_REVIEW_REQUIRED','Incomplete/duplicate fills accepted.');}
+        if($provider==='bybit_demo'){$mode='paged';demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$intent['client_id'],$fillFixture)['state']==='FILL_REVIEW_REQUIRED','Unconsumed cursor accepted.');}
+        $mode='normal';$r=acts_demo_reconcile_fills($db,$admin,$provider,$intent['client_id'],$fillFixture);
+        demo_expect($r['state']==='FILL_EVIDENCE_MATCHED'&&$r['filled_quantity']==='0.00100000'&&$r['quote_total']==='49.60000000'&&
+            $r['fees']['BTC']==='0.00000100'&&$r['fees']['USDT']==='0.01000000'&&!$r['profit_loss_verified']&&!$r['live'],'Fill total or fees mismatched.');
+        demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$intent['client_id'],$fillFixture)['state']==='FILL_EVIDENCE_MATCHED'&&
+            count(DemoFillReconciliations($db,$admin['acts_user_id'],$provider))===1,'Replay duplicated evidence.');
+        $mode='conflict';demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$intent['client_id'],$fillFixture)['state']==='FILL_CONFLICT_REVIEW_REQUIRED','Conflicting evidence overwritten.');
+        demo_expect(DemoFillReconciliation($db,$user['acts_user_id'],(int)$row['id'])===null,'Cross-owner evidence leak.');
+    }
+    $sell=array_replace(DemoExchangeOrder($db,$admin['acts_user_id'],'binance_testnet',$bin['client_id']),['side'=>'sell']);
+    $sellTrades=[['symbol'=>'BTCUSDT','orderId'=>123,'id'=>77,'qty'=>'0.001','price'=>'51000','quoteQty'=>'51','commission'=>'0.005','commissionAsset'=>'BNB','isBuyer'=>false]];
+    $sellReply=['status'=>200,'body'=>json_encode($sellTrades,JSON_THROW_ON_ERROR)];
+    $e=acts_demo_fill_evidence('binance_testnet',$sell,$sellReply);
+    demo_expect($e!==null&&$e['quote_total']==='51.00000000'&&$e['fees']['BNB']==='0.00500000','Sell fill or independent fee asset mismatch.');
+    $sellTrades[0]['isBuyer']=true;demo_expect(acts_demo_fill_evidence('binance_testnet',$sell,['status'=>200,'body'=>json_encode($sellTrades)])===null,'Wrong side accepted.');
     $h=acts_demo_gateway($db,$admin,'binance_testnet','history',[],$fixture);
     demo_expect(count($h['orders'])===1&&!$h['live']&&!str_contains(json_encode($h),$credentials['key']),'Demo history leak or live mode.');
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";

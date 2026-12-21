@@ -1,0 +1,22 @@
+CREATE TABLE app_demo_fill_reconciliation (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  order_id BIGINT UNSIGNED NOT NULL,
+  provider ENUM('bybit_demo','binance_testnet') NOT NULL,
+  client_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  filled_quantity VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  quote_total VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  fill_count INT UNSIGNED NOT NULL,
+  fee_totals JSON NOT NULL,
+  fill_evidence JSON NOT NULL,
+  evidence_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY(id), UNIQUE KEY uq_demo_fill_order(order_id),
+  KEY ix_demo_fill_owner(user,provider),
+  CHECK (user>0 AND status=1 AND fill_count<1000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
