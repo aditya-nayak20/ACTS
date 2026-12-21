@@ -40,7 +40,7 @@ $open = (int)$state['status'] === 1;
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Paper Risk Controls</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Paper entry controls</h1>
-<p><?=$open ? 'Paper checks can run' : 'Paper entries paused'?>. No orders can be placed in this build.</p>
+<p><?=$open ? 'Paper checks can run' : 'Paper entries paused'?>. No real-money orders can be placed in this build.</p>
 <form method="post"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['acts_csrf'],ENT_QUOTES,'UTF-8')?>">
 <?php if ($open): ?><button name="action" value="pause">Emergency stop</button>
 <?php else: ?><label>Type RESUME PAPER <input name="confirmation" required autocomplete="off"></label><button name="action" value="resume">Resume paper checks</button><?php endif; ?>

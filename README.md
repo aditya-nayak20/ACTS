@@ -392,3 +392,15 @@ incomplete evidence, duplicates and balance mismatches require review.
 A matched fixture does not settle wallets, clear a journal, permit retry, or
 authorize real orders. Run `php tests/live_fixture_risk.php` in the disposable
 acts_test database; live trading stays OFF.
+
+### Live controls readiness dashboard
+The Live Trading page still cannot enable or place real orders, including through
+forged POST/query values or environment variables. It shows saved paper stop/feed
+state, unresolved cycle status, and complete paper-minute evidence from the last
+15 complete UTC days. Ten consecutive fully recorded days still require independent
+review; synthetic CI data is never proof of a real pilot or profit. Real exchange
+transport, account verification and release review remain explicitly pending.
+The admin can press **Emergency Stop (paper)** to pause new demo entries using
+the existing durable audit and permission checks. That action cannot resume any
+mode, cancel an exchange order, or liquidate balances. A repeated pause is a
+no-op; if audit storage fails, the existing fail-closed stop behavior remains.

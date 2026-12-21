@@ -7,21 +7,39 @@ require __DIR__ . '/../private/services/live_readiness.php';
 acts_local_session();
 header('Cache-Control: private, no-store');
 if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
-if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET') {
-    header('Allow: GET'); http_response_code(405); exit('Live execution is unavailable. No action was taken.');
+$method=$_SERVER['REQUEST_METHOD']??'GET';
+$_SESSION['acts_csrf']??=bin2hex(random_bytes(32));
+if ($method!=='GET'&&($method!=='POST'||($_POST['action']??null)!=='pause_paper')) {
+    header('Allow: GET, POST'); http_response_code(405); exit('Live execution is unavailable. No action was taken.');
+}
+if ($method==='POST') {
+    $csrf=$_POST['csrf']??null;
+    if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)) { http_response_code(403); exit('Request rejected.'); }
 }
 try {
     $db=acts_app_db();
-    try { $status=acts_live_readiness($db,$_SESSION); }
+    try {
+        if ($method==='POST') {
+            $result=acts_live_dashboard_stop_paper($db,$_SESSION);
+            if ($result['state']==='denied') { http_response_code(403); exit('Access denied.'); }
+            if ($result['state']==='unverified') { http_response_code(503); exit('Paper stop not confirmed. Live trading remains OFF.'); }
+            if ($result['state']==='paused_audit_unavailable') { http_response_code(503); exit('Paper entries paused. Audit unavailable; review before resuming.'); }
+            $_SESSION['acts_live_stop_notice']=$result['state'];
+            header('Location: live-trading.php',true,303); exit;
+        }
+        $status=acts_live_readiness($db,$_SESSION);
+    }
     finally { mysqli_close($db); }
     if ($status===null) { http_response_code(403); exit('Administrator access required.'); }
 } catch (Throwable $e) { http_response_code(503); exit('Readiness unavailable. Live trading remains OFF.'); }
 $labels=[
  'php_database'=>'PHP and MySQL','migrations'=>'Migration history','market_worker'=>'Saved market data',
  'cycle_recovery'=>'Paper cycle recovery','paper_pilot'=>'10–15 day actual paper pilot',
+ 'paper_emergency_stop'=>'Paper emergency stop','automatic_feed_pauses'=>'Automatic feed pauses','real_order_transport'=>'Real order transport',
  'exchange_credentials_and_ip'=>'CoinDCX connection and IP binding','live_order_safety'=>'Live execution safety',
  'live_release_review'=>'Separate release review',
 ];
+$notice=$_SESSION['acts_live_stop_notice']??null; unset($_SESSION['acts_live_stop_notice']);
 function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -30,11 +48,17 @@ function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOT
 <p role="status"><strong>Live Trading OFF</strong></p>
 <button type="button" disabled aria-describedby="live-lock">Live Trading ON</button>
 <p id="live-lock">Locked: this build cannot place real-money orders. There is no live order connection. No setting or URL can enable it.</p>
+<?php if ($notice==='paused'||$notice==='already_paused'): ?><p role="status">Paper entries paused. Live Trading OFF.</p><?php endif; ?>
+<h2>Emergency stop</h2><p>Current paper state: <?=acts_live_html($status['paper_state'])?>. This stops new paper checks only; it does not cancel or close any exchange order.</p>
+<?php if ($status['can_pause_paper']): ?><form method="post"><input type="hidden" name="csrf" value="<?=acts_live_html($_SESSION['acts_csrf'])?>">
+<button name="action" value="pause_paper" <?=$status['paper_state']==='paused'?'disabled':''?>>Emergency Stop (paper)</button></form><?php endif; ?>
 <h2>Readiness checklist</h2><dl>
 <?php foreach ($status['checks'] as $name=>$value): ?>
 <dt><?=acts_live_html($labels[$name])?></dt><dd><?=acts_live_html(str_replace('_',' ',$value))?></dd>
 <?php endforeach; ?>
 </dl>
+<?php if ($status['pilot_window']!==null): ?><p>Last 15 complete UTC days: <?=$status['pilot_window']['complete_days']?> days with complete paper-minute evidence; longest continuous run: <?=$status['pilot_window']['longest_run']?> days. These counts require separate review and are not proof of profit or live readiness.</p><?php endif; ?>
+<p><a href="paper-pilot.php">Review paper pilot evidence</a></p>
 <p>Paper test results are not automatically treated as live approval. Do not enter exchange secrets here or in GitHub.</p>
 <p><a href="risk.php">Paper Emergency Stop</a> · <a href="admin.php">Admin Status</a></p>
 </main></body></html>

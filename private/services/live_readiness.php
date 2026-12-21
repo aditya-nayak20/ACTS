@@ -1,27 +1,62 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/paper_readiness.php';
-require_once __DIR__ . '/../models/paper_cycle_run.php';
+require_once __DIR__.'/paper_readiness.php';
+require_once __DIR__.'/paper_pilot_report.php';
+require_once __DIR__.'/system_audit.php';
 
-/* No live adapter, credentials, signing, order endpoint or state-changing path exists. */
+/* Evidence is advisory only. No state, query, environment or fixture unlocks live execution. */
+function acts_live_pilot_window(array $days): array
+{
+    $count=0;$run=0;$longest=0;
+    foreach ($days as $day) {
+        $complete=($day['expected_minutes']??null)===1440&&($day['paper_completed_minutes']??null)===1440&&
+            ($day['missing_paper_minutes']??null)===0&&($day['paper_incomplete']??null)===0&&($day['unresolved']??null)===0;
+        if ($complete) { $count++;$run++;$longest=max($longest,$run); } else { $run=0; }
+    }
+    return ['complete_days'=>$count,'longest_run'=>$longest,'review_required'=>true,'execution_allowed'=>false];
+}
 function acts_live_readiness($db,array $session): ?array
 {
     $setup=acts_paper_setup_readiness($db,$session);
     if ($setup===null) { return null; }
-    $recovery='not_verified';
-    if ($setup['migrations']['state']==='verified') {
+    $recovery='not_verified';$pilot=null;
+    if ($setup['migrations']['state']==='verified'&&$setup['mysql']) {
         try { $recovery=PaperCycleRuns($db,['unresolved'=>true])===[]?'no_unresolved_cycle':'review_required'; }
-        catch (Throwable $e) { /* An unknown result never authorizes execution. */ }
+        catch (Throwable $e) { /* Unknown is not permission. */ }
+        try {
+            $today=new DateTimeImmutable('today',new DateTimeZone('UTC'));
+            $report=acts_paper_pilot_report($db,$session,$today->modify('-15 days')->format('Y-m-d'),$today->modify('-1 day')->format('Y-m-d'));
+            if ($report!==null) { $pilot=acts_live_pilot_window($report['days']); }
+        } catch (Throwable $e) { /* Missing evidence remains pending. */ }
     }
-    return ['mode'=>'OFF','execution_allowed'=>false,'can_enable'=>false,
+    $pilotState=$pilot===null?'not_verified':($pilot['longest_run']>=10?'evidence_present_review_required':'insufficient_paper_evidence');
+    if (getenv('ACTS_ENV')==='test') { $pilotState='fixture_only_not_live_evidence'; }
+    return ['mode'=>'OFF','execution_allowed'=>false,'can_enable'=>false,'pilot_window'=>$pilot,
+        'paper_state'=>$setup['paper'],'can_pause_paper'=>acts_can($db,$session,'risk.control'),
         'checks'=>[
-            'php_database'=>$setup['php'] && $setup['mysql']?'verified':'not_verified',
+            'php_database'=>$setup['php']&&$setup['mysql']?'verified':'not_verified',
             'migrations'=>$setup['migrations']['state'],
             'market_worker'=>$setup['worker'],
+            'paper_emergency_stop'=>$setup['paper'],
+            'automatic_feed_pauses'=>$setup['paused_pairs']===null?'not_verified':($setup['paused_pairs']===0?'no_latched_pauses':'review_required'),
             'cycle_recovery'=>$recovery,
-            'paper_pilot'=>'not_verified',
+            'paper_pilot'=>$pilotState,
             'exchange_credentials_and_ip'=>'not_verified',
-            'live_order_safety'=>'not_implemented',
+            'live_order_safety'=>'offline_fixtures_only',
+            'real_order_transport'=>'not_implemented',
             'live_release_review'=>'pending',
         ]];
+}
+/* Only pause the existing paper-control row. This cannot resume any mode, cancel
+   exchange orders or activate real trading. Existing durable audit rules apply. */
+function acts_live_dashboard_stop_paper($db,array $session): array
+{
+    $denied=['state'=>'denied','execution_allowed'=>false];
+    if (!acts_can($db,$session,'admin.status.view')||!acts_can($db,$session,'risk.control')) { return $denied; }
+    $state=RiskControl($db,'paper_entries');
+    if ($state===null||!in_array((int)$state['status'],[0,1],true)) { return ['state'=>'unverified','execution_allowed'=>false]; }
+    if ((int)$state['status']===0) { return ['state'=>'already_paused','execution_allowed'=>false]; }
+    $result=acts_audited_risk_change($db,$session,0);
+    if (!$result['changed']) { return ['state'=>'unverified','execution_allowed'=>false]; }
+    return ['state'=>$result['audited']?'paused':'paused_audit_unavailable','execution_allowed'=>false];
 }

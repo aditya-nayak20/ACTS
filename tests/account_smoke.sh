@@ -214,6 +214,13 @@ curl --fail --silent --cookie "$work/c" "$live?mode=live&enable=1" >"$work/live"
 grep -Fq 'Live Trading OFF' "$work/live"
 grep -Fq '<button type="button" disabled' "$work/live"
 grep -Fq 'Locked: this build cannot place real-money orders.' "$work/live"
+grep -Fq 'Emergency Stop (paper)' "$work/live"
+grep -Fq 'fixture only not live evidence' "$work/live"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=pause_paper "$live")" == 403 ]]
+live_csrf="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live" | head -1)"
+[[ ${#live_csrf} -eq 64 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=pause_paper --data "csrf=$live_csrf" "$live")" == 303 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=resume --data "csrf=$live_csrf" "$live")" == 405 ]]
 pilot=http://127.0.0.1:8092/paper-pilot.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$pilot")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$pilot")" == 403 ]]
