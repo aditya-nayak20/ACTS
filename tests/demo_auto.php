@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/services/demo_auto.php';
 require_once __DIR__.'/../private/models/user.php';
+require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
 function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
 $db=acts_app_db();
@@ -41,6 +42,7 @@ try {
             (int)DemoAutoPlan($db,$id)['status']===0,'Dynamic OFF failed.');
     }
     $id=(int)$binance['ETHUSDT']['id'];
+    auto_demo_expect(acts_demo_chart_plan($db,$session,$id)!==null&&acts_demo_chart_plan($db,['acts_user_id'=>$owner+1],$id)===null,'Chart ownership or OFF viewing failed.');
     auto_demo_expect(!acts_demo_auto_control($db,['acts_user_id'=>$owner+1],'on',[],$id,'ENABLE DEMO AUTO'),'Unauthorized ON.');
     $f=['provider'=>'binance_testnet','symbol'=>'ETHUSDT','strategy_id'=>$strategy,'quantity'=>'0.002','max_daily_attempts'=>3];
     auto_demo_expect(acts_demo_auto_control($db,$session,'on',[],$id,'ENABLE DEMO AUTO')&&acts_demo_auto_control($db,$session,'save',$f)&&

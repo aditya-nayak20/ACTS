@@ -28,7 +28,7 @@ function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT
 <div class="table-scroll"><table><thead><tr><th>Client ID</th><th>Pair</th><th>Side</th><th>Quantity</th><th>Limit</th><th>Filled</th><th>Journal state</th></tr></thead><tbody>
 <?php foreach ($history[$provider] as $row): ?><tr><?php foreach (['client_id','symbol','side','quantity','limit_price','filled_quantity','state'] as $column): ?><td><?=exchange_html($row[$column])?></td><?php endforeach; ?></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$history[$provider]): ?><p>No demo exchange orders recorded.</p><?php endif; ?></section><?php endforeach; ?>
-<section><h2>External demo automatic plans</h2><p><a href="demo-pairs.php">Manage dynamic pair ON/OFF settings</a></p>
+<section><h2>External demo automatic plans</h2><p><a href="demo-pairs.php">Manage dynamic pair ON/OFF settings</a> · <a href="demo-chart.php">Saved pair candlestick chart</a></p>
 <div class="table-scroll"><table><thead><tr><th>ID</th><th>Provider</th><th>Pair</th><th>Strategy ID</th><th>Quantity</th><th>Daily max</th><th>Enabled</th></tr></thead><tbody>
 <?php foreach ($plans as $plan): ?><tr><?php foreach (['id','provider','symbol','strategy_id','quantity','max_daily_attempts','status'] as $col): ?><td><?=exchange_html($plan[$col])?></td><?php endforeach; ?></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$plans): ?><p>No automatic demo plans configured.</p><?php endif; ?></section>

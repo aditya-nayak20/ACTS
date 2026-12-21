@@ -48,6 +48,7 @@ jobs:
           node tests/market_chart.js
           node tests/market_stream.js
           php tests/market_data.php
+          php tests/demo_chart.php
           php tests/coindcx_account_probe.php
           php tests/live_order_contract.php
           php tests/backtest.php

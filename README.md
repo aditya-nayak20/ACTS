@@ -505,3 +505,12 @@ and an enabled plan. Use `-AdminId ID -AllPlans -Hours 240` instead to schedule 
 live trading. Actual demo account connectivity, API exchange filters, network
 response and scheduler must be verified on the user's PC before continuous
 paper testing. Automated provider checks use fixtures only.
+
+### External demo chart
+
+Open Demo Exchanges → Saved pair candlestick chart. Select any owned saved
+Binance Testnet or Bybit Demo pair (ON or OFF) and 1m, 15m, 1h or 1d.
+A credential-free public-only read fetches up to 100 candles; incomplete candles
+are excluded and stale, missing and unavailable data labelled. Chart requests
+never submit orders or update plan status/history. The actual remote response
+depends on the local network; unavailable provider data is not substituted.

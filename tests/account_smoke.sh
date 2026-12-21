@@ -236,6 +236,15 @@ grep -Fq 'Demo pair settings' "$work/demo-pairs"
 pair_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/demo-pairs" | head -1)"
 [[ ${#pair_token} -eq 64 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data "csrf=$pair_token&action=on&plan_id=999999&confirmation=ENABLE+DEMO+AUTO" "$demo_pairs")" == 409 ]]
+demo_chart=http://127.0.0.1:8092/demo-chart.php
+demo_chart_data=http://127.0.0.1:8092/demo-chart-data.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_chart")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_chart")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$demo_chart" >"$work/demo-chart"
+grep -Fq 'Demo exchange candlestick chart' "$work/demo-chart"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$demo_chart_data")" == 405 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$demo_chart_data?plan_id=999999&interval=1m")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$demo_chart_data?plan_id=1&interval=2m")" == 400 ]]
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'

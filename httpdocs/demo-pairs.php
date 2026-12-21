@@ -50,4 +50,4 @@ function demo_pair_html(mixed $v):string { return htmlspecialchars((string)$v,EN
 <?php foreach($plans as $p): ?><tr><?php foreach(['provider','symbol','strategy_id','quantity','max_daily_attempts'] as $key): ?><td><?=demo_pair_html($p[$key])?></td><?php endforeach; ?>
 <td><?=((int)$p['status']===1?'ON':'OFF')?></td><td><form method="post"><input type="hidden" name="csrf" value="<?=demo_pair_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="plan_id" value="<?=(int)$p['id']?>">
 <?php if ((int)$p['status']===1): ?><button name="action" value="off">Turn OFF</button><?php else: ?><label>Type ENABLE DEMO AUTO <input name="confirmation" required autocomplete="off"></label><button name="action" value="on">Turn ON</button><?php endif; ?></form></td></tr><?php endforeach; ?>
-</tbody></table></div><p><a href="demo-exchanges.php">Demo exchange history</a> · <a href="risk.php">Emergency Stop</a></p></main></body></html>
+</tbody></table></div><p><a href="demo-exchanges.php">Demo exchange history</a> · <a href="demo-chart.php">Candlestick chart</a> · <a href="risk.php">Emergency Stop</a></p></main></body></html>

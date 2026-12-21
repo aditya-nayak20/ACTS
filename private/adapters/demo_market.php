@@ -5,10 +5,18 @@ require_once __DIR__.'/../services/candle_history.php';
 
 function acts_demo_market_read(string $provider,string $symbol): array
 {
-    if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='local'||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'||
-        !acts_demo_provider($provider)||!acts_demo_symbol($symbol)||!extension_loaded('curl')) { return ['status'=>0,'body'=>'']; }
-    $url=$provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/klines?'.http_build_query(['symbol'=>$symbol,'interval'=>'1m','limit'=>5]):
-        'https://api-demo.bybit.com/v5/market/kline?'.http_build_query(['category'=>'spot','symbol'=>$symbol,'interval'=>'1','limit'=>5]);
+    if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='local'||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1') {return ['status'=>0,'body'=>''];}
+    return acts_demo_public_candles_read($provider,$symbol,'1m',5);
+}
+
+// Public GET only. Never uses an API key or order endpoint.
+function acts_demo_public_candles_read(string $provider,string $symbol,string $interval,int $limit): array
+{
+    $bybit=['1m'=>'1','15m'=>'15','1h'=>'60','1d'=>'D'];
+    if (getenv('ACTS_ENV')!=='local'||!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||
+        !isset($bybit[$interval])||$limit<1||$limit>100||!extension_loaded('curl')) {return ['status'=>0,'body'=>''];}
+    $url=$provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/klines?'.http_build_query(['symbol'=>$symbol,'interval'=>$interval,'limit'=>$limit]):
+        'https://api-demo.bybit.com/v5/market/kline?'.http_build_query(['category'=>'spot','symbol'=>$symbol,'interval'=>$bybit[$interval],'limit'=>$limit]);
     $h=curl_init($url);$body='';
     if ($h===false) { return ['status'=>0,'body'=>'']; }
     try {

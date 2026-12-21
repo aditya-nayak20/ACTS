@@ -44,7 +44,7 @@ function actsDrawCandles(canvas, points) {
     ctx.fillText(last,right-ctx.measureText(last).width,429);
 }
 if(typeof module!=='undefined') module.exports={actsChartPoints,actsDrawCandles};
-if(typeof document!=='undefined'){
+if(typeof document!=='undefined' && document.querySelector('#chart-filters')){
     const form=document.querySelector('#chart-filters'),status=document.querySelector('#chart-status'),summary=document.querySelector('#chart-summary');
     const canvas=document.querySelector('#candles'),body=document.querySelector('#chart-rows');
     let selection={pair:'I-BTC_INR',interval:'1m'},busy=false,lastSelection=null;
