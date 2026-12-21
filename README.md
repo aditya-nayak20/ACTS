@@ -366,3 +366,16 @@ automatic retry. The fixture CLI on the disposable `acts_test` database is the
 only write path; `php tests/live_order_journal.php` runs the synthetic checks.
 There is no HTTP order submission, credential access, live settlement, or dashboard
 activation. Live trading remains locked OFF.
+
+### CoinDCX spot adapter preparation (offline fixtures)
+The preparatory adapter models a single spot limit-order create request and
+status lookup by recorded unique client ID, using deterministic fixture keys
+only. It has no HTTP transport and cannot use your exchange credentials.
+The synthetic response parser retains exact JSON numeric lexemes, rejects
+duplicate object fields and unsupported precision, and matches the existing
+order intent before applying a status transition to the disposable journal.
+Timeout, rate limit, unknown response or identity mismatch leaves recovery
+required and never authorizes resubmission. Run `php tests/spot_fixture.php`
+in the disposable test database. See [CoinDCX spot API reference](https://docs.coindcx.com/).
+The actual order adapter, verified market quantity/price restrictions, balances,
+trade/fee reconciliation and live activation are not enabled.
