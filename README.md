@@ -424,3 +424,50 @@ preview, explicit MariaDB backup with hash, separate MySQL 8.4 identity check,
 and explicitly confirmed ACTS demo migration. It does not install services,
 register schedulers, persist credentials or enable live trading. See the
 [Hinglish local setup guide](docs/ACTS_LOCAL_SETUP_HINGLISH.md).
+
+### Optional external demo exchanges: Bybit Demo Spot and Binance Spot Testnet
+
+ACTS keeps the CoinDCX local simulator separate. Two optional external virtual
+spot providers now have independent encrypted API profiles and database order
+histories. Configure **only** demo/testnet HMAC credentials through Admin →
+API settings using database mode and the locally stored encryption master key.
+Use [Bybit Demo API](https://bybit-exchange.github.io/docs/v5/demo) or
+[Binance Spot Test Network](https://github.com/binance/binance-spot-api-docs/blob/master/testnet/general-info.md).
+Account eligibility and actual network connection still need local verification.
+No production endpoint, leverage, futures, withdrawal, deposit or live order
+path is included.
+
+The local CLI supports explicit account checks, limit-order submission, status,
+cancellation and history. It never records real-money orders or automatically
+trades through these providers. Admin ID is shown on the **Demo Exchanges** page.
+In your private local PHP process, after enabling the correct demo profile:
+
+```powershell
+$env:ACTS_ENABLE_DEMO_EXCHANGES = '1'
+& $php .\scripts\demo-exchange.php account bybit_demo <ADMIN_ID>
+& $php .\scripts\demo-exchange.php account binance_testnet <ADMIN_ID>
+```
+
+Manual sandbox submissions additionally require paper Emergency Stop resumed,
+`ACTS_ENABLE_DEMO_ORDERS=1`, a unique client ID, a spot USDT limit order, and
+`--confirm-demo`. Generate a client ID using `php scripts/demo-exchange.php new-id`.
+Use your own reviewed demo-market quantity and price, which must meet provider
+filters; ACTS imposes a maximum 100 virtual USDT notional and the smaller saved
+USDT exposure cap. Command format (placeholders, not a recommendation):
+
+```
+php scripts/demo-exchange.php submit PROVIDER ADMIN_ID CLIENT_ID SYMBOL buy|sell QUANTITY PRICE --confirm-demo
+php scripts/demo-exchange.php status PROVIDER ADMIN_ID CLIENT_ID
+php scripts/demo-exchange.php cancel PROVIDER ADMIN_ID CLIENT_ID --confirm-demo
+php scripts/demo-exchange.php history PROVIDER ADMIN_ID
+```
+
+Replace PROVIDER with `bybit_demo` or `binance_testnet`; use separate profiles
+and keep real keys out of ACTS demo settings. Only one unresolved order per
+provider is allowed. Before a submission the local journal persists its identity;
+any timeout requires status review, not repeat submission. Cancellation is
+explicit and permitted during Emergency Stop, but status must still confirm an
+outcome. Exchange balance data is not printed or copied to the CoinDCX simulator.
+API fixtures and migrations are tested in CI; no real demo credentials or
+requests are used by CI. Automated strategies and external demo P&L/fee and
+account reconciliation are separate pending work. Live trading remains OFF.

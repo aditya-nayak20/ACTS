@@ -16,7 +16,7 @@ function acts_api_valid(string $provider,array $data): bool
     if (!is_string($key)) { return false; }
     if ($provider==='openrouter') { return count($data)===1 && preg_match('/\A[!-~]{16,256}\z/',$key)===1; }
     $secret=$data['secret']??null;
-    return $provider==='coindcx' && count($data)===2 && is_string($secret) &&
+    return in_array($provider,['coindcx','bybit_demo','binance_testnet'],true) && count($data)===2 && is_string($secret) &&
         preg_match('/\A[!-~]{8,512}\z/',$key)===1 && preg_match('/\A[\x20-\x7e]{8,512}\z/',$secret)===1;
 }
 
@@ -69,7 +69,7 @@ function acts_api_credentials(string $provider): ?array
 }
 function acts_api_profile_change($db,array $session,string $provider,string $action,array $data=[]): bool
 {
-    if (!acts_can($db,$session,'admin.status.view') || !in_array($provider,['openrouter','coindcx'],true) ||
+    if (!acts_can($db,$session,'admin.status.view') || !in_array($provider,['openrouter','coindcx','bybit_demo','binance_testnet'],true) ||
         acts_api_source()!=='database') { return false; }
     $actor=$session['acts_user_id'];
     $row=ApiProfile($db,$provider);

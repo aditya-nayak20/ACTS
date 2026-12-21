@@ -1,0 +1,69 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
+require __DIR__.'/../private/services/demo_exchange.php';
+function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
+$db=acts_app_db();
+$ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
+$admin=['acts_user_id'=>(int)$ids['c@example.invalid']];$user=['acts_user_id'=>(int)$ids['a@example.invalid']];
+$prior=(int)mysqli_fetch_row(mysqli_query($db,"SELECT status FROM app_role_permission WHERE user=0 AND role='admin' AND permission_key='admin.status.view'"))[0];
+mysqli_execute_query($db,"UPDATE app_role_permission SET status=1 WHERE user=0 AND role='admin' AND permission_key='admin.status.view'");
+putenv('ACTS_API_SETTINGS_SOURCE=database');putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));putenv('ACTS_ENABLE_DEMO_EXCHANGES=1');
+putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+try {
+    $credentials=['key'=>'fixture-key-demo','secret'=>'fixture-secret-demo'];
+    $base=['symbol'=>'BTCUSDT','side'=>'buy','quantity'=>'0.001','limit_price'=>'50000.00'];
+    $bin=$base+['client_id'=>'acts-demo-'.str_repeat('1',24)];$byb=$base+['client_id'=>'acts-demo-'.str_repeat('2',24)];
+    $r=acts_demo_request('binance_testnet','submit',$bin,$credentials,1800000000000);
+    demo_expect($r['url']==='https://testnet.binance.vision/api/v3/order'&&$r['method']==='POST'&&
+        str_contains($r['body'],'type=LIMIT')&&str_contains($r['body'],'newClientOrderId='.$bin['client_id']),'Binance sandbox route incorrect.');
+    $payload=explode('&signature=',$r['body']);demo_expect(hash_hmac('sha256',$payload[0],$credentials['secret'])===$payload[1],'Binance signature incorrect.');
+    $r=acts_demo_request('bybit_demo','submit',$byb,$credentials,1800000000000);
+    $p=json_decode($r['body'],true,16,JSON_THROW_ON_ERROR);
+    demo_expect($r['url']==='https://api-demo.bybit.com/v5/order/create'&&$p['category']==='spot'&&$p['isLeverage']===0&&$p['orderType']==='Limit'&&
+        in_array('X-BAPI-SIGN: '.hash_hmac('sha256','1800000000000'.$credentials['key'].'5000'.$r['body'],$credentials['secret']),$r['headers'],true),'Bybit demo request incorrect.');
+    foreach (['binance_testnet','bybit_demo'] as $provider) {
+        demo_expect(acts_api_profile_change($db,$admin,$provider,'save',$credentials)&&acts_api_profile_change($db,$admin,$provider,'enable'),'Demo profile failed.');
+    }
+    $calls=[];$timeout=false;$current='open';
+    $fixture=static function(string $provider,string $action,array $intent,array $keys)use(&$calls,&$timeout,&$current):array {
+        $calls[]=[$provider,$action];
+        if ($action==='account') { $data=$provider==='binance_testnet'?['canTrade'=>true,'balances'=>[]]:['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>[]]]]]; }
+        elseif ($action==='submit') {
+            if ($timeout) { return ['status'=>0,'body'=>'']; }
+            $data=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>123,'clientOrderId'=>$intent['client_id']]:
+                ['retCode'=>0,'result'=>['orderId'=>'bybit-demo-123','orderLinkId'=>$intent['client_id']]];
+        } elseif ($action==='cancel') { $data=['retCode'=>0]; }
+        else {
+            $data=$provider==='binance_testnet'?
+                ['symbol'=>$intent['symbol'],'orderId'=>123,'clientOrderId'=>$intent['client_id'],'origQty'=>$intent['quantity'],'price'=>$intent['limit_price'],
+                    'executedQty'=>$current==='filled'?$intent['quantity']:'0','type'=>'LIMIT','side'=>'BUY','status'=>$current==='filled'?'FILLED':'NEW']:
+                ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$intent['symbol'],'orderId'=>'bybit-demo-123','orderLinkId'=>$intent['client_id'],
+                    'qty'=>$intent['quantity'],'price'=>$intent['limit_price'],'cumExecQty'=>$current==='filled'?$intent['quantity']:'0','orderType'=>'Limit','side'=>'Buy','orderStatus'=>$current==='filled'?'Filled':'New']]]];
+        }
+        return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+    };
+    demo_expect(acts_demo_gateway($db,$user,'bybit_demo','account',[],$fixture)['state']==='DISABLED_OR_DENIED'&&$calls===[],'Non-admin demo request.');
+    demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','account',[],$fixture)['state']==='DEMO_ACCOUNT_VERIFIED','Binance account failed.');
+    demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','account',[],$fixture)['state']==='DEMO_ACCOUNT_VERIFIED','Bybit account failed.');
+    $before=count($calls);
+    demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='DEMO_STOPPED'&&count($calls)===$before,'Emergency stop bypass.');
+    demo_expect(RiskControlStat($db,1,$admin['acts_user_id'],0),'Could not resume isolated paper fixture.');
+    demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='ACKNOWLEDGED_CHECK_STATUS','Binance demo submit fixture failed.');
+    $before=count($calls);demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='DUPLICATE_CLIENT_ID'&&count($calls)===$before,'Duplicate submission.');
+    demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','status',$bin,$fixture)['state']==='OPEN','Binance demo status failed.');
+    $timeout=true;demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$byb,$fixture)['state']==='REVIEW_REQUIRED','Timeout was assumed accepted.');
+    $before=count($calls);$other=array_replace($byb,['client_id'=>'acts-demo-'.str_repeat('3',24)]);
+    demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$other,$fixture)['state']==='UNRESOLVED_DEMO_ORDER'&&count($calls)===$before,'Ambiguous order permitted another submit.');
+    $timeout=false;demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='OPEN','Bybit status recovery failed.');
+    demo_expect(RiskControlStat($db,0,$admin['acts_user_id'],1)&&acts_demo_gateway($db,$admin,'bybit_demo','cancel',$byb,$fixture)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Emergency stop prevented explicit demo cancellation.');
+    $current='filled';demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='TERMINAL','Bybit terminal state failed.');
+    demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','status',$bin,$fixture)['state']==='TERMINAL','Binance terminal state failed.');
+    $h=acts_demo_gateway($db,$admin,'binance_testnet','history',[],$fixture);
+    demo_expect(count($h['orders'])===1&&!$h['live']&&!str_contains(json_encode($h),$credentials['key']),'Demo history leak or live mode.');
+    echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";
+} finally {
+    if ((int)RiskControl($db,'paper_entries')['status']===1) { RiskControlStat($db,0,$admin['acts_user_id'],1); }
+    mysqli_execute_query($db,"UPDATE app_role_permission SET status=? WHERE user=0 AND role='admin' AND permission_key='admin.status.view'",[$prior]);
+    mysqli_close($db);
+}

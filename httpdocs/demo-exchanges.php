@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../private/services/api_profile.php';
+require __DIR__.'/../private/services/local_session.php';
+require __DIR__.'/../models/demo_exchange_order.php';
+acts_local_session();
+if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET') { header('Allow: GET');http_response_code(405);exit('Read only.'); }
+if (!isset($_SESSION['acts_user_id'])) { http_response_code(401);exit('Sign in first.'); }
+try {
+    $db=acts_app_db();
+    if (!acts_can($db,$_SESSION,'admin.status.view')||!acts_can($db,$_SESSION,'risk.control')) { http_response_code(403);exit('Admin access required.'); }
+    $owner=$_SESSION['acts_user_id'];$profiles=array_column(ApiProfiles($db),'status','provider');$history=[];
+    foreach (['bybit_demo','binance_testnet'] as $p) { $history[$p]=DemoExchangeOrders($db,$owner,$p); }
+    mysqli_close($db);
+} catch (Throwable $e) { http_response_code(503);exit('Demo exchange history unavailable.'); }
+function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
+?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACTS Demo Exchanges</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"></head>
+<body><main class="market-chart"><p class="badge">VIRTUAL FUNDS ONLY · LIVE OFF</p><h1>Demo exchanges</h1>
+<p>CoinDCX local paper simulator is separate. These two sandbox accounts have independent virtual balances and histories. Orders do not modify the local paper wallet.</p>
+<p>Local admin ID: <?=exchange_html($owner)?> · <a href="api-settings.php">Encrypted demo API settings</a> · <a href="paper-dashboard.php">Paper dashboard</a></p>
+<p>Actual account connection is not verified until you run the demo CLI connection check. Submit/cancel are explicit CLI-only actions; automatic strategies are not connected to these gateways yet.</p>
+<?php foreach (['bybit_demo'=>'Bybit Demo Spot','binance_testnet'=>'Binance Spot Testnet'] as $provider=>$label): ?>
+<section><h2><?=exchange_html($label)?></h2><p>Profile: <?=(int)($profiles[$provider]??0)===1?'Enabled, connection unverified':'Off or not configured'?></p>
+<div class="table-scroll"><table><thead><tr><th>Client ID</th><th>Pair</th><th>Side</th><th>Quantity</th><th>Limit</th><th>Filled</th><th>Journal state</th></tr></thead><tbody>
+<?php foreach ($history[$provider] as $row): ?><tr><?php foreach (['client_id','symbol','side','quantity','limit_price','filled_quantity','state'] as $column): ?><td><?=exchange_html($row[$column])?></td><?php endforeach; ?></tr><?php endforeach; ?>
+</tbody></table></div><?php if (!$history[$provider]): ?><p>No demo exchange orders recorded.</p><?php endif; ?></section><?php endforeach; ?>
+<p>Live trading remains OFF. Missing or uncertain responses require status review, never automated resubmission.</p></main></body></html>
