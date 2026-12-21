@@ -57,6 +57,8 @@ verify_worker($aged['worker_issues']===['HEARTBEAT_OUTDATED'] &&
     array_column($aged['pairs'],'data')===['OUTDATED','OUTDATED'],'Feed check missed stale saved data.');
 $last=MarketSnapshot($db,$pair);
 verify_worker($last['last_close']==='40000' && (int)$last['candle_open_ms']===$stamp,'Snapshot was not exact.');
+$bar=CandleHistory($db,$pair,'1m',$stamp);
+verify_worker($bar!==null && $bar['close_price']==='40000.000000000000000000' && $bar['source']==='CoinDCX public','Worker did not archive exact OHLCV.');
 
 $lock=acts_market_worker_lock($other);
 $r=mysqli_execute_query($other,'SELECT GET_LOCK(?,0)',[$lock]);

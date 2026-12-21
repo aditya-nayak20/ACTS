@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261221_042_create_api_profile.sql' first.log
+          grep -F 'Applied and verified 20261221_043_create_candle_history.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -87,6 +87,7 @@ jobs:
           php -r '$r=json_decode(file_get_contents("/tmp/acts-feed-health.json"),true,512,JSON_THROW_ON_ERROR); exit($r["state"]==="CHECK_REQUIRED" && count($r["pairs"])===2 && $r["live"]===false ? 0 : 1);'
           unset ACTS_MARKET_PAIRS
           php tests/market_worker.php
+          php tests/candle_history.php
           status=0
           php scripts/check-paper-plans.php > /tmp/acts-auto-dry.json || status=$?
           test "$status" -eq 3

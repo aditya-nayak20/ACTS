@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
+require_once __DIR__ . '/candle_history.php';
 require_once __DIR__ . '/../models/market_worker.php';
 require_once __DIR__ . '/../models/auto_feed_gate.php';
 
@@ -66,7 +67,7 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
             return $catalog;
         };
         foreach ($pairs as $pair) {
-            $error=null; $open=null; $close=null;
+            $error=null; $open=null; $close=null; $history=null;
             try {
                 $market=acts_market_candles($pair,'1m',1,$fetch,$clock());
                 $bar=$market['closed_candles'][0]??null;
@@ -76,6 +77,8 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
                     $error='UNSUPPORTED_PRICE';
                 } else {
                     $open=$bar['open_time_ms'];
+                    $history=acts_history_bar($pair,'1m',$bar,$market['fetched_at_ms']);
+                    if ($history===null) { $error='INVALID_OHLC'; }
                 }
             } catch (Throwable $e) {
                 $error='MARKET_DATA_UNAVAILABLE';
@@ -92,6 +95,7 @@ function acts_market_worker_tick($db,array $pairs,?callable $fixture=null,?calla
                     $error='CANDLE_CONFLICT';
                 }
             }
+            if ($error===null && acts_history_store($db,$history)==='conflict') { $error='CANDLE_HISTORY_CONFLICT'; }
             $streak=$error===null ? 0 : min(65535,(int)($prior['failure_streak']??0)+1);
             $warning=$streak>=3 ? ($prior['warning_since_ms']??$now) : null;
             $entry=['streak'=>$streak,'warning'=>$warning,'pair'=>$pair,'now'=>$now,'success'=>$error===null ? $now : null,

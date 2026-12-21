@@ -299,3 +299,26 @@ disables the profile, and database mode never falls back to environment credenti
 on errors. Existing process-level flags are still required. OpenRouter keeps its
 fixed free-only route; CoinDCX remains a fixed read-only account probe. No live
 orders are enabled. Test credentials locally through the existing connection tests.
+
+### Closed candle history (OHLCV)
+Migration 043 adds immutable CoinDCX public candle history. The normal scheduled
+market worker archives the latest verified closed 1-minute bar together with its
+snapshot on each successful tick. Stored fields include pair, timeframe, open
+timestamp in Unix milliseconds (UTC), open/high/low/close, volume, source and
+fetch timestamp. Exact duplicate records are ignored; conflicting values block the
+write rather than silently changing history. Unclosed/malformed bars are not
+archived. History does not authorize any order or replace risk/freshness checks.
+
+To backfill a recent window (up to 100 returned closed candles per request), run
+the local read-only market-data sync for each required timeframe:
+```
+php scripts/candle-history.php sync I-BTC_INR 1m 100
+php scripts/candle-history.php sync I-BTC_INR 15m 100
+php scripts/candle-history.php sync I-BTC_INR 1h 100
+php scripts/candle-history.php sync I-BTC_INR 1d 100
+php scripts/candle-history.php list I-BTC_INR 1m 1000
+```
+The list reads saved candles in ascending time order. The sync stores only returned
+closed history; it does not invent missing candles or guarantee exchange retention.
+Run the extra interval syncs periodically if needed. Outage gaps may persist beyond
+the provider's recent window. There is no automatic deletion or live trading.
