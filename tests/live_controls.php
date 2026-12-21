@@ -36,6 +36,22 @@ try {
             (int)RiskControl($db,'paper_entries')['status']===0,'Audit fault blocked stop.');
     } finally { mysqli_query($db,'DROP TEMPORARY TABLE app_system_audit_event'); }
     controls_expect(!acts_live_readiness($db,$admin)['can_enable'],'Emergency stop altered live lock.');
+    controls_expect(acts_live_risk_plan_view($db,$admin)===['INR'=>null,'USDT'=>null],'Live risk defaults must be empty.');
+    $draft=['max_order_minor'=>'10.00','max_exposure_minor'=>'30.00','max_daily_loss_minor'=>'2.00','max_fee_minor'=>'0.10','stop_loss_bps'=>'2.00','take_profit_bps'=>'4.00'];
+    controls_expect(!acts_live_risk_plan_save($db,$user,'INR',$draft,'SAVE OFF DRAFT')&&
+        !acts_live_risk_plan_save($db,$admin,'INR',$draft,'ENABLE LIVE'),'Unauthorized or live enable succeeded.');
+    controls_expect(!acts_live_risk_plan_save($db,$admin,'INR',array_replace($draft,['max_order_minor'=>'31.00']),'SAVE OFF DRAFT'),'Invalid risk cap accepted.');
+    foreach(['INR','USDT'] as $quote){controls_expect(acts_live_risk_plan_save($db,$admin,$quote,$draft,'SAVE OFF DRAFT'),'Draft save failed.');}
+    $rules=acts_live_risk_plan_view($db,$admin);
+    controls_expect($rules['INR']['stop_loss_bps']===200&&$rules['USDT']['take_profit_bps']===400&&
+        (int)LiveRiskPlan($db,$admin['acts_user_id'],'INR')['status']===0,'Wrong precision or draft active.');
+    controls_expect(acts_live_risk_plan_save($db,$admin,'INR',array_replace($draft,['stop_loss_bps'=>'1.50']),'SAVE OFF DRAFT')&&
+        acts_live_risk_plan_view($db,$admin)['INR']['stop_loss_bps']===150&&
+        acts_live_risk_plan_view($db,$admin)['USDT']['stop_loss_bps']===200,'Edit or currency isolation failed.');
+    $status=acts_live_readiness($db,$admin);
+    controls_expect($status['mode']==='OFF'&&!$status['execution_allowed']&&!$status['can_enable']&&$status['checks']['live_risk_drafts']==='drafts_saved_not_active'&&
+        !LiveRiskPlanStat($db,$admin['acts_user_id'],'INR',1),'Saved drafts unlocked live.');
+
 } finally {
     putenv('ACTS_ENABLE_LIVE_TRADING');
     mysqli_execute_query($db,"UPDATE app_role_permission SET status=? WHERE user=0 AND role='admin' AND permission_key='admin.status.view'",[$prior]);

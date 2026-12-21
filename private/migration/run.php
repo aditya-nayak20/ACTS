@@ -268,6 +268,10 @@ function acts_verify_migration($db, int $step): bool
             && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='app_demo_exchange_order' AND INDEX_NAME='ix_demo_exchange_owner'")==3;
     }
+    if ($step===49) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='app_live_risk_plan' AND INDEX_NAME='uq_live_risk_owner_quote' AND NON_UNIQUE=0")===2;
+    }
     if ($step===48) {
         return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='app_demo_auto_plan' AND INDEX_NAME='uq_demo_auto_plan' AND NON_UNIQUE=0")==3;
@@ -323,7 +327,7 @@ try {
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
         '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
-        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql'];
+        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql','20261221_049_create_live_risk_plan.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {

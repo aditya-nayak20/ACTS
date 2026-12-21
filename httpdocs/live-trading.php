@@ -36,7 +36,7 @@ $labels=[
  'php_database'=>'PHP and MySQL','migrations'=>'Migration history','market_worker'=>'Saved market data',
  'cycle_recovery'=>'Paper cycle recovery','paper_pilot'=>'10–15 day actual paper pilot',
  'paper_emergency_stop'=>'Paper emergency stop','automatic_feed_pauses'=>'Automatic feed pauses','real_order_transport'=>'Real order transport',
- 'exchange_credentials_and_ip'=>'CoinDCX connection and IP binding','live_order_safety'=>'Live execution safety',
+ 'exchange_credentials_and_ip'=>'CoinDCX connection and IP binding','live_order_safety'=>'Live execution safety','live_risk_drafts'=>'Separate live risk drafts',
  'live_release_review'=>'Separate release review',
 ];
 $notice=$_SESSION['acts_live_stop_notice']??null; unset($_SESSION['acts_live_stop_notice']);
@@ -58,7 +58,7 @@ function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOT
 <?php endforeach; ?>
 </dl>
 <?php if ($status['pilot_window']!==null): ?><p>Last 15 complete UTC days: <?=$status['pilot_window']['complete_days']?> days with complete paper-minute evidence; longest continuous run: <?=$status['pilot_window']['longest_run']?> days. These counts require separate review and are not proof of profit or live readiness.</p><?php endif; ?>
-<p><a href="paper-pilot.php">Review paper pilot evidence</a></p>
+<p><a href="paper-pilot.php">Review paper pilot evidence</a> · <a href="live-risk-settings.php">Configure OFF live risk drafts</a></p>
 <p>Paper test results are not automatically treated as live approval. Do not enter exchange secrets here or in GitHub.</p>
 <p><a href="risk.php">Paper Emergency Stop</a> · <a href="admin.php">Admin Status</a></p>
 </main></body></html>

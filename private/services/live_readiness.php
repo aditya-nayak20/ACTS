@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/paper_readiness.php';
 require_once __DIR__.'/paper_pilot_report.php';
 require_once __DIR__.'/system_audit.php';
+require_once __DIR__.'/live_risk_plan.php';
 
 /* Evidence is advisory only. No state, query, environment or fixture unlocks live execution. */
 function acts_live_pilot_window(array $days): array
@@ -31,6 +32,7 @@ function acts_live_readiness($db,array $session): ?array
     }
     $pilotState=$pilot===null?'not_verified':($pilot['longest_run']>=10?'evidence_present_review_required':'insufficient_paper_evidence');
     if (getenv('ACTS_ENV')==='test') { $pilotState='fixture_only_not_live_evidence'; }
+    $drafts=null;try{$drafts=acts_live_risk_plan_view($db,$session);}catch(Throwable $e){}
     return ['mode'=>'OFF','execution_allowed'=>false,'can_enable'=>false,'pilot_window'=>$pilot,
         'paper_state'=>$setup['paper'],'can_pause_paper'=>acts_can($db,$session,'risk.control'),
         'checks'=>[
@@ -42,6 +44,7 @@ function acts_live_readiness($db,array $session): ?array
             'cycle_recovery'=>$recovery,
             'paper_pilot'=>$pilotState,
             'exchange_credentials_and_ip'=>'not_verified',
+            'live_risk_drafts'=>$drafts===null?'not_verified':(count(array_filter($drafts))===2?'drafts_saved_not_active':'drafts_incomplete'),
             'live_order_safety'=>'offline_fixtures_only',
             'real_order_transport'=>'not_implemented',
             'live_release_review'=>'pending',

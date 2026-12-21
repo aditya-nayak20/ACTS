@@ -245,6 +245,12 @@ grep -Fq 'Demo exchange candlestick chart' "$work/demo-chart"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$demo_chart_data")" == 405 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$demo_chart_data?plan_id=999999&interval=1m")" == 403 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$demo_chart_data?plan_id=1&interval=2m")" == 400 ]]
+live_risk=http://127.0.0.1:8092/live-risk-settings.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$live_risk")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$live_risk")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$live_risk" >"$work/live-risk"
+grep -Fq 'CONFIGURATION DRAFT ONLY' "$work/live-risk"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=on "$live_risk")" == 403 ]]
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'

@@ -514,3 +514,14 @@ A credential-free public-only read fetches up to 100 candles; incomplete candles
 are excluded and stale, missing and unavailable data labelled. Chart requests
 never submit orders or update plan status/history. The actual remote response
 depends on the local network; unavailable provider data is not substituted.
+
+### Separate live risk configuration drafts (OFF)
+
+Live Trading → Configure OFF live risk drafts stores separate INR and USDT
+maximum order, exposure, daily loss and fee allowance, stop-loss and take-profit
+percentages in the database. No suggested amounts or active rules are seeded.
+Only authenticated local admins may save a validated draft with
+`SAVE OFF DRAFT`. A draft is always status 0, not executable and not used to
+authorize orders. Paper limits and paper balances are unchanged. Exchange
+verification, actual paper pilot, live risk enforcement and release review
+remain prerequisites; real order transport is not implemented.

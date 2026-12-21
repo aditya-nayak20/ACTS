@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261221_048_create_demo_auto_plan.sql' first.log
+          grep -F 'Applied and verified 20261221_049_create_live_risk_plan.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
