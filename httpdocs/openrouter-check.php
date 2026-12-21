@@ -55,7 +55,7 @@ function acts_probe_html(mixed $v): string { return htmlspecialchars((string)$v,
 <title>ACTS OpenRouter Free Connection Test</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">OPTIONAL · NO ORDERS</p><h1>OpenRouter Free connection test</h1>
 <p>Run test sends one synthetic free request to OpenRouter. It may use one free request from your quota. It does not send market data, strategy IDs or wallet information.</p>
-<p>The API key must already be configured in the PHP server environment. Never paste it here.</p>
+<p>The API key must be configured in the selected local credential source. Use API settings in database mode; never paste keys into connection test messages.</p>
 <?php if ($notice!==''): ?><p role="alert"><?=acts_probe_html($notice)?></p><?php endif; ?>
 <?php if ($last!==null): ?>
 <p role="status"><?=acts_probe_html($labels[$last['state']]??'Test unavailable.')?> · <?=gmdate('Y-m-d H:i:s',(int)$last['time'])?> UTC</p>

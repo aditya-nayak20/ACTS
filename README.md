@@ -282,3 +282,20 @@ After configuring personal currency rules and approving a paper-auto strategy, e
 ## Database-driven strategy signals
 
 Strategy Builder now stores an allowlisted rule (three-candle reversal or three-candle momentum) and a minimum movement percentage for both consecutive close changes on every new strategy version. The 041 migration preserves the existing reversal behavior with minimum 0%. Each strategy must be separately approved and opted in. The selected rule is read from the database, and its immutable version settings are checked again under the settlement lock. No arbitrary code, SQL, paid AI fallback or live execution is supported. To change rules, create and review a new version. Timeframe remains closed 1-minute candles; one simulated lot per candle. These are engineering fixtures, not a prediction or recommendation.
+
+### Database API settings (optional, local)
+The default remains environment credentials. For encrypted database profiles, set
+`ACTS_API_SETTINGS_SOURCE=database` and a private, random 32-byte master key as
+64 hex characters in `ACTS_API_MASTER_KEY` (PHP OpenSSL required). Generate it
+locally using `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`; keep it outside
+the repository and database backup, in private environment configuration.
+Do not share the generated value. Losing it requires replacing encrypted provider
+credentials. Keep an independent secure backup of the master key. Do not expose
+the local web server or publish database backups.
+
+After migration 042, Admin Status → API settings allows the administrator to save
+or replace credentials, then enable/disable each provider profile. Saving always
+disables the profile, and database mode never falls back to environment credentials
+on errors. Existing process-level flags are still required. OpenRouter keeps its
+fixed free-only route; CoinDCX remains a fixed read-only account probe. No live
+orders are enabled. Test credentials locally through the existing connection tests.

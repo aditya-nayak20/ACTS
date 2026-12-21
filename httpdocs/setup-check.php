@@ -58,7 +58,7 @@ $schema=$check['migrations'];
 </section>
 <section><h2>OpenRouter Free</h2>
 <p><?=htmlspecialchars($router[$check['openrouter']],ENT_QUOTES,'UTF-8')?></p>
-<p><a href="openrouter-check.php">Test the OpenRouter Free connection</a></p>
+<p><a href="api-settings.php">API settings</a> · <a href="openrouter-check.php">Test the OpenRouter Free connection</a></p>
 </section>
 <p><a href="admin.php">Admin status</a> · <a href="account.php">My account</a></p>
 </main></body></html>

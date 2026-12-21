@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../services/api_profile.php';
 
 /* Fixed balance-read endpoint. This adapter cannot submit or cancel an order. */
 function acts_coindcx_probe_request(string $key,string $secret,int $now): array
@@ -45,7 +46,8 @@ function acts_coindcx_account_probe(?callable $fixture=null,?int $fixtureNow=nul
         getenv('ACTS_ENABLE_COINDCX_ACCOUNT_PROBE')!=='1') { return $result('PROBE_DISABLED'); }
     // Never use real transport in test mode.
     if (getenv('ACTS_ENV')==='test' && $fixture===null) { return $result('PROBE_DISABLED'); }
-    $key=getenv('ACTS_COINDCX_API_KEY'); $secret=getenv('ACTS_COINDCX_API_SECRET');
+    $credentials=acts_api_source()==='env' ? ['key'=>getenv('ACTS_COINDCX_API_KEY'),'secret'=>getenv('ACTS_COINDCX_API_SECRET')] : acts_api_credentials('coindcx');
+    $key=$credentials['key']??null; $secret=$credentials['secret']??null;
     if (!is_string($key) || !is_string($secret)) { return $result('KEY_MISSING'); }
     try { $request=acts_coindcx_probe_request($key,$secret,$fixtureNow??(int)floor(microtime(true)*1000)); }
     catch (InvalidArgumentException $e) { return $result('KEY_INVALID'); }

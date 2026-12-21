@@ -1,11 +1,10 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../services/api_profile.php';
 
 function acts_openrouter_key(): ?string
 {
-    $key=getenv('ACTS_OPENROUTER_API_KEY');
-    return getenv('ACTS_ENABLE_OPENROUTER')==='1' && is_string($key) &&
-        preg_match('/\A[!-~]{16,256}\z/',$key)===1 ? $key : null;
+    return getenv('ACTS_ENABLE_OPENROUTER')==='1' ? (acts_api_credentials('openrouter')['key']??null) : null;
 }
 
 function acts_openrouter_payload(string $quote,int $slots): array

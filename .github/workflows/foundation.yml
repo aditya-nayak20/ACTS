@@ -34,7 +34,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mysqli, curl
+          extensions: mysqli, curl, openssl
           coverage: none
       - name: Lint and test paper policy
         run: |
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261220_041_add_strategy_signal_rules.sql' first.log
+          grep -F 'Applied and verified 20261221_042_create_api_profile.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -110,6 +110,7 @@ jobs:
           php tests/paper_risk_rules.php
           php tests/auto_paper_exit.php
           php tests/dynamic_strategy_signal.php
+          php tests/api_profiles.php
           php tests/paper_expiry.php
           php tests/paper_readiness.php
           php tests/paper_wallet_health.php
