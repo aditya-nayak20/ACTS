@@ -21,6 +21,13 @@ SQL
 export ACTS_ENV=local ACTS_DB_NAME=acts_dev_ci
 if ACTS_DB_NAME=acts_test php private/migration/run.php; then echo "Wrong environment accepted" >&2; exit 1; fi
 if ACTS_DB_HOST=example.invalid php private/migration/run.php; then echo "Non-loopback host accepted" >&2; exit 1; fi
+if ACTS_DB_EXPECTED_DATA_DIR=/wrong-data-directory php private/migration/run.php; then echo "Wrong data directory accepted" >&2; exit 1; fi
+export ACTS_DB_EXPECTED_DATA_DIR="$(ci_mysql -e 'SELECT @@datadir')"
+if [[ "$ACTS_CI_MYSQL_IMAGE" == mysql:8.0 ]]; then
+    if ACTS_DB_REQUIRE_84=1 php private/migration/run.php; then echo "Legacy engine accepted for new setup" >&2; exit 1; fi
+else
+    ACTS_DB_REQUIRE_84=1 php scripts/verify-local.php --connection-only >/dev/null
+fi
 php scripts/verify-local.php --connection-only >"$work/identity"
 grep -F 'schema: acts_dev_ci;' "$work/identity"
 grep -F "Loopback MySQL ${ACTS_CI_MYSQL_IMAGE#mysql:}." "$work/identity"

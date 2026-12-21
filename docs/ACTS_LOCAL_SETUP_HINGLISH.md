@@ -131,3 +131,42 @@ OpenRouter Free advisor optional hai; API key personal environment mein rakhein,
 CoinDCX private account connection test optional hai. Paper testing public data se chalti hai, isliye account keys abhi required nahi hain. Real API credentials trading-capable ho sakte hain; IP binding verify karein, keys publicly share na karein. [CoinDCX security update](https://coindcx.com/blog/announcements/mandatory-security-update-for-coindcx-api-traders).
 
 Live Trading ON is build mein locked hai. Actual order adapter, precision/fees, unknown-order reconciliation aur live release review ke bina real trading start na karein. Demo profit future profit ki guarantee nahi hai.
+
+
+## Windows setup helper (optional, safer guided steps)
+
+Latest checkout mein `scripts/setup-local-windows.ps1` available hai. Default
+preview koi install, database change, market connection ya task registration
+nahi karta. PC par PowerShell se:
+
+```powershell
+.\scripts\setup-local-windows.ps1
+.\scripts\setup-local-windows.ps1 -Mode BackupMariaDB
+```
+
+Backup command pehle MariaDB version, port aur XAMPP data directory match karta
+hai. Password native prompt mein hi enter karein; write requests temporarily
+block ho sakti hain. Backup private Windows user folder mein banta hai, SHA256
+output sambhal kar rakhein; dump ya password share na karein. Checksum match
+restore proof nahi hai. MySQL 8.4 LTS separately install/configure karna manual
+hai; XAMPP MariaDB uninstall, update ya replace na karein.
+
+MySQL ke ACTS dedicated account/password environment variables set karne ke baad,
+apni actual new MySQL data directory specify karke preview connection verify karein:
+
+```powershell
+.\scripts\setup-local-windows.ps1 -Mode VerifyMySQL -ExpectedMySQLDataDir 'E:\MySQL84\data'
+```
+
+Path example hai; actual MySQL configurator ka directory use karein. Existing
+ACTS schema ko initialize sirf backup file aur uske recorded hash ke saath:
+
+```powershell
+.\scripts\setup-local-windows.ps1 -Mode InitializeACTS -ExpectedMySQLDataDir 'E:\MySQL84\data' -BackupFile '<private-sql-file>' -BackupSha256 '<recorded-sha256>' -ConfirmInitialize 'INITIALIZE ACTS'
+```
+
+Wrong engine, port, data directory, missing backup, checksum mismatch ya missing
+explicit confirmation par migration nahi chalegi. Helper actual Windows service
+install nahi karta, secrets store nahi karta, jobs start nahi karta. GitHub
+Windows preview/safety tests aur disposable MySQL database tests actual aapke PC
+par backup/installation/restore ka proof nahi hain. Live trading OFF.

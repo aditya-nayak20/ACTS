@@ -25,6 +25,16 @@ function acts_app_db()
         if ($identity['db_name']!==$name||(int)$identity['port']!==(int)$port) {
             throw new RuntimeException('ACTS connected to an unexpected database or port.');
         }
+        $expected=getenv('ACTS_DB_EXPECTED_DATA_DIR');
+        if (is_string($expected)&&$expected!=='') {
+            $normalize=static fn(string $path):string=>rtrim(str_replace('\\','/',$path),'/');
+            $actual=$normalize((string)$identity['data_directory']);$target=$normalize($expected);
+            if (PHP_OS_FAMILY==='Windows') { $actual=strtolower($actual);$target=strtolower($target); }
+            if ($actual!==$target) { throw new RuntimeException('Unexpected database data directory; no changes made.'); }
+        }
+        if (getenv('ACTS_DB_REQUIRE_84')==='1'&&!str_starts_with($identity['version'],'8.4.')) {
+            throw new RuntimeException('MySQL 8.4 LTS required for this setup operation.');
+        }
         mysqli_set_charset($db,'utf8mb4');
         return $db;
     } catch (Throwable $e) { mysqli_close($db);throw $e; }

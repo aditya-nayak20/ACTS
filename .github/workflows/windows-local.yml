@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/windows-local.yml'
       - 'scripts/verify-local.php'
+      - 'scripts/setup-local-windows.ps1'
       - 'private/config/db.php'
       - 'private/config/db_engine.php'
       - 'scripts/install-paper-scheduler.ps1'
@@ -77,3 +78,25 @@ jobs:
             throw 'Backup scheduler preview is unsafe or malformed.'
           }
           Write-Output 'PASS: backup scheduler preview does not register a task.'
+
+      - name: Verify setup helper preview and refusal paths
+        shell: pwsh
+        run: |
+          $preview = & ./scripts/setup-local-windows.ps1 | ConvertFrom-Json
+          if ($preview.mode -ne 'Preview' -or $preview.liveTrading -or $preview.installsServices -or
+              $preview.autoStartsJobs -or $preview.mariaPort -ne 3306 -or $preview.mysqlPort -ne 3307) {
+            throw 'Local setup preview is unsafe or malformed.'
+          }
+          $refused = $false
+          try { & ./scripts/setup-local-windows.ps1 -MySQLPort 3306 | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Overlapping service ports accepted.' }
+          $refused = $false
+          try { & ./scripts/setup-local-windows.ps1 -Mode VerifyMySQL -ExpectedMySQLDataDir 'E:/xampp/mysql/data' | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'MariaDB data directory accepted as MySQL target.' }
+          $refused = $false
+          try { & ./scripts/setup-local-windows.ps1 -Mode InitializeACTS -ExpectedMySQLDataDir 'E:/MySQL84/data' | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Setup without explicit confirmation accepted.' }
+          $refused = $false
+          try { & ./scripts/setup-local-windows.ps1 -Mode InitializeACTS -ExpectedMySQLDataDir 'E:/MySQL84/data' -ConfirmInitialize 'INITIALIZE ACTS' | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Missing backup evidence accepted.' }
+          Write-Output 'PASS: preview is non-mutating and port, directory, confirmation and backup prerequisites are enforced.'

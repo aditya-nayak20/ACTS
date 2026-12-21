@@ -417,3 +417,10 @@ version, port, schema and data directory. Do not point at XAMPP MariaDB or
 replace its files. Back up existing databases separately before changing services.
 The Windows preflight only tests PHP and scheduler preview; actual PC setup is
 separate. See [Hinglish local setup](docs/ACTS_LOCAL_SETUP_HINGLISH.md).
+
+
+The optional `scripts/setup-local-windows.ps1` helper provides a non-mutating
+preview, explicit MariaDB backup with hash, separate MySQL 8.4 identity check,
+and explicitly confirmed ACTS demo migration. It does not install services,
+register schedulers, persist credentials or enable live trading. See the
+[Hinglish local setup guide](docs/ACTS_LOCAL_SETUP_HINGLISH.md).
