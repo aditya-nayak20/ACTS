@@ -8,6 +8,7 @@ require_once __DIR__ . '/../models/auto_paper.php';
 require_once __DIR__ . '/../models/auto_paper_event.php';
 require_once __DIR__ . '/auto_feed_gate.php';
 require_once __DIR__ . '/auto_paper_exit.php';
+require_once __DIR__ . '/strategy_signal_rule.php';
 
 function acts_priced_market_policy(string $pair): ?array
 {
@@ -114,7 +115,8 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     if ($exit!==null && (!in_array($exit,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true) || $side!=='sell')) { return $deny('AUTO_EXIT_INVALID'); }
     if ($auto!==null && (PHP_SAPI!=='cli' || getenv('ACTS_ENABLE_PAPER_AUTOMATION')!=='1' ||
         !in_array(getenv('ACTS_ENV'),['local','test'],true) || $orderId!==null || $reserve || $lots!==1 ||
-        !is_int($autoId) || $autoId<1 || !is_int($auto['candle']??null) || !is_int($auto['close']??null))) {
+        !is_int($autoId) || $autoId<1 || !is_int($auto['candle']??null) || !is_int($auto['close']??null) ||
+        !is_array($auto['rule']??null) || acts_strategy_signal_rule($auto['rule'])===null)) {
         return $deny('AUTO_DISABLED_OR_INVALID');
     }
     $buy=$side==='buy';
@@ -164,13 +166,14 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         if ($prior!==null) { mysqli_rollback($db); return $replay($prior); }
         $now=$fixtureNow ?? (int)floor(microtime(true)*1000);
         if ($now-$candle['open_time_ms']-60000>120000) { mysqli_rollback($db); return $deny('MARKET_UNVERIFIED'); }
-        $r=mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional,s.auto_paper_allowed FROM app_strategy s JOIN app_user_strategy us
+        $r=mysqli_execute_query($db,"SELECT LEAST(us.paper_max_notional,COALESCE(s.version_max_notional,us.paper_max_notional)) AS paper_max_notional,s.auto_paper_allowed,s.signal_rule,s.signal_min_move_bps FROM app_strategy s JOIN app_user_strategy us
             ON us.strategy_id=s.id AND us.user=? AND us.status=1
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key=? AND s.quote_currency=? FOR UPDATE",
             [$owner,$strategy,$policy['strategy'],$quote]);
         $cfg=mysqli_fetch_assoc($r);
         if ($cfg===null) { mysqli_rollback($db); return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
         if ($auto!==null) {
+            if (acts_strategy_signal_rule($cfg)!==$auto['rule']) { mysqli_rollback($db); return $deny('AUTO_RULE_CHANGED'); }
             $feedBlock=acts_auto_feed_reason($db,$pair,$now,true);
             if ($feedBlock!==null) { mysqli_rollback($db); return $deny($feedBlock); }
             $plan=AutoPaperPlan($db,$autoId,$owner,true);

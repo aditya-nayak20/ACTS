@@ -48,7 +48,7 @@ $reasonText=[
     'AUTO_EXIT_POSITION_UNVERIFIED'=>'Position or risk rule could not be verified.',
     'AUTO_FEED_PAUSED'=>'Automatic checks paused after feed failures. An admin must review and resume.',
     'AUTO_FEED_UNVERIFIED'=>'A fresh market-worker heartbeat and verified data for this pair are required.',
-    'NO_DEMO_SIGNAL'=>'No three-candle reversal.',
+    'NO_DEMO_SIGNAL'=>'No approved rule signal.','AUTO_RULE_UNVERIFIED'=>'Strategy rule is unavailable.','AUTO_RULE_CHANGED'=>'Strategy rule changed before settlement.',
     'PAPER_PAUSED'=>'Paper entries paused.',
     'STOPPED_OR_UNAUTHORIZED'=>'Paper entries paused or access changed.',
     'MARKET_UNAVAILABLE'=>'Market feed unavailable.',
@@ -68,7 +68,7 @@ $reasonText=[
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Automatic Paper Demo</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">FICTIONAL FUNDS ONLY</p><h1>Automatic paper demo</h1>
 <p>Opt-in allows one simulated lot per signal. A separate local scheduler must run the plan. This page does not start it, connect an exchange account or send a real order.</p>
-<p>The demo rule looks for a reversal across three closed 1-minute candles. It is an exercise, not a prediction.</p>
+<p>The approved version selects reversal or momentum across three closed 1-minute candles and stores a minimum movement percentage. It is an exercise, not a prediction.</p>
 <?php if ($error!==''): ?><p role="alert"><?=acts_auto_html($error)?></p><?php endif; ?>
 <?php if ($choices): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_auto_html($_SESSION['acts_csrf'])?>">

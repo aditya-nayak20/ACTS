@@ -28,7 +28,7 @@ try {
         $action = $_POST['action'] ?? null;
         $id = filter_var($_POST['strategy_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
         $changed=$action==='create'
-            ? acts_strategy_create_version($db,$_SESSION,$_POST['quote'] ?? null,$_POST['title'] ?? null,$_POST['amount'] ?? null,($_POST['auto_paper']??null)==='1')>0
+            ? acts_strategy_create_version($db,$_SESSION,$_POST['quote'] ?? null,$_POST['title'] ?? null,$_POST['amount'] ?? null,($_POST['auto_paper']??null)==='1',$_POST['signal_rule']??'reversal',$_POST['signal_percent']??'0.00')>0
             : is_string($action) && $id!==false && acts_strategy_action($db,$_SESSION,$action,(int)$id,$_POST['amount'] ?? null);
         if (!$changed) {
             http_response_code(409);
@@ -61,13 +61,15 @@ function acts_strategy_html(mixed $value): string
 <body><main><p class="badge">LOCAL DEMO · PAPER ONLY</p><h1>Strategies</h1><p>Approval and opt-in do not place any order.</p>
 <?php if ($review): ?>
 <section><h2>Strategy Builder</h2>
-<p>Create a pending version of a paper policy. Review and user opt-in are required before use. This builder sets an order cap, not automatic trade signals.</p>
+<p>Create a pending version of a paper policy. Review and user opt-in are required before use. Choose a bounded, database-stored rule and minimum movement. To change it, create a new pending version.</p>
 <form method="post">
 <input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>">
 <label>Quote currency <select name="quote"><option>INR</option><option>USDT</option></select></label>
 <label>Version name <input name="title" maxlength="80" required></label>
 <label>Maximum demo order amount <input name="amount" type="number" min="0.01" max="10000" step="0.01" required></label>
 <label><input type="checkbox" name="auto_paper" value="1"> Permit the one-lot automatic paper rule after review and separate user opt-in</label>
+<label>Signal rule <select name="signal_rule"><option value="reversal">Three-candle reversal</option><option value="momentum">Three-candle momentum</option></select></label>
+<label>Minimum move per candle (%) <input name="signal_percent" type="number" min="0" max="100" step="0.01" value="0.00" required></label>
 <button name="action" value="create">Create pending version</button>
 </form></section>
 <?php endif; ?>
@@ -76,7 +78,7 @@ function acts_strategy_html(mixed $value): string
 <h2><?=acts_strategy_html($strategy['title'])?> v<?=acts_strategy_html($strategy['version'])?></h2>
 <p><?=acts_strategy_html([0=>'Disabled globally',2=>'Pending review',6=>'Rejected',11=>'Approved'][$status] ?? 'Unavailable')?></p>
 <?php if ($strategy['version_max_notional']!==null): ?><p>Version order cap: <?=acts_strategy_html($strategy['version_max_notional'])?> <?=acts_strategy_html($strategy['quote_currency'])?></p><?php endif; ?>
-<?php if ((int)$strategy['auto_paper_allowed']===1): ?><p>Eligible for automatic paper orders only after approval and separate opt-in.</p><?php endif; ?>
+<?php if ((int)$strategy['auto_paper_allowed']===1): ?><p>Eligible for automatic paper orders only after approval and separate opt-in. Rule: <?=acts_strategy_html($strategy['signal_rule'])?>; minimum move <?=acts_strategy_html(number_format((int)$strategy['signal_min_move_bps']/100,2,'.',''))?>%.</p><?php endif; ?>
 <?php if ($status===11 && $review): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_strategy_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="strategy_id" value="<?=$id?>"><button name="action" value="retire">Disable this version for everyone</button></form>
 <?php endif; ?>

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 require_once __DIR__ . '/priced_paper.php';
 require_once __DIR__ . '/auto_paper_exit.php';
+require_once __DIR__ . '/strategy_signal_rule.php';
+require_once __DIR__ . '/../models/strategy.php';
 
 function acts_auto_paper_enable($db,array $session,int $id,string $pair,string $confirmation,bool $exitEnabled=false): bool
 {
@@ -42,16 +44,15 @@ function acts_auto_paper_disable($db,array $session,int $id): bool
     } catch (Throwable $e) { mysqli_rollback($db); return false; }
 }
 
-function acts_auto_paper_signal(array $market): ?array
+function acts_auto_paper_signal(array $market,array $rule): ?array
 {
-    if (($market['data_state']??null)!=='fresh' || count($market['closed_candles']??[])!==3) { return null; }
+    if (acts_strategy_signal_rule($rule)===null || ($market['data_state']??null)!=='fresh' || count($market['closed_candles']??[])!==3) { return null; }
     [$a,$b,$c]=$market['closed_candles'];
     $open=$a['open_time_ms'];
     if ($open-$b['open_time_ms']!==60000 || $b['open_time_ms']-$c['open_time_ms']!==60000) { return null; }
     [$latest,$middle,$oldest]=array_map('acts_priced_micros',[$a['close'],$b['close'],$c['close']]);
     if (in_array(null,[$latest,$middle,$oldest],true)) { return null; }
-    // Fixed, educational three-candle reversal: no model, forecast or real-money action.
-    $side=$oldest>$middle && $latest>$middle ? 'buy' : ($oldest<$middle && $latest<$middle ? 'sell' : null);
+    $side=acts_strategy_signal_side($rule,$oldest,$middle,$latest);
     return ['side'=>$side,'candle'=>$open,'close'=>$latest];
 }
 
@@ -95,7 +96,13 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         if ($feedBlock!==null) { return $log($deny($feedBlock)); }
         try { $market=acts_market_candles($plan['pair'],'1m',3,$fixture,$fixtureNow); }
         catch (Throwable $e) { return $log($deny('MARKET_UNAVAILABLE')); }
-        $signal=acts_auto_paper_signal($market);
+        $version=Strategy($db,$strategy);
+        if ($version===null || (int)$version['status']!==11 || (int)$version['auto_paper_allowed']!==1) {
+            return $log($deny('STRATEGY_UNAPPROVED_OR_DISABLED'));
+        }
+        $rule=acts_strategy_signal_rule($version);
+        if ($rule===null) { return $log($deny('AUTO_RULE_UNVERIFIED')); }
+        $signal=acts_auto_paper_signal($market,$rule);
         if ($signal===null) { return $log($deny('MARKET_UNVERIFIED')); }
         $exit=null;
         if ((int)$plan['exit_enabled']===1) {
@@ -107,7 +114,7 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         if ($side===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
         $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
         $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$side,
-            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit]);
+            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit,'rule'=>$rule]);
         return $log($out,$signal['candle'],$side);
     } finally {
         try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); }
