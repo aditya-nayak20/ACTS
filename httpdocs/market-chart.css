@@ -7,3 +7,4 @@
 .table-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.85rem}td,th{padding:.55rem;border-bottom:1px solid #d8e3ff;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:700}
 @media(max-width:650px){#chart-filters{grid-template-columns:1fr}.market-chart{padding:1rem}.legend{font-size:.75rem}}
+.stream-panel{margin:1rem 0;padding:1rem;border:1px solid #d8e3ff;border-radius:.65rem;background:#f7faff}.stream-panel h2{margin:.2rem 0}.stream-actions{display:flex;gap:.6rem;flex-wrap:wrap}.stream-actions button:disabled{opacity:.55;cursor:default}.stream-panel canvas{display:block;width:100%;height:auto;background:#fff}.stream-panel #stream-price{font-weight:700;font-size:1.1rem;overflow-wrap:anywhere}.stream-panel #stream-details{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

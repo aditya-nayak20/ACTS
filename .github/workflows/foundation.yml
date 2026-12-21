@@ -41,6 +41,7 @@ jobs:
           find httpdocs private tests scripts -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/unit.php
           node tests/market_chart.js
+          node tests/market_stream.js
           php tests/market_data.php
           php tests/coindcx_account_probe.php
           php tests/live_order_contract.php

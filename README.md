@@ -333,3 +333,21 @@ stale or unavailable history is labelled. Start the market worker for continuing
 1m updates, and periodically run the documented history sync for other intervals.
 Chart axes use display-only floating-point numbers; the exact values remain
 available in the table/database. Live exchange WebSocket streaming is separate.
+
+### Optional real-time public spot candle feed
+On the Market chart, select the pair/timeframe and click **Start live feed**.
+The browser loads the official Socket.IO 4.8.4 distribution with a pinned SHA-384
+integrity hash and connects only to the documented CoinDCX spot public stream.
+See [CoinDCX spot sockets](https://docs.coindcx.com/) and
+[Socket.IO client installation](https://socket.io/docs/v4/client-installation/).
+The browser sends the selected public channel, not API keys, wallet or strategy
+data. No Node.js server or new database credentials are required.
+
+The preview shows forming or closed candles separately from saved history. It
+rejects wrong channels, unsupported decimals, inconsistent OHLC, duplicate or
+out-of-order events and stale timestamps; a disconnect clears the preview. The
+client uses bounded reconnect attempts and can be stopped explicitly. Socket
+availability depends on the user's network and exchange; automated tests use
+fixtures, not a real exchange connection. The existing REST worker, history
+archive, paper risk checks and live-trading OFF boundary are unchanged. It is
+display-only, not a background worker or execution price source.

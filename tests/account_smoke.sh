@@ -89,6 +89,9 @@ chart_data=http://127.0.0.1:8092/chart-data.php
 curl --fail --silent --cookie "$work/a" --dump-header "$work/chart.headers" "$chart" >"$work/chart"
 grep -Fq 'CoinDCX candlestick chart' "$work/chart"
 grep -Fq 'market-chart.js' "$work/chart"
+grep -Fq 'Start live feed' "$work/chart"
+grep -Fq 'OFF · no live connection' "$work/chart"
+grep -Fq 'market-stream.js' "$work/chart"
 grep -Fiq "script-src 'self'" "$work/chart.headers"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data action=trade "$chart")" == 405 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$chart_data?pair=I-BTC_INR&interval=1m")" == 401 ]]

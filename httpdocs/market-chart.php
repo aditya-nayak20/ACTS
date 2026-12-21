@@ -11,11 +11,11 @@ try {
     $allowed=acts_can($db,$_SESSION,'account.view.self'); mysqli_close($db);
     if (!$allowed) { http_response_code(403); exit('Access denied.'); }
 } catch (Throwable $e) { http_response_code(503); exit('Market chart unavailable.'); }
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self' https://cdn.socket.io; style-src 'self'; connect-src 'self' wss://stream-spot.coindcx.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 ?>
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ACTS Market Chart</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"><script src="market-chart.js" defer></script></head>
+<title>ACTS Market Chart</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"><script src="market-chart.js" defer></script><script src="market-stream.js" defer></script></head>
 <body><main class="market-chart"><header><p class="badge">MARKET DATA · READ ONLY</p><h1>CoinDCX candlestick chart</h1>
 <p>Closed candles saved in the local database. Automatic refresh every 15 seconds. No orders. Live trading OFF.</p>
 <nav><a href="paper-dashboard.php">Paper dashboard</a> · <a href="account.php">My account</a></nav></header>
@@ -24,6 +24,12 @@ header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-sr
 <button type="submit">Load chart</button></form>
 <div class="chart-status" role="status" id="chart-status">Loading saved candles…</div>
 <p id="chart-summary">No verified chart values yet.</p>
+<section class="stream-panel" aria-labelledby="live-preview-title"><h2 id="live-preview-title">Public live candle preview</h2>
+<p>Optional connection to CoinDCX public spot data. This preview is separate from saved closed candles and never used to execute trades.</p>
+<div class="stream-actions"><button id="stream-start" type="button">Start live feed</button><button id="stream-stop" type="button" disabled>Stop live feed</button></div>
+<p class="chart-status" id="stream-status" role="status">OFF · no live connection</p>
+<p id="stream-price">No verified live candle.</p><p id="stream-details"></p>
+<canvas id="stream-candle" width="1000" height="440" role="img" aria-label="Live public candle preview, not trading data"></canvas></section>
 <section class="plot"><canvas id="candles" width="1000" height="440" role="img" aria-label="Closed candle price and volume chart"></canvas>
 <p class="legend"><span class="green">■ Close ≥ open</span> <span class="red">■ Close &lt; open</span> · lower bars: volume · dashed line: missing time interval</p>
 </section>
