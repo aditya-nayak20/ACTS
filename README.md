@@ -668,3 +668,14 @@ remain visible. Local checks passing is not proof of remote account connectivity
 actual balances, order filters, running scheduler, virtual fills or performance.
 Do not change the paper stop just to get a green report. Verify on the actual
 local PC and complete the 10–15 day demo pilot before separate live review.
+
+### Offline live-order recovery integrity review
+
+Live Trading → Offline order recovery review checks the signed-in admin's
+**fixture-only** journal. It compares revision continuity, ownership,
+normalized observation transitions and the current intent snapshot. Missing,
+invalid or inconsistent histories require review; an oversized history is
+reported as exceeding the bounded review limit (100 intents, 1,000 events).
+The check is read-only and reports counts, not account data or credentials.
+An empty or consistent fixture journal does not prove exchange execution or
+permit resubmitting, clearing or enabling a real order. Live remains OFF.

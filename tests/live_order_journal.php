@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/live_order_journal.php';
+require_once __DIR__.'/../private/services/live_journal_review.php';
 function journal_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','b@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -42,6 +43,18 @@ $events=LiveOrderEvents($db,$owner,$a['id']);
 journal_expect(array_column($events,'recovery_state')===['REVIEW_REQUIRED','TERMINAL_NEEDS_LEDGER_REVIEW','EXCHANGE_OPEN','EXCHANGE_OPEN','REVIEW_REQUIRED','DRAFT'] &&
     array_map('intval',array_column($events,'revision'))===[5,4,3,2,1,0] &&
     !LiveOrderEventUpdate($db,[])&&!LiveOrderEventStat($db,1,100),'Append-only transition history incorrect.');
+$saved=LiveOrderIntent($db,$owner,$key);
+$history=mysqli_fetch_all(mysqli_execute_query($db,'SELECT * FROM app_live_order_event WHERE user=? AND intent_id=? ORDER BY revision',[$owner,$a['id']]),MYSQLI_ASSOC);
+journal_expect(acts_live_review_history($saved,$history),'Valid fixture history flagged inconsistent.');
+$bad=$history;unset($bad[2]);$bad=array_values($bad);
+journal_expect(!acts_live_review_history($saved,$bad),'Missing revision accepted.');
+$bad=$history;$bad[2]['user']=$other;
+journal_expect(!acts_live_review_history($saved,$bad),'Wrong owner accepted.');
+$bad=$history;$bad[2]['observation_json']='null';
+journal_expect(!acts_live_review_history($saved,$bad),'Malformed observation accepted.');
+$bad=$history;$bad[4]['observation_json']=$history[2]['observation_json'];
+journal_expect(!acts_live_review_history($saved,$bad),'Tampered historical observation accepted.');
+journal_expect(!acts_live_review_history(array_replace($saved,['revision'=>99]),$history),'Mismatched current snapshot accepted.');
 $denied=false;putenv('ACTS_ENV=local');
 try { acts_live_journal_observe($db,$owner,$key,$fill); } catch (RuntimeException $e) { $denied=true; }
 journal_expect(!LiveOrderIntentUpdate($db,$owner,$key,$r['revision'],'REVIEW_REQUIRED',null) && !LiveOrderEventNew($db,$owner,$a['id'],6,'REVIEW_REQUIRED',null),'Direct model write outside fixture context.');

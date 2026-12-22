@@ -4,6 +4,7 @@ if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='act
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/live_readiness.php';
 require __DIR__.'/../private/services/live_order_preview.php';
+require_once __DIR__.'/../private/services/live_order_journal.php';
 function controls_expect(bool $ok,string $message): void { if (!$ok) { throw new RuntimeException($message); } }
 $full=['expected_minutes'=>1440,'paper_completed_minutes'=>1440,'missing_paper_minutes'=>0,'paper_incomplete'=>0,'unresolved'=>0];
 $gap=array_replace($full,['paper_completed_minutes'=>1439,'missing_paper_minutes'=>1]);
@@ -23,6 +24,21 @@ try {
         $status['checks']['paper_pilot']==='fixture_only_not_live_evidence'&&$status['checks']['real_order_transport']==='not_implemented',
         'Environment override unlocked live or synthetic evidence accepted.');
     controls_expect(acts_live_readiness($db,$user)===null&&acts_live_dashboard_stop_paper($db,$user)['state']==='denied','User gained admin action.');
+    controls_expect(acts_live_journal_review($db,$user)===null,'Journal review leaked to non-admin.');
+    $before=acts_live_journal_review($db,$admin);
+    $intent=['client_order_id'=>'acts-'.bin2hex(random_bytes(16)),'market'=>'BTCUSDT','side'=>'buy','total_quantity'=>'1.25','price_per_unit'=>'100.00'];
+    $created=acts_live_journal_stage($db,$admin['acts_user_id'],$intent);
+    $review=acts_live_journal_review($db,$admin);
+    controls_expect($review['intents']===$before['intents']+1&&$review['inconsistent']===0&&
+        !$review['execution_allowed']&&!$review['retry_allowed'],'Valid admin fixture review failed.');
+    mysqli_execute_query($db,'UPDATE app_live_order_intent SET revision=1 WHERE id=? AND user=?',[$created['id'],$admin['acts_user_id']]);
+    try{
+        $review=acts_live_journal_review($db,$admin);
+        controls_expect($review['state']==='inconsistent_history_review_required'&&$review['inconsistent']===1&&
+            !acts_live_readiness($db,$admin)['can_enable'],'Missing history not detected or live unlocked.');
+    }finally{
+        mysqli_execute_query($db,'UPDATE app_live_order_intent SET revision=0 WHERE id=? AND user=?',[$created['id'],$admin['acts_user_id']]);
+    }
     $current=(int)RiskControl($db,'paper_entries')['status'];
     if ($current===0) { controls_expect(RiskControlStat($db,1,$admin['acts_user_id'],0),'Unable to prepare paper fixture.'); }
     $auditBefore=count(SystemAudits($db,[]));

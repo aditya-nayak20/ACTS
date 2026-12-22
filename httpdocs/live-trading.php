@@ -37,7 +37,7 @@ $labels=[
  'cycle_recovery'=>'Paper cycle recovery','paper_pilot'=>'10–15 day actual paper pilot',
  'paper_emergency_stop'=>'Paper emergency stop','automatic_feed_pauses'=>'Automatic feed pauses','real_order_transport'=>'Real order transport',
  'exchange_credentials_and_ip'=>'CoinDCX connection and IP binding','live_order_safety'=>'Live execution safety','live_risk_drafts'=>'Separate live risk drafts',
- 'live_release_review'=>'Separate release review',
+ 'live_release_review'=>'Separate release review','live_journal_integrity'=>'Offline order journal integrity',
 ];
 $notice=$_SESSION['acts_live_stop_notice']??null; unset($_SESSION['acts_live_stop_notice']);
 function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
@@ -58,6 +58,8 @@ function acts_live_html(string $s): string { return htmlspecialchars($s,ENT_QUOT
 <?php endforeach; ?>
 </dl>
 <?php if ($status['pilot_window']!==null): ?><p>Last 15 complete UTC days: <?=$status['pilot_window']['complete_days']?> days with complete paper-minute evidence; longest continuous run: <?=$status['pilot_window']['longest_run']?> days. These counts require separate review and are not proof of profit or live readiness.</p><?php endif; ?>
+<?php if ($status['journal_review']!==null): ?><h2>Offline order recovery review</h2>
+<p>Fixture intents: <?=$status['journal_review']['intents']?> · histories requiring consistency review: <?=$status['journal_review']['inconsistent']?> · observed intents requiring review: <?=$status['journal_review']['review_required']?>. A consistent synthetic record is not exchange evidence, and cannot authorize a retry or a real order.</p><?php endif; ?>
 <p><a href="paper-pilot.php">Review paper pilot evidence</a> · <a href="live-risk-settings.php">Configure OFF live risk drafts</a> · <a href="live-order-preview.php">Offline order risk preview</a> · <a href="live-market-check.php">CoinDCX public spot filters</a></p>
 <p>Paper test results are not automatically treated as live approval. Do not enter exchange secrets here or in GitHub.</p>
 <p><a href="risk.php">Paper Emergency Stop</a> · <a href="admin.php">Admin Status</a></p>
