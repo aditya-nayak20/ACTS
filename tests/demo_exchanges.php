@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/services/demo_reconciliation_queue.php';
-require __DIR__.'/../private/services/demo_pnl.php';
+require __DIR__.'/../private/services/demo_wallet_reconciliation.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -25,6 +25,34 @@ try {
         in_array('X-BAPI-SIGN: '.hash_hmac('sha256','1800000000000'.$credentials['key'].'5000'.$r['body'],$credentials['secret']),$r['headers'],true),'Bybit demo request incorrect.');
     foreach (['binance_testnet','bybit_demo'] as $provider) {
         demo_expect(acts_api_profile_change($db,$admin,$provider,'save',$credentials)&&acts_api_profile_change($db,$admin,$provider,'enable'),'Demo profile failed.');
+    }
+    $walletMode='opening';$walletCalls=0;
+    $walletFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$walletMode,&$walletCalls):array{
+        demo_expect($action==='account','Wallet check attempted non-read request.');
+        $walletCalls++;
+        $balances=$walletMode==='opening'?['USDT'=>'100']:($walletMode==='mismatch'?['USDT'=>'50.38','BTC'=>'0.000999']:['USDT'=>'50.39','BTC'=>'0.000999']);
+        $coins=[];
+        foreach($balances as $asset=>$v){
+            $coins[]=$provider==='binance_testnet'?['asset'=>$asset,'free'=>$v,'locked'=>'0']:
+                ['coin'=>$asset,'walletBalance'=>$v,'equity'=>$v,'locked'=>'0','spotBorrow'=>'0','borrowAmount'=>'0','accruedInterest'=>'0',
+                'totalOrderIM'=>'0','totalPositionIM'=>'0','totalPositionMM'=>'0','unrealisedPnl'=>'0','bonus'=>'0','spotHedgingQty'=>'0'];
+        }
+        if($walletMode==='locked'){$coins[0]['locked']='0.1';}
+        $data=$provider==='binance_testnet'?['accountType'=>'SPOT','balances'=>$coins]:
+            ['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>$coins]]]];
+        return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+    };
+    foreach(['binance_testnet','bybit_demo'] as $provider){
+        demo_expect(acts_demo_wallet_reconcile($db,$user,$provider,'baseline','CAPTURE DEMO OPENING',$walletFixture)['state']==='DISABLED_OR_DENIED'&&
+            acts_demo_wallet_reconcile($db,$admin,$provider,'baseline','',$walletFixture)['state']==='CONFIRMATION_REQUIRED','Unsafe wallet baseline access.');
+        $walletMode='locked';
+        demo_expect(acts_demo_wallet_reconcile($db,$admin,$provider,'baseline','CAPTURE DEMO OPENING',$walletFixture)['state']==='ACCOUNT_SNAPSHOT_REVIEW_REQUIRED','Encumbered balance accepted.');
+        $walletMode='opening';
+        demo_expect(acts_demo_wallet_reconcile($db,$admin,$provider,'baseline','CAPTURE DEMO OPENING',$walletFixture)['state']==='OPENING_BASELINE_CAPTURED','Opening balance rejected.');
+        $before=$walletCalls;
+        demo_expect(acts_demo_wallet_reconcile($db,$admin,$provider,'baseline','CAPTURE DEMO OPENING',$walletFixture)['state']==='BASELINE_ALREADY_EXISTS'&&
+            $walletCalls===$before,'Immutable baseline overwritten.');
+        demo_expect(acts_demo_wallet_reconcile($db,$admin,$provider,'check','',$walletFixture)['state']==='MATCHED_OBSERVED_BALANCES','Opening balance did not match.');
     }
     $calls=[];$timeout=false;$current='open';
     $fixture=static function(string $provider,string $action,array $intent,array $keys)use(&$calls,&$timeout,&$current):array {
@@ -58,8 +86,10 @@ try {
     demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$other,$fixture)['state']==='UNRESOLVED_DEMO_ORDER'&&count($calls)===$before,'Ambiguous order permitted another submit.');
     $timeout=false;demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='OPEN','Bybit status recovery failed.');
     demo_expect(RiskControlStat($db,0,$admin['acts_user_id'],1)&&acts_demo_gateway($db,$admin,'bybit_demo','cancel',$byb,$fixture)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Emergency stop prevented explicit demo cancellation.');
+    $before=$walletCalls;demo_expect(acts_demo_wallet_reconcile($db,$admin,'binance_testnet','check','',$walletFixture)['state']==='UNRESOLVED_ORDER_REVIEW_REQUIRED'&&$walletCalls===$before,'Open demo order skipped by wallet check.');
     $current='filled';demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='TERMINAL','Bybit terminal state failed.');
     demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','status',$bin,$fixture)['state']==='TERMINAL','Binance terminal state failed.');
+    $before=$walletCalls;demo_expect(acts_demo_wallet_reconcile($db,$admin,'binance_testnet','check','',$walletFixture)['state']==='FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED'&&$walletCalls===$before,'Unmatched terminal order accepted.');
     // Fixture executions are read via the same terminal owner/key binding.
     $fillCalls=0;$mode='normal';
     $fillFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$fillCalls,&$mode):array{
@@ -112,6 +142,10 @@ try {
     $sellReply=['status'=>200,'body'=>json_encode($sellTrades,JSON_THROW_ON_ERROR)];
     $e=acts_demo_fill_evidence('binance_testnet',$sell,$sellReply);
     demo_expect($e!==null&&$e['quote_total']==='51.00000000'&&$e['fees']['BNB']==='0.00500000','Sell fill or independent fee asset mismatch.');
+    $sellRow=array_replace($sell,['id'=>1,'matched_quantity'=>$e['filled_quantity'],'quote_total'=>$e['quote_total'],
+        'fill_count'=>count($e['fills']),'fee_totals'=>json_encode((object)$e['fees']),'fill_evidence'=>json_encode($e['fills']),'evidence_sha256'=>$e['evidence_sha256']]);
+    demo_expect(acts_demo_wallet_expected(['BTC'=>'1','BNB'=>'0.01'],[$sellRow])===['BNB'=>'0.00500000','BTC'=>'0.99900000','USDT'=>'51.00000000'],'Third-asset fee balance delta failed.');
+    demo_expect(acts_demo_wallet_expected(['BTC'=>'1'],[$sellRow])===null,'Missing opening third-asset fee balance accepted.');
     $sellTrades[0]['isBuyer']=true;demo_expect(acts_demo_fill_evidence('binance_testnet',$sell,['status'=>200,'body'=>json_encode($sellTrades)])===null,'Wrong side accepted.');
     foreach(['binance_testnet','bybit_demo'] as $provider){
         $report=acts_demo_pnl_report($db,$admin,$provider);
@@ -122,6 +156,14 @@ try {
     demo_expect(acts_demo_pnl_report($db,$user,'binance_testnet')===null,'Unauthorized financial report.');
     $h=acts_demo_gateway($db,$admin,'binance_testnet','history',[],$fixture);
     demo_expect(count($h['orders'])===1&&!$h['live']&&!str_contains(json_encode($h),$credentials['key']),'Demo history leak or live mode.');
+    foreach(['binance_testnet','bybit_demo'] as $provider){
+        $walletMode='normal';$r=acts_demo_wallet_reconcile($db,$admin,$provider,'check','',$walletFixture);
+        demo_expect($r['state']==='MATCHED_OBSERVED_BALANCES'&&$r['checked_orders']===1&&$r['differences']===[]&&!$r['account_activity_fully_verified']&&!$r['live'],
+            'Fee-adjusted opening/acquired wallet balances failed.');
+        $walletMode='mismatch';$r=acts_demo_wallet_reconcile($db,$admin,$provider,'check','',$walletFixture);
+        demo_expect($r['state']==='BALANCE_MISMATCH_REVIEW_REQUIRED'&&$r['differences']===[['asset'=>'USDT','expected'=>'50.39000000','observed'=>'50.38000000']],
+            'Wallet mismatch was hidden.');
+    }
     // Synthetic backlog is transaction-isolated; no real API or persistent test rows.
     mysqli_begin_transaction($db);
     try {

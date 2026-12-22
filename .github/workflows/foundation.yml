@@ -74,7 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261221_050_create_demo_fill_reconciliation.sql' first.log
+          grep -F 'Applied and verified 20261222_051_create_demo_wallet_baseline.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation

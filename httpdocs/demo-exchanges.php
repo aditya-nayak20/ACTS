@@ -5,6 +5,7 @@ require __DIR__.'/../private/services/local_session.php';
 require_once __DIR__.'/../private/models/demo_exchange_order.php';
 require __DIR__.'/../private/models/demo_auto_plan.php';
 require __DIR__.'/../private/services/demo_reconciliation_queue.php';
+require __DIR__.'/../private/models/demo_wallet_baseline.php';
 acts_local_session();
 if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET') { header('Allow: GET');http_response_code(405);exit('Read only.'); }
 if (!isset($_SESSION['acts_user_id'])) { http_response_code(401);exit('Sign in first.'); }
@@ -13,7 +14,7 @@ try {
     if (!acts_can($db,$_SESSION,'admin.status.view')||!acts_can($db,$_SESSION,'risk.control')) { http_response_code(403);exit('Admin access required.'); }
     $owner=$_SESSION['acts_user_id'];$profiles=array_column(ApiProfiles($db),'status','provider');$history=[];$evidence=[];$backlog=[];
     foreach (['bybit_demo','binance_testnet'] as $p) { $history[$p]=DemoExchangeOrders($db,$owner,$p);$evidence[$p]=array_column(DemoFillReconciliations($db,$owner,$p),null,'client_id');$backlog[$p]=acts_demo_reconciliation_backlog($db,$owner,$p); }
-    $plans=DemoAutoPlans($db,$owner);
+    $plans=DemoAutoPlans($db,$owner);$baselines=DemoWalletBaselines($db,$owner);
     mysqli_close($db);
 } catch (Throwable $e) { http_response_code(503);exit('Demo exchange history unavailable.'); }
 function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
@@ -30,6 +31,10 @@ function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT
 <div class="table-scroll"><table><thead><tr><th>Client ID</th><th>Pair</th><th>Side</th><th>Quantity</th><th>Limit</th><th>Filled</th><th>Journal state</th><th>Fill evidence</th><th>Virtual quote total</th><th>Fees by asset</th></tr></thead><tbody>
 <?php foreach ($history[$provider] as $row): ?><tr><?php foreach (['client_id','symbol','side','quantity','limit_price','filled_quantity','state'] as $column): ?><td><?=exchange_html($row[$column])?></td><?php endforeach; ?><?php $match=$evidence[$provider][$row['client_id']]??null; ?><td><?=$match===null?'Unverified':'Matched'?></td><td><?=exchange_html($match['quote_total']??'—')?></td><td><?=exchange_html($match['fee_totals']??'—')?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$history[$provider]): ?><p>No demo exchange orders recorded.</p><?php endif; ?></section><?php endforeach; ?>
+<section><h2>Demo wallet reconciliation</h2><p>Capture an opening virtual balance using the local CLI and compare later against matched fills and fees. This page never requests account balances or shows private balances. Earlier credential baselines do not cover a replaced key.</p>
+<p>Recorded opening baselines: <?=exchange_html(count($baselines))?> (latest 100)</p>
+<ul><?php foreach($baselines as $b): ?><li><?=exchange_html($b['provider'])?> — <?=exchange_html($b['created'])?> UTC</li><?php endforeach; ?></ul>
+<p>Run <code>php scripts/demo-wallet-reconciliation.php check PROVIDER ADMIN_ID</code> locally. Read the setup guide for baseline capture; mismatches require review, never an automatic balance adjustment.</p></section>
 <section><h2>External demo automatic plans</h2><p><a href="demo-pairs.php">Manage dynamic pair ON/OFF settings</a> · <a href="demo-chart.php">Saved pair candlestick chart</a> · <a href="demo-pnl.php">Virtual realized profit/loss</a></p>
 <div class="table-scroll"><table><thead><tr><th>ID</th><th>Provider</th><th>Pair</th><th>Strategy ID</th><th>Quantity</th><th>Daily max</th><th>Enabled</th></tr></thead><tbody>
 <?php foreach ($plans as $plan): ?><tr><?php foreach (['id','provider','symbol','strategy_id','quantity','max_daily_attempts','status'] as $col): ?><td><?=exchange_html($plan[$col])?></td><?php endforeach; ?></tr><?php endforeach; ?>

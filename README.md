@@ -599,3 +599,34 @@ it does not register in CI. Replace ADMIN_ID and verify the local PHP/database,
 demo profiles and flags. This schedule is independent of demo order automation.
 Keep the PC running and check outstanding counts every day of the pilot; exchange
 history retention is limited. Never point it at production accounts.
+
+### External demo wallet reconciliation
+
+For each separately configured virtual provider, capture a starting snapshot
+only when the account is idle: no unresolved ACTS orders, unmatched historical
+fills, locked assets, borrowing or derivatives exposure. This is explicit local
+read-only exchange access with one immutable, account-key-bound database baseline.
+It does not verify activity before the starting snapshot or transfer any funds.
+
+```
+php scripts/demo-wallet-reconciliation.php baseline binance_testnet ADMIN_ID "CAPTURE DEMO OPENING"
+php scripts/demo-wallet-reconciliation.php check binance_testnet ADMIN_ID
+php scripts/demo-wallet-reconciliation.php baseline bybit_demo ADMIN_ID "CAPTURE DEMO OPENING"
+php scripts/demo-wallet-reconciliation.php check bybit_demo ADMIN_ID
+```
+
+Replace ADMIN_ID after local setup. The check uses the saved opening amounts plus
+verified terminal ACTS buys, sells and native-asset fees after the baseline.
+It compares every observed/expected asset exactly, and reports mismatch details
+only in the local CLI. Non-zero locked amounts, debt, unsupported precision,
+missing fees, unresolved orders, excess history, changed keys or unverified
+account snapshots require review. No automatic adjustment, order, rebaseline
+or reset acceptance. Keep the account for this spot pilot only: outside trades,
+testnet resets, transfers and other activity may cause mismatch. A match is
+not proof of the full account history, live readiness or available trading funds.
+Bybit unified portfolios with non-zero margin/position fields or unsupported
+blank fields are intentionally not accepted. The separate ACTS paper wallet is
+unchanged; real trading stays OFF.
+
+Official account field references: [Binance Spot Account](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints#account-information-user_data),
+[Bybit Wallet Balance](https://bybit-exchange.github.io/docs/v5/account/wallet-balance).
