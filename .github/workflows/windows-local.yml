@@ -10,6 +10,8 @@ on:
       - 'private/config/db_engine.php'
       - 'scripts/install-paper-scheduler.ps1'
       - 'scripts/install-demo-scheduler.ps1'
+      - 'scripts/install-demo-reconciliation-scheduler.ps1'
+      - 'scripts/demo-reconcile-queue.php'
       - 'scripts/paper-cycle.php'
       - 'scripts/install-backup-scheduler.ps1'
   workflow_dispatch:
@@ -115,3 +117,16 @@ jobs:
           try { & ./scripts/install-demo-scheduler.ps1 -AdminId 1 -PlanId 2 -AllPlans | Out-Null } catch { $refused = $true }
           if (-not $refused) { throw 'Conflicting plan selectors accepted.' }
           Write-Output 'PASS: explicit and dynamic demo plan previews do not register.'
+
+
+      - name: Verify read-only demo reconciliation scheduler preview
+        shell: pwsh
+        run: |
+          $queue = & ./scripts/install-demo-reconciliation-scheduler.ps1 -AdminId 1 | ConvertFrom-Json
+          if ($queue.registered -or $queue.liveTrading -or -not $queue.demoOnly -or -not $queue.readOnlyExchange -or
+              $queue.intervalMinutes -ne 60 -or $queue.durationHours -ne 240 -or $queue.arguments -notmatch 'all 1$') {
+            throw 'Demo reconciliation scheduler preview unsafe.'
+          }
+          $single = & ./scripts/install-demo-reconciliation-scheduler.ps1 -AdminId 2 -Provider bybit_demo -Hours 360 | ConvertFrom-Json
+          if ($single.registered -or $single.durationHours -ne 360 -or $single.arguments -notmatch 'bybit_demo 2$') { throw 'Provider-specific preview failed.' }
+          Write-Output 'PASS: hourly sandbox reconciliation preview never registers or submits orders.'

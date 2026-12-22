@@ -570,3 +570,32 @@ insufficient tracked opening position, unvalued third-asset fees or excessive
 history result in review rather than a misleading P&L. This does not reconcile
 actual demo account balances, external trading, pre-existing holdings,
 transfers or exchange resets. No actual trades are sent.
+
+### Automatic external demo reconciliation queue (hourly, optional)
+
+Use the **Demo Exchanges** dashboard to see the number and oldest timestamp of
+terminal orders awaiting matched fill evidence, including orders from an earlier
+credential generation. Run the local, sandbox-only CLI:
+
+```
+php scripts/demo-reconcile-queue.php all ADMIN_ID
+```
+
+Select `bybit_demo` or `binance_testnet` instead of `all` if only one profile is
+configured. It checks at most ten oldest outstanding terminal orders per provider,
+using the existing active demo credentials and immutable fill matching service.
+Matched records are skipped; new order submission, cancellation, balance changes,
+P&L inference, live execution and clearing unknown orders are not part of this command.
+It runs even during paper Emergency Stop, because it only reads exchange fills.
+A failed request, old credential generation or remaining backlog is reported for
+review (exit 2), not assumed to have zero fees or zero fills. Persistent oldest
+failures can delay newer entries; promptly review the displayed IDs and reconcile
+individual terminal orders while evidence remains available. A testnet reset or
+unavailable account never authorizes guessed evidence.
+
+Preview on Windows with `./scripts/install-demo-reconciliation-scheduler.ps1 -AdminId ADMIN_ID -Hours 240`.
+Only explicit local `-Register` adds a once-per-hour task for the chosen scope;
+it does not register in CI. Replace ADMIN_ID and verify the local PHP/database,
+demo profiles and flags. This schedule is independent of demo order automation.
+Keep the PC running and check outstanding counts every day of the pilot; exchange
+history retention is limited. Never point it at production accounts.

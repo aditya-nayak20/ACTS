@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
-require __DIR__.'/../private/services/demo_fill_reconciliation.php';
+require __DIR__.'/../private/services/demo_reconciliation_queue.php';
 require __DIR__.'/../private/services/demo_pnl.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
@@ -79,6 +79,19 @@ try {
         $d=$provider==='binance_testnet'?$rows:['retCode'=>0,'result'=>['category'=>'spot','nextPageCursor'=>$mode==='paged'?'next':'','list'=>array_reverse($rows)]];
         return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
     };
+    // The queue selects only pending terminal orders of the current owner/key generation.
+    $mode='missing';$before=$fillCalls;
+    demo_expect(acts_demo_reconciliation_backlog($db,$admin['acts_user_id'],'binance_testnet')['pending']===1&&
+        acts_demo_reconciliation_backlog($db,$user['acts_user_id'],'binance_testnet')['pending']===0,'Queue scope failed.');
+    demo_expect(acts_demo_reconciliation_queue($db,$user,'binance_testnet',$fillFixture)['state']==='DISABLED_OR_DENIED'&&
+        $fillCalls===$before,'Non-admin queue called exchange.');
+    $q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+    demo_expect($q['state']==='REVIEW_REQUIRED'&&$q['attempted']===1&&$q['matched']===0&&$q['remaining']['pending']===1&&
+        $q['submitted_orders']===0&&$fillCalls===$before+1,'Missing fills were dropped by queue.');
+    $mode='normal';$q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+    demo_expect($q['state']==='UP_TO_DATE'&&$q['matched']===1&&$q['remaining']['pending']===0&&!$q['live'],'Queue failed to match fills.');
+    $before=$fillCalls;$q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+    demo_expect($q['state']==='UP_TO_DATE'&&$q['attempted']===0&&$fillCalls===$before,'Matched order was requested again.');
     foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
         $row=DemoExchangeOrder($db,$admin['acts_user_id'],$provider,$intent['client_id']);
         $request=acts_demo_request($provider,'fills',$row,$credentials,1800000000000);
@@ -109,6 +122,27 @@ try {
     demo_expect(acts_demo_pnl_report($db,$user,'binance_testnet')===null,'Unauthorized financial report.');
     $h=acts_demo_gateway($db,$admin,'binance_testnet','history',[],$fixture);
     demo_expect(count($h['orders'])===1&&!$h['live']&&!str_contains(json_encode($h),$credentials['key']),'Demo history leak or live mode.');
+    // Synthetic backlog is transaction-isolated; no real API or persistent test rows.
+    mysqli_begin_transaction($db);
+    try {
+        $owner=$admin['acts_user_id'];$digest=hash('sha256','binance_testnet:'.$credentials['key']);
+        foreach(range(1,13) as $i){
+            $intent=array_replace($bin,['client_id'=>'acts-demo-'.str_pad(dechex(100+$i),24,'0',STR_PAD_LEFT)]);
+            $who=$i===13?$user['acts_user_id']:$owner;
+            $key=$i===12?str_repeat('f',64):$digest;
+            demo_expect(DemoExchangeOrderNew($db,$who,'binance_testnet',$key,$intent),'Could not create queue fixture.');
+            $row=DemoExchangeOrder($db,$who,'binance_testnet',$intent['client_id']);
+            demo_expect(DemoExchangeOrderUpdate($db,$row,['state'=>'TERMINAL','exchange_id'=>'123','exchange_state'=>'FILLED','filled_quantity'=>'0.001']),'Queue terminal fixture failed.');
+        }
+        $mode='normal';$before=$fillCalls;
+        $q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+        demo_expect($q['state']==='REVIEW_REQUIRED'&&$q['attempted']===10&&$q['matched']===10&&$q['other_credential_pending']===1&&
+            $q['remaining']['pending']===2&&$fillCalls===$before+10,'Queue cap or credential isolation failed.');
+        $q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+        demo_expect($q['attempted']===1&&$q['matched']===1&&$q['remaining']['pending']===1&&$q['other_credential_pending']===1,'Queue lost older credential work.');
+        $before=$fillCalls;$q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
+        demo_expect($q['attempted']===0&&$q['state']==='REVIEW_REQUIRED'&&$fillCalls===$before,'Queue called exchange for wrong credential.');
+    } finally {mysqli_rollback($db);}
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";
 } finally {
     if ((int)RiskControl($db,'paper_entries')['status']===1) { RiskControlStat($db,0,$admin['acts_user_id'],1); }
