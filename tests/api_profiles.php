@@ -47,9 +47,9 @@ try {
     $r=acts_coindcx_account_probe(static function(array $request):array {
         api_expect($request['headers'][2]==='X-AUTH-APIKEY: fake-demo-key','Wrong exchange key.');
         api_expect($request['url']==='https://api.coindcx.com/exchange/v1/users/balances','Unexpected endpoint.');
-        return ['status'=>200,'body'=>'[]'];
-    },1800000000000);
-    api_expect($r['state']==='ACCOUNT_CONNECTION_VERIFIED'&&$r['live']===false,'No-order DB probe failed.');
+        return ['status'=>200,'body'=>'[{"currency":"USDT","balance":"0","locked_balance":"0"}]'];
+    },1800000000000,'USDT');
+    api_expect($r['state']==='QUOTE_BALANCE_ROW_VERIFIED'&&$r['live']===false,'No-order DB probe failed.');
     api_expect(acts_api_profile_change($db,$admin,'openrouter','save',$data)&&acts_openrouter_key()===null,'Rotation failed to disable.');
     api_expect(acts_api_profile_change($db,$admin,'coindcx','disable')&&acts_api_credentials('coindcx')===null,'Disable failed.');
     echo "PASS: encrypted DB provider settings, admin control, no fallback and fixture-only connections.\n";

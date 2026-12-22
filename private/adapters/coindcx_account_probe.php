@@ -15,19 +15,28 @@ function acts_coindcx_probe_request(string $key,string $secret,int $now): array
             'X-AUTH-SIGNATURE: '.hash_hmac('sha256',$body,$secret)]];
 }
 
-function acts_coindcx_probe_state(int $status,string $body): string
+/* Validate the complete response before reporting a requested quote's presence.
+   The amounts are discarded, never rounded, summed, or treated as spendable funds. */
+function acts_coindcx_probe_state(int $status,string $body,?string $quote=null): string
 {
+    if ($quote!==null&&!in_array($quote,['INR','USDT'],true)) { return 'INVALID_QUOTE'; }
     if (in_array($status,[401,403],true)) { return 'ACCESS_REJECTED'; }
     if ($status===429) { return 'RATE_LIMITED'; }
     if ($status===0) { return 'CONNECTION_FAILED'; }
     if ($status!==200) { return 'EXCHANGE_UNAVAILABLE'; }
     if (strlen($body)>1048576) { return 'UNVERIFIED_RESPONSE'; }
-    try { $rows=json_decode($body,true,16,JSON_THROW_ON_ERROR); }
+    try { $rows=json_decode($body,false,16,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING); }
     catch (Throwable $e) { return 'UNVERIFIED_RESPONSE'; }
     if (!is_array($rows) || !array_is_list($rows) || count($rows)>10000) { return 'UNVERIFIED_RESPONSE'; }
-    foreach ($rows as $row) {
-        if (!is_array($row) || !is_string($row['currency']??null) ||
+    if ($rows===[]) { return 'EMPTY_BALANCE_RESPONSE'; }
+    $seen=[];
+    foreach ($rows as $item) {
+        if (!$item instanceof stdClass) { return 'UNVERIFIED_RESPONSE'; }
+        $row=(array)$item;
+        if (!is_string($row['currency']??null) ||
             !preg_match('/\A[A-Z0-9._-]{1,24}\z/',$row['currency'])) { return 'UNVERIFIED_RESPONSE'; }
+        if (isset($seen[$row['currency']])) { return 'UNVERIFIED_RESPONSE'; }
+        $seen[$row['currency']]=true;
         foreach (['balance','locked_balance'] as $name) {
             $value=$row[$name]??null;
             $valid=is_int($value) && $value>=0 || is_float($value) && is_finite($value) && $value>=0 ||
@@ -35,12 +44,13 @@ function acts_coindcx_probe_state(int $status,string $body): string
             if (!$valid) { return 'UNVERIFIED_RESPONSE'; }
         }
     }
-    return 'ACCOUNT_CONNECTION_VERIFIED';
+    return $quote===null?'ACCOUNT_CONNECTION_VERIFIED':(isset($seen[$quote])?'QUOTE_BALANCE_ROW_VERIFIED':'QUOTE_BALANCE_ROW_MISSING');
 }
 
-function acts_coindcx_account_probe(?callable $fixture=null,?int $fixtureNow=null): array
+function acts_coindcx_account_probe(?callable $fixture=null,?int $fixtureNow=null,?string $quote=null): array
 {
     $result=static fn(string $state,bool $requested=false): array=>['state'=>$state,'requested'=>$requested,'live'=>false];
+    if ($quote!==null&&!in_array($quote,['INR','USDT'],true)) { return $result('INVALID_QUOTE'); }
     if (PHP_SAPI!=='cli' || !in_array(getenv('ACTS_ENV'),['local','test'],true) ||
         (($fixture!==null || $fixtureNow!==null) && getenv('ACTS_ENV')!=='test') ||
         getenv('ACTS_ENABLE_COINDCX_ACCOUNT_PROBE')!=='1') { return $result('PROBE_DISABLED'); }
@@ -53,7 +63,10 @@ function acts_coindcx_account_probe(?callable $fixture=null,?int $fixtureNow=nul
     catch (InvalidArgumentException $e) { return $result('KEY_INVALID'); }
     if ($fixture!==null) {
         $reply=$fixture($request);
-        return $result(acts_coindcx_probe_state($reply['status'],$reply['body']),true);
+        if (!is_array($reply)||!is_int($reply['status']??null)||!is_string($reply['body']??null)) {
+            return $result('UNVERIFIED_RESPONSE',true);
+        }
+        return $result(acts_coindcx_probe_state($reply['status'],$reply['body'],$quote),true);
     }
     if (!extension_loaded('curl')) { return $result('CURL_MISSING'); }
     $h=curl_init($request['url']);
@@ -70,7 +83,7 @@ function acts_coindcx_account_probe(?callable $fixture=null,?int $fixtureNow=nul
             }]);
         if (!$ok) { return $result('CONNECTION_FAILED'); }
         if (curl_exec($h)===false) { return $result('CONNECTION_FAILED',true); }
-        return $result(acts_coindcx_probe_state((int)curl_getinfo($h,CURLINFO_RESPONSE_CODE),$response),true);
+        return $result(acts_coindcx_probe_state((int)curl_getinfo($h,CURLINFO_RESPONSE_CODE),$response,$quote),true);
     } catch (Throwable $e) { return $result('CONNECTION_FAILED',true); }
     finally { curl_close($h); }
 }

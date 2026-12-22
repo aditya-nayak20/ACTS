@@ -679,3 +679,17 @@ reported as exceeding the bounded review limit (100 intents, 1,000 events).
 The check is read-only and reports counts, not account data or credentials.
 An empty or consistent fixture journal does not prove exchange execution or
 permit resubmitting, clearing or enabling a real order. Live remains OFF.
+
+### CoinDCX INR / USDT read-only balance verification
+
+Using the same private local credentials and opt-in account-probe flag, run
+`php scripts/check-coindcx-account.php --verify-quote INR` or
+`php scripts/check-coindcx-account.php --verify-quote USDT`. The fixed signed
+balance endpoint returns the account's asset rows. ACTS validates all rows,
+rejects duplicates, malformed and empty responses, and reports only whether
+the selected quote row is present and structurally valid. Zero balance can
+still have a valid row; this is not spendable-funds or account ownership proof,
+and does not verify open orders, trading permissions, or safety. No amounts,
+credentials, or raw response are printed, stored, or used for trading.
+No real orders or live enable are possible. Actual private account testing
+requires the user's local IP-bound credentials.

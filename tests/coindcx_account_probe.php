@@ -21,4 +21,20 @@ foreach ([[401,'{}','ACCESS_REJECTED'],[429,'{}','RATE_LIMITED'],[0,'','CONNECTI
     [200,'[{"currency":"BTC","balance":"bad","locked_balance":0}]','UNVERIFIED_RESPONSE']] as [$code,$body,$expected]) {
     probe_expect(acts_coindcx_probe_state($code,$body)===$expected,'Wrong response classification.');
 }
+$both='[{"currency":"INR","balance":"0.00000000","locked_balance":"0"},{"currency":"USDT","balance":1.167,"locked_balance":2.1}]';
+foreach(['INR','USDT'] as $quote){
+    $reply=acts_coindcx_account_probe(static fn(array $request):array=>['status'=>200,'body'=>$both],1800000000000,$quote);
+    probe_expect($reply===['state'=>'QUOTE_BALANCE_ROW_VERIFIED','requested'=>true,'live'=>false],'Quote result leaked data or was not verified.');
+}
+probe_expect(acts_coindcx_account_probe($fixture,1800000000000,'USDT')['state']==='QUOTE_BALANCE_ROW_MISSING','Missing quote assumed available.');
+probe_expect(acts_coindcx_account_probe($fixture,1800000000000,'BTC')===['state'=>'INVALID_QUOTE','requested'=>false,'live'=>false],'Invalid quote used transport.');
+foreach(['{}','{"0":{"currency":"INR","balance":0,"locked_balance":0}}','[[]]',
+    '[{"currency":"INR","balance":0,"locked_balance":0},{"currency":"INR","balance":1,"locked_balance":0}]',
+    '[{"currency":"INR","balance":0,"locked_balance":0},{"currency":"USDT","balance":-1,"locked_balance":0}]',
+    '[{"currency":"USDT","balance":0,"locked_balance":1e999}]'] as $bad){
+    probe_expect(acts_coindcx_probe_state(200,$bad,'INR')==='UNVERIFIED_RESPONSE','Malformed full balance response accepted.');
+}
+probe_expect(acts_coindcx_probe_state(200,'[]','INR')==='EMPTY_BALANCE_RESPONSE','Empty evidence passed.');
+probe_expect(acts_coindcx_account_probe(null,null,'INR')['state']==='PROBE_DISABLED','Quote mode used real transport in tests.');
+probe_expect(acts_coindcx_account_probe(static fn(array $request):array=>['status'=>'200','body'=>$both],1800000000000,'INR')['state']==='UNVERIFIED_RESPONSE','Malformed fixture accepted.');
 echo "PASS: CoinDCX account probe fixed endpoint, signed timestamp, opt-in and redacted results; no real calls.\n";
