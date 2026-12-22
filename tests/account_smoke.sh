@@ -276,6 +276,13 @@ curl --fail --silent --cookie "$work/c" "$demo_queue" >"$work/demo-queue"
 grep -Fq 'Terminal orders awaiting verified fills: 0' "$work/demo-queue"
 grep -Fq 'Recorded opening baselines: 0' "$work/demo-queue"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=order "$demo_queue")" == 405 ]]
+demo_pilot=http://127.0.0.1:8092/demo-pilot.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pilot")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pilot")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$demo_pilot" >"$work/demo-pilot"
+grep -Fq 'Demo Pilot Evidence' "$work/demo-pilot"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$demo_pilot?plan=999999")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$demo_pilot")" == 405 ]]
 demo_pnl=http://127.0.0.1:8092/demo-pnl.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pnl")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pnl")" == 403 ]]

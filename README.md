@@ -630,3 +630,25 @@ unchanged; real trading stays OFF.
 
 Official account field references: [Binance Spot Account](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints#account-information-user_data),
 [Bybit Wallet Balance](https://bybit-exchange.github.io/docs/v5/account/wallet-balance).
+
+### External demo 15-day pilot evidence
+
+Demo Exchanges → **15-day demo pilot evidence** shows the last 15 complete
+UTC days for each owned saved demo plan. The existing scheduler's `tick` and
+`tick-all` commands now write a run-start evidence record before evaluating
+the plan and record the terminal outcome whenever possible. A start-write
+failure blocks evaluation; a completion-write failure or interrupted worker
+leaves an incomplete record and does not justify retrying an order. Existing
+order journal and same-candle guards are unchanged.
+
+The dashboard counts distinct started and finished UTC minutes (duplicates
+cannot inflate coverage), missing finished minutes out of 1,440, incomplete
+runs, request and status-recovery runs, no-signal results, acknowledged virtual
+orders and other/review outcomes. Current-day/most recent records are visible
+separately. Counts are per plan, include activity across configuration versions
+of that plan, and are diagnostic only: an acknowledged order is not a fill,
+completed checks can be blocked, off-hours count as missing, and no count is
+proof of continuous uptime, real profitability or permission for live trading.
+Prior unscheduled runs are not backfilled. No actual scheduler is installed
+by this feature; register and verify it on your own PC after configuring the
+demo profiles. This report performs no trading or external API calls.

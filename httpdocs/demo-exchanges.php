@@ -35,7 +35,7 @@ function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT
 <p>Recorded opening baselines: <?=exchange_html(count($baselines))?> (latest 100)</p>
 <ul><?php foreach($baselines as $b): ?><li><?=exchange_html($b['provider'])?> — <?=exchange_html($b['created'])?> UTC</li><?php endforeach; ?></ul>
 <p>Run <code>php scripts/demo-wallet-reconciliation.php check PROVIDER ADMIN_ID</code> locally. Read the setup guide for baseline capture; mismatches require review, never an automatic balance adjustment.</p></section>
-<section><h2>External demo automatic plans</h2><p><a href="demo-pairs.php">Manage dynamic pair ON/OFF settings</a> · <a href="demo-chart.php">Saved pair candlestick chart</a> · <a href="demo-pnl.php">Virtual realized profit/loss</a></p>
+<section><h2>External demo automatic plans</h2><p><a href="demo-pairs.php">Manage dynamic pair ON/OFF settings</a> · <a href="demo-chart.php">Saved pair candlestick chart</a> · <a href="demo-pnl.php">Virtual realized profit/loss</a> · <a href="demo-pilot.php">15-day demo pilot evidence</a></p>
 <div class="table-scroll"><table><thead><tr><th>ID</th><th>Provider</th><th>Pair</th><th>Strategy ID</th><th>Quantity</th><th>Daily max</th><th>Enabled</th></tr></thead><tbody>
 <?php foreach ($plans as $plan): ?><tr><?php foreach (['id','provider','symbol','strategy_id','quantity','max_daily_attempts','status'] as $col): ?><td><?=exchange_html($plan[$col])?></td><?php endforeach; ?></tr><?php endforeach; ?>
 </tbody></table></div><?php if (!$plans): ?><p>No automatic demo plans configured.</p><?php endif; ?></section>

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
-require __DIR__.'/../private/services/demo_auto.php';
+require __DIR__.'/../private/services/demo_pilot.php';
 require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
@@ -70,29 +70,46 @@ try {
                 'qty'=>$intent['quantity'],'price'=>$intent['limit_price'],'cumExecQty'=>$intent['quantity'],'orderType'=>'Limit','side'=>'Buy','orderStatus'=>'Filled']]]]; }
         return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
     };
-    auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plans['bybit_demo']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP'&&$calls===[],'Stopped demo auto sent request.');
+    auto_demo_expect(acts_demo_auto_tick_logged($db,$session,(int)$plans['bybit_demo']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP'&&$calls===[],'Stopped demo auto sent request.');
     auto_demo_expect(RiskControlStat($db,1,$owner,0),'Resume fixture failed.');
     foreach($plans as $provider=>$plan){
         $id=(int)$plan['id'];
         $invalid=static fn():array=>['status'=>200,'body'=>'[]'];
-        auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$invalid,$order,$now)['state']==='MARKET_UNVERIFIED','Invalid feed accepted.');
-        $r=acts_demo_auto_tick($db,$session,$id,$market,$order,$now);
+        auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$invalid,$order,$now)['state']==='MARKET_UNVERIFIED','Invalid feed accepted.');
+        $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS'&&!$r['live'],'Automatic demo submit failed.');
-        $r=acts_demo_auto_tick($db,$session,$id,$market,$order,$now);
+        $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed.');
         $before=count($calls);
-        auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='DUPLICATE_CANDLE'&&count($calls)===$before,'Same candle re-submitted.');
+        auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now)['state']==='DUPLICATE_CANDLE'&&count($calls)===$before,'Same candle re-submitted.');
     }
     $now+=60000;
     foreach($plans as $provider=>$plan) {
-        auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plan['id'],$market,$order,$now)['state']==='DAILY_ATTEMPT_LIMIT','Daily attempt limit failed.');
+        auto_demo_expect(acts_demo_auto_tick_logged($db,$session,(int)$plan['id'],$market,$order,$now)['state']==='DAILY_ATTEMPT_LIMIT','Daily attempt limit failed.');
     }
     $id=(int)$plans['bybit_demo']['id'];
-    auto_demo_expect(DemoAutoPlanStat($db,$id,$owner,0)&&acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='PLAN_DISABLED','Disabled plan ran.');
+    auto_demo_expect(DemoAutoPlanStat($db,$id,$owner,0)&&acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now)['state']==='PLAN_DISABLED','Disabled plan ran.');
     auto_demo_expect(acts_demo_market_candles('binance_testnet','BTCUSDT',$market('binance_testnet','BTCUSDT'),$now+300000)===null,'Stale candle accepted.');
     auto_demo_expect(RiskControlStat($db,0,$owner,1),'Stop fixture failed.');
-    auto_demo_expect(acts_demo_auto_tick($db,$session,(int)$plans['binance_testnet']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP','Emergency stop not enforced.');
-    putenv('ACTS_ENABLE_DEMO_AUTOMATION');auto_demo_expect(acts_demo_auto_tick($db,$session,$id,$market,$order,$now)['state']==='AUTO_DISABLED','Flag off not enforced.');
+    auto_demo_expect(acts_demo_auto_tick_logged($db,$session,(int)$plans['binance_testnet']['id'],$market,$order,$now)['state']==='EMERGENCY_STOP','Emergency stop not enforced.');
+    putenv('ACTS_ENABLE_DEMO_AUTOMATION');auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now)['state']==='AUTO_DISABLED','Flag off not enforced.');
+    // Move only this disposable fixture's run timestamps to a previous UTC minute.
+    $planId=(int)$plans['binance_testnet']['id'];$day=intdiv(time(),86400)*86400-86400;$minute=$day+60;
+    $count=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_pilot_run WHERE user=? AND plan_id=? AND status=4',[$owner,$planId]))[0];
+    auto_demo_expect($count>=5,'Scheduler did not persist run evidence.');
+    mysqli_execute_query($db,'UPDATE app_demo_pilot_run SET created_at=?,created=FROM_UNIXTIME(?) WHERE user=? AND plan_id=?',[$minute,$minute,$owner,$planId]);
+    $interrupted=DemoPilotRunNew($db,$owner,DemoAutoPlan($db,$planId));
+    auto_demo_expect($interrupted>0,'Interrupted run fixture failed.');
+    mysqli_execute_query($db,'UPDATE app_demo_pilot_run SET created_at=?,created=FROM_UNIXTIME(?) WHERE id=? AND user=?',[$minute+60,$minute+60,$interrupted,$owner]);
+    $r=acts_demo_pilot_report($db,$session,$planId,2);
+    auto_demo_expect($r!==null&&count($r['daily'])===2&&!$r['live']&&!$r['proves_uptime']&&
+        $r['daily'][0]['finished_minutes']===0&&$r['daily'][0]['missing_finished_minutes']===1440&&
+        $r['daily'][1]['started_minutes']===2&&$r['daily'][1]['finished_minutes']===1&&
+        $r['daily'][1]['missing_finished_minutes']===1439&&$r['daily'][1]['incomplete_runs']===1&&
+        $r['daily'][1]['acknowledged_runs']===1&&$r['daily'][1]['recovery_runs']===1&&$r['daily'][1]['review_runs']>=2,
+        'Pilot coverage inflated by duplicate/incomplete minutes or lost outcomes.');
+    auto_demo_expect(acts_demo_pilot_report($db,['acts_user_id'=>$owner+1000000],$planId)===null,'Cross-owner pilot evidence exposed.');
+    auto_demo_expect(!DemoPilotRunUpdate($db,$owner+1,$interrupted,'NO_SIGNAL',false,false),'Cross-owner pilot completion accepted.');
     echo "PASS: approved provider auto signals, one order per candle, status-only recovery, daily caps, opt-out and Emergency Stop.\n";
 } finally {
     if ((int)RiskControl($db,'paper_entries')['status']===1) { RiskControlStat($db,0,$owner,1); }
