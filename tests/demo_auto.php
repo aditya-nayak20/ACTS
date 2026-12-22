@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
-require __DIR__.'/../private/services/demo_pilot.php';
+require __DIR__.'/../private/services/demo_readiness.php';
 require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
@@ -49,6 +49,17 @@ try {
         (int)DemoAutoPlan($db,$id)['status']===0&&DemoAutoPlan($db,$id)['quantity']==='0.002'&&count(DemoAutoPlans($db,$owner,true))===2,
         'Updating pair did not save OFF or changed active list.');
 
+    $ready=acts_demo_readiness($db,$session);
+    auto_demo_expect($ready!==null&&$ready['enabled_plan_count']===2&&$ready['external_requests']===0&&
+        !$ready['actual_account_connection_verified']&&!$ready['actual_scheduler_verified']&&!$ready['live'],'Local readiness claimed actual connection.');
+    foreach($ready['provider_reports'] as $r){
+        auto_demo_expect($r['state']==='LOCAL_CHECKS_PENDING'&&$r['profile']==='PROFILE_DECRYPTED_LOCAL_ONLY'&&
+            !$r['opening_baseline_valid']&&$r['enabled_plans']===1&&$r['plans'][0]['configuration_valid']&&
+            in_array('CURRENT_ACCOUNT_OPENING_BASELINE_REQUIRED',$r['blockers'],true),'Local readiness missed baseline or enabled plan.');
+    }
+    auto_demo_expect(!str_contains(json_encode($ready),$creds['key'])&&!str_contains(json_encode($ready),$creds['secret'])&&
+        !str_contains(json_encode($ready),hash('sha256','binance_testnet:'.$creds['key'])),'Readiness leaked private profile evidence.');
+    auto_demo_expect(acts_demo_readiness($db,['acts_user_id'=>$owner+1000000])===null,'Unauthorized readiness access accepted.');
     $calls=[];$price=['49800.00','49900.00','50000.00'];
     $market=static function(string $provider,string $symbol)use(&$now,&$price):array {
         $bars=[];

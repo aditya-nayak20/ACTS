@@ -652,3 +652,19 @@ proof of continuous uptime, real profitability or permission for live trading.
 Prior unscheduled runs are not backfilled. No actual scheduler is installed
 by this feature; register and verify it on your own PC after configuring the
 demo profiles. This report performs no trading or external API calls.
+
+### External demo local readiness checklist
+
+Demo Exchanges → **Demo Trading Readiness** (or
+`php scripts/check-demo-readiness.php ADMIN_ID` in the local CLI) displays
+current process flags, paper pause state, USDT risk configuration and each
+sandbox provider's encrypted-profile readability, key-bound immutable wallet
+baseline, enabled strategy plans, outstanding order/fill evidence and last
+recorded pilot activity. Checks are read-only, omit keys, digests, balances and
+real account information, and never make a network request. The CLI exits 0
+if at least one provider passes local checks, 2 if review is needed, 1 if
+unavailable, or 64 for invalid invocation. The other provider's blockers
+remain visible. Local checks passing is not proof of remote account connectivity,
+actual balances, order filters, running scheduler, virtual fills or performance.
+Do not change the paper stop just to get a green report. Verify on the actual
+local PC and complete the 10–15 day demo pilot before separate live review.

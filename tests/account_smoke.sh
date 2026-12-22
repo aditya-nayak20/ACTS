@@ -276,6 +276,13 @@ curl --fail --silent --cookie "$work/c" "$demo_queue" >"$work/demo-queue"
 grep -Fq 'Terminal orders awaiting verified fills: 0' "$work/demo-queue"
 grep -Fq 'Recorded opening baselines: 0' "$work/demo-queue"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=order "$demo_queue")" == 405 ]]
+demo_ready=http://127.0.0.1:8092/demo-readiness.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_ready")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_ready")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$demo_ready" >"$work/demo-ready"
+grep -Fq 'Demo Trading Readiness' "$work/demo-ready"
+grep -Fq 'LOCAL_CHECKS_PENDING' "$work/demo-ready"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$demo_ready")" == 405 ]]
 demo_pilot=http://127.0.0.1:8092/demo-pilot.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pilot")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pilot")" == 403 ]]

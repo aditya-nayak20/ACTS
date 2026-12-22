@@ -23,7 +23,7 @@ function exchange_html(mixed $v):string { return htmlspecialchars((string)$v,ENT
 <title>ACTS Demo Exchanges</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"></head>
 <body><main class="market-chart"><p class="badge">VIRTUAL FUNDS ONLY · LIVE OFF</p><h1>Demo exchanges</h1>
 <p>CoinDCX local paper simulator is separate. These two sandbox accounts have independent virtual balances and histories. Orders do not modify the local paper wallet.</p>
-<p>Local admin ID: <?=exchange_html($owner)?> · <a href="api-settings.php">Encrypted demo API settings</a> · <a href="paper-dashboard.php">Paper dashboard</a></p>
+<p>Local admin ID: <?=exchange_html($owner)?> · <a href="api-settings.php">Encrypted demo API settings</a> · <a href="demo-readiness.php">Demo Trading Readiness</a> · <a href="paper-dashboard.php">Paper dashboard</a></p>
 <p>Actual account connection is not verified until you run the demo CLI connection check. Submit/cancel are explicit CLI-only actions; Automatic demo plans are separately opt-in, with an approved USDT strategy, explicit quantity, bounded attempts, and sandbox-only flags.</p>
 <?php foreach (['bybit_demo'=>'Bybit Demo Spot','binance_testnet'=>'Binance Spot Testnet'] as $provider=>$label): ?>
 <section><h2><?=exchange_html($label)?></h2><p>Profile: <?=(int)($profiles[$provider]??0)===1?'Enabled, connection unverified':'Off or not configured'?></p>
