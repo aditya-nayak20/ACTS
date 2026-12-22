@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/services/demo_fill_reconciliation.php';
+require __DIR__.'/../private/services/demo_pnl.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -99,6 +100,13 @@ try {
     $e=acts_demo_fill_evidence('binance_testnet',$sell,$sellReply);
     demo_expect($e!==null&&$e['quote_total']==='51.00000000'&&$e['fees']['BNB']==='0.00500000','Sell fill or independent fee asset mismatch.');
     $sellTrades[0]['isBuyer']=true;demo_expect(acts_demo_fill_evidence('binance_testnet',$sell,['status'=>200,'body'=>json_encode($sellTrades)])===null,'Wrong side accepted.');
+    foreach(['binance_testnet','bybit_demo'] as $provider){
+        $report=acts_demo_pnl_report($db,$admin,$provider);
+        demo_expect($report!==null&&count($report['groups'])===1&&$report['groups'][0]['state']==='MATCHED_ACTS_FILLS_ONLY'&&
+            $report['groups'][0]['open_quantity']==='0.00099900'&&$report['groups'][0]['open_cost']==='49.61000000'&&
+            $report['groups'][0]['realized_pnl']==='0.00000000','Database matched fill report mismatch.');
+    }
+    demo_expect(acts_demo_pnl_report($db,$user,'binance_testnet')===null,'Unauthorized financial report.');
     $h=acts_demo_gateway($db,$admin,'binance_testnet','history',[],$fixture);
     demo_expect(count($h['orders'])===1&&!$h['live']&&!str_contains(json_encode($h),$credentials['key']),'Demo history leak or live mode.');
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";

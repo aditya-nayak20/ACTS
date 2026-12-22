@@ -557,3 +557,16 @@ Incomplete/paged, duplicate, conflicting or unsupported evidence is rejected;
 no inferred fee conversion. Exact matched fills and fee totals are persisted
 immutably and shown in Demo Exchanges. P&L and account-balance reconciliation
 remain separate. No real-money functionality or new order is enabled by this check.
+
+### Demo realized P&L report
+
+Demo Exchanges → Virtual realized profit/loss calculates historical
+ACTS-recorded, terminal matched virtual executions separately per provider,
+account-key group and USDT pair. Weighted-average acquisition cost includes
+quote fees; base fees reduce acquired quantity or increase disposed quantity.
+Partial disposal cost is allocated in exact 8-decimal quote units, rounded
+down, with the remaining cost retained. Missing/conflicting records, an
+insufficient tracked opening position, unvalued third-asset fees or excessive
+history result in review rather than a misleading P&L. This does not reconcile
+actual demo account balances, external trading, pre-existing holdings,
+transfers or exchange resets. No actual trades are sent.

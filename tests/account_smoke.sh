@@ -269,6 +269,12 @@ grep -Fq 'PUBLIC EXCHANGE FILTERS ONLY' "$work/live-market"
 market_token="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live-market" | head -1)"
 curl --fail --silent --cookie "$work/c" --data "csrf=$market_token&pair=I-BTC_INR&quantity=0.001&price=1000" "$live_market" >"$work/live-market-result"
 grep -Fq 'PUBLIC_FILTERS_UNVERIFIED' "$work/live-market-result"
+demo_pnl=http://127.0.0.1:8092/demo-pnl.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pnl")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pnl")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$demo_pnl" >"$work/demo-pnl"
+grep -Fq 'Demo realized profit/loss' "$work/demo-pnl"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=order "$demo_pnl")" == 405 ]]
 php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'
