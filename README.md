@@ -693,3 +693,17 @@ and does not verify open orders, trading permissions, or safety. No amounts,
 credentials, or raw response are printed, stored, or used for trading.
 No real orders or live enable are possible. Actual private account testing
 requires the user's local IP-bound credentials.
+
+### Existing CoinDCX spot order status (read-only)
+
+With the private local CoinDCX credentials, set `ACTS_ENV=local` and
+`ACTS_ENABLE_COINDCX_STATUS_PROBE=1`. Only if you already have an order,
+run `php scripts/check-coindcx-order-status.php --check-existing NUMERIC_ID MARKET buy|sell`
+with its existing numeric ID, INR/USDT pair and side. Do not create a real
+order just to test this feature. The signed [CoinDCX order-status endpoint](https://docs.coindcx.com/#order-status)
+is fixed. ACTS checks response identity, limit-order type, known status and
+timestamp structure, returns a redacted status, and always requires review.
+No quantity, fill, fee or ledger evidence is verified or stored. Missing or
+rejected responses do not authorize retry. No create/cancel endpoint or
+automatic scheduling is added; live mode stays OFF. Test fixtures never
+contact the exchange.

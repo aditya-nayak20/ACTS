@@ -50,6 +50,7 @@ jobs:
           php tests/market_data.php
           php tests/demo_chart.php
           php tests/coindcx_account_probe.php
+          php tests/coindcx_order_status_probe.php
           php tests/live_order_contract.php
           php tests/live_order_preview.php
           php tests/live_spot_filter.php
