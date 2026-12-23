@@ -52,6 +52,7 @@ jobs:
           php tests/coindcx_account_probe.php
           php tests/coindcx_order_status_probe.php
           php tests/coindcx_trade_history_probe.php
+          php tests/coindcx_active_orders_probe.php
           php tests/live_order_contract.php
           php tests/live_order_preview.php
           php tests/live_spot_filter.php

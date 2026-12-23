@@ -724,3 +724,17 @@ establish the fee denomination; no totals are calculated, no complete fill
 or balance reconciliation is asserted, and no amounts or keys are persisted.
 This diagnostic always exits with review required after a probe; it is not
 authorization to retry, cancel, or submit an order. Live remains OFF.
+
+### CoinDCX open-order count diagnostic (one market)
+
+With privately configured CoinDCX credentials, set `ACTS_ENV=local` and
+explicitly opt in using `ACTS_ENABLE_COINDCX_ACTIVE_PROBE=1`. Run
+`php scripts/check-coindcx-active-orders.php --check-market BTCINR`
+(or the intended INR/USDT spot market). It reads only the fixed signed
+[active-orders count endpoint](https://docs.coindcx.com/#active-orders-count),
+requesting open and partially filled statuses without a side filter.
+The response contains a reported count, not matching order identities.
+Zero does not verify the whole account, other markets or statuses, locked
+balances or concurrent changes. Every result requires review; errors cannot
+be treated as zero. No balances, keys or raw exchange data are persisted.
+No order may be submitted, cancelled or retried. Live trading stays OFF.
