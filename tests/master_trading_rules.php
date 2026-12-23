@@ -25,6 +25,27 @@ $a=acts_master_market_analysis($s,2,50);
 master_expect($a['state']==='ANALYSIS_ONLY'&&$a['metrics']['trend']==='UPTREND'&&$a['metrics']['simple_atr']===3.0&&
     $a['metrics']['prior_range_low']===99.0&&$a['metrics']['prior_range_high']===103.0&&
     $a['execution_allowed']===false&&$a['live']===false,'Incorrect preview or unsafe output.');
+master_expect(abs($a['metrics']['bollinger_middle']-103.0)<0.000001 && $a['metrics']['bollinger_upper']===105.0 &&
+    $a['metrics']['bollinger_lower']===101.0&&$a['metrics']['rolling_candle_vwap']===103.0&&
+    $a['metrics']['macd_12_26']===null,'Bollinger, VWAP or short MACD history mismatch.');
+$flat=$s;$flat['candles']=[];
+for ($i=0;$i<35;$i++) {
+    $flat['candles'][]=['open_time_ms'=>$now-(35-$i)*60000,'open'=>'100','high'=>'100',
+        'low'=>'100','close'=>'100','volume'=>'0'];
+}
+$b=acts_master_market_analysis($flat,34,50);
+master_expect($b['metrics']['rolling_candle_vwap']===null&&abs($b['metrics']['macd_12_26'])<0.000001&&
+    abs($b['metrics']['macd_signal_9'])<0.000001&&abs($b['metrics']['macd_histogram'])<0.000001&&
+    $b['metrics']['bollinger_middle']===100.0&&$b['metrics']['bollinger_upper']===100.0&&
+    $b['execution_allowed']===false,'Flat indicator data or missing volume mishandled.');
+$linear=$flat;
+foreach ($linear['candles'] as $i=>&$bar) {
+    foreach (['open','high','low','close'] as $key) { $bar[$key]=(string)(100+$i); }
+}
+unset($bar);
+$b=acts_master_market_analysis($linear,34,50);
+master_expect(abs($b['metrics']['macd_12_26']-7.0)<0.000001&&abs($b['metrics']['macd_signal_9']-7.0)<0.000001,
+    'Linear sequence MACD mismatch.');
 master_expect(acts_master_market_analysis($s,2,500)['metrics']['trend']==='SIDEWAYS','Input threshold ignored.');
 $down=$s;
 foreach ([104,102,100] as $i=>$close) {

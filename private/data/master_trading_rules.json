@@ -105,8 +105,8 @@
         {
           "id": 16,
           "title": "MACD Indicator का विश्लेषण करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "preview",
+          "evidence": "private/services/master_technical_analysis.php"
         },
         {
           "id": 17,
@@ -117,14 +117,14 @@
         {
           "id": 18,
           "title": "VWAP का विश्लेषण करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "preview",
+          "evidence": "private/services/master_technical_analysis.php"
         },
         {
           "id": 19,
           "title": "Bollinger Bands का विश्लेषण करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "preview",
+          "evidence": "private/services/master_technical_analysis.php"
         },
         {
           "id": 20,

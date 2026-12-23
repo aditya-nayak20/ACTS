@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/market_chart.php';
+require_once __DIR__.'/master_technical_analysis.php';
 
 /* Descriptive research only. Display floats never enter an order, wallet or risk check.
  * Snapshot must come from the authenticated stored-candle reader. */
@@ -47,6 +48,6 @@ function acts_master_market_analysis(array $snapshot,int $period,int $trendBps):
         'simple_atr'=>$atr,'atr_pct'=>100*$atr/$last['close'],
         'last_candle'=>$last['close']>$last['open']?'UP_BODY':($last['close']<$last['open']?'DOWN_BODY':'FLAT_BODY'),
         'latest_closed_ms'=>$last['open_time_ms'],
-    ];
+    ]+acts_master_technical_indicators($verified,$period);
     return $out;
 }

@@ -45,3 +45,16 @@ known up/down/sideways calculations, true range, rejection cases and the
 non-executing result. `tests/account_smoke.sh` checks the real page permissions,
 GET-only behavior, missing history and invalid input handling. Local setup,
 actual demo trading and continuous pilot verification are separate.
+
+### Additional technical preview
+
+Rules 16, 18 and 19 now have read-only indicator calculations: MACD with
+12/26-period SMA-seeded EMAs and a 9-period signal (minimum 34 closed candles),
+rolling volume-weighted typical candle price (unavailable for zero volume),
+and Bollinger bands using the selected period and two population standard
+deviations. These display-only approximations are not trading signals. Tests
+cover flat and linear histories, insufficient MACD data and zero volume.
+
+The [rule folder](../rule/README.md) contains one note per category with every
+original numbered requirement, its current conservative development status
+and pointers to the relevant code.
