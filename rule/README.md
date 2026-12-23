@@ -19,3 +19,8 @@ Live OFF; default paper/demo. ये notes हैं, active policy नहीं
 13. [Performance and Learning Rules](13_performance_and_learning_rules.md) — Rules 141–150
 
 [Implementation roadmap](../docs/MASTER_TRADING_RULES.md) · [Machine-readable catalog](../private/data/master_trading_rules.json)
+
+## Human Expert Trading Rulebook (separate reference)
+
+- [Human Expert Trading Rulebook](HUMAN_EXPERT_TRADING_RULEBOOK.md) — HTR-001–HTR-140, 14 categories, timeframe and indicator lists, 34-step human decision workflow and final master rules.
+- The 150 automated-rule inventory remains separate. Human reference rules are not certified implementation, trade signals or active policies. Spot paper/demo only; real-money trading remains OFF.
