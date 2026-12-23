@@ -95,7 +95,7 @@ function acts_paper_simulate($db, array $session, int $strategy, string $side, i
         if ($risk['decision'] !== 'PAPER_CHECKS_PASSED') {
             mysqli_rollback($db); return $deny($risk['reason']);
         }
-        $accountReason=acts_account_paper_gate($db,$owner,'INR',$side==='buy' ? $cost : -$cost,$fee);
+        $accountReason=acts_account_paper_gate($db,$owner,'INR',$side==='buy' ? $cost : -$cost,$fee,$side==='buy');
         if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
         $deltaCash = $side === 'buy' ? -$cost-$fee : $cost-$fee;
         $deltaUnits = $side === 'buy' ? $units : -$units;

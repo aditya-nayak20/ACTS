@@ -268,6 +268,17 @@ function acts_verify_migration($db, int $step): bool
             && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='app_demo_exchange_order' AND INDEX_NAME='ix_demo_exchange_owner'")==3;
     }
+    if ($step===53) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_paper_risk_rule'
+            AND COLUMN_NAME IN ('account_weekly_loss_minor','account_monthly_loss_minor')
+            AND COLUMN_TYPE='int unsigned' AND IS_NULLABLE='NO'")===2;
+    }
+    if ($step===54) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM app_paper_risk_rule WHERE
+            account_weekly_loss_minor<account_daily_loss_minor OR account_monthly_loss_minor<account_weekly_loss_minor OR
+            account_weekly_loss_minor=0 OR account_monthly_loss_minor=0")===0;
+    }
     if ($step===52) {
         return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='app_demo_pilot_run' AND INDEX_NAME='ix_demo_pilot_scope' AND COLUMN_NAME IN ('user','plan_id','created_at')")===3;
@@ -339,7 +350,7 @@ try {
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
         '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
-        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql','20261221_049_create_live_risk_plan.sql','20261221_050_create_demo_fill_reconciliation.sql','20261222_051_create_demo_wallet_baseline.sql','20261222_052_create_demo_pilot_run.sql'];
+        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql','20261221_049_create_live_risk_plan.sql','20261221_050_create_demo_fill_reconciliation.sql','20261222_051_create_demo_wallet_baseline.sql','20261222_052_create_demo_pilot_run.sql','20261223_053_add_paper_period_caps.sql','20261223_054_seed_paper_period_caps.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -459,6 +470,15 @@ try {
             throw new RuntimeException('Unrecorded risk settings exist. Inspect before retrying.');
         }
         if ($i===45 && acts_verify_migration($db,46)) { throw new RuntimeException('Unrecorded demo API profile change exists.'); }
+        if ($i===52 && (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_paper_risk_rule'
+            AND COLUMN_NAME IN ('account_weekly_loss_minor','account_monthly_loss_minor')")!==0) {
+            throw new RuntimeException('Unrecorded paper period caps exist. Inspect before retrying.');
+        }
+        if ($i===53 && (int)acts_scalar($db,"SELECT COUNT(*) FROM app_paper_risk_rule
+            WHERE account_weekly_loss_minor<>0 OR account_monthly_loss_minor<>0")!==0) {
+            throw new RuntimeException('Unrecorded paper period cap values exist. Inspect before retrying.');
+        }
         acts_start_record($db, $key, $sha);
         mysqli_query($db, $sql);
         if (!acts_verify_migration($db, $i + 1)) {

@@ -309,14 +309,14 @@
         {
           "id": 47,
           "title": "Weekly Loss Limit निर्धारित करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "foundation",
+          "evidence": "private/services/account_paper_risk.php; private/services/paper_risk_rules.php"
         },
         {
           "id": 48,
           "title": "Monthly Loss Limit निर्धारित करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "foundation",
+          "evidence": "private/services/account_paper_risk.php; private/services/paper_risk_rules.php"
         },
         {
           "id": 49,

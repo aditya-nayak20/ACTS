@@ -781,3 +781,25 @@ analysis methods to paper decisions. Derivatives-only rules are out of scope
 for spot; review and learning are manual rather than self-modifying AI.
 
 See [Master Rules implementation roadmap](docs/MASTER_TRADING_RULES.md).
+
+### Local paper weekly and monthly loss limits
+
+My Risk Settings stores per-owner INR and USDT weekly and monthly caps in
+MySQL. Migrations 053/054 initialize historical rule rows from their saved daily
+limits (three and eight times daily, respectively; configurable within demo
+ceilings). The week starts Monday UTC, month starts on day one UTC. The
+account snapshot sums settled fixed simulator fees and priced buy fees and
+conservative realized sell loss charges across currency-matched pairs.
+Gains never erase loss charges; this is not mark-to-market drawdown or a
+net-P&L measure. The existing daily loss calculation is preserved. New buy
+requests, automatic local paper buys, and reserved buy fills are refused at
+or beyond the weekly/monthly cap including prospective fill fee. Buy
+reservations check current period usage; every later fill rechecks projected
+usage. Existing sell, emergency-stop, exposure and daily checks are unchanged;
+no new week/month sell restriction is added. Cancel remains available.
+
+The dashboard shows weekly/monthly usage separately, with warning at 80%.
+Settings can only be changed while paper entries are paused; no owner can
+exceed the base currency safety ceiling. Unknown or invalid risk data fails
+closed. This covers only ACTS's local simulation, not external Binance/Bybit
+demo account execution or real-money trading. No live orders are enabled.

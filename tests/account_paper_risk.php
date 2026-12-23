@@ -77,5 +77,37 @@ verify_account_risk($sell($pair1,712)['filled'] && acts_account_paper_risk($db,$
 verify_account_risk(acts_account_paper_risk($db,$d,'USDT')['daily_loss']===0 &&
     acts_account_paper_risk($db,$b,'INR')['daily_loss']<8193 && RiskControlStat($db,0,$admin,1),
     'Daily limits crossed currency or account boundaries, or stop could not be restored.');
+// Account loss history uses the UTC calendar, not the latest candle's timestamp.
+// This fixture runs on the disposable CI schema only; move its own rows to a prior date.
+$dates=acts_paper_period_bounds((string)mysqli_fetch_row(mysqli_query($db,'SELECT UTC_DATE()'))[0]);
+$yesterday=(new DateTimeImmutable($dates['day'],new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d');
+$rules=['pair_exposure_minor'=>'5000.00','pair_daily_loss_minor'=>'10.00',
+    'account_exposure_minor'=>'7500.00','account_daily_loss_minor'=>'10.00',
+    'account_weekly_loss_minor'=>'12.00','account_monthly_loss_minor'=>'20.00',
+    'stop_loss_bps'=>'2.00','take_profit_bps'=>'4.00'];
+verify_account_risk(RiskControlStat($db,1,$admin,0),'Cannot enable fixture.');
+$res=acts_priced_paper_trade($db,$sd,$inr,$pair3,1,$key(720),'buy',$base,$now,reserve:true);
+verify_account_risk(($res['accepted']??false) && RiskControlStat($db,0,$admin,1),'Reserve or pause failed.');
+mysqli_execute_query($db,'UPDATE app_priced_fill SET created=?,created_at=UNIX_TIMESTAMP(?) WHERE user=?',
+    [$yesterday.' 12:00:00',$yesterday.' 12:00:00',$d]);
+verify_account_risk(acts_paper_rule_save($db,$sd,'INR',$rules) && RiskControlStat($db,1,$admin,0),
+    'Period settings could not be saved.');
+$scope=acts_account_paper_risk($db,$d,'INR');
+verify_account_risk($scope['daily_loss']===0 && $scope['weekly_cap']===1200 && $scope['monthly_cap']===2000 &&
+    $scope['weekly_loss']===($yesterday>=$dates['week']?8193:0) &&
+    $scope['monthly_loss']===($yesterday>=$dates['month']?8193:0),'History not grouped by UTC periods.');
+if ($yesterday>=$dates['week'] || $yesterday>=$dates['month']) {
+    $expected=$yesterday>=$dates['week']?'ACCOUNT_WEEKLY_LOSS_LIMIT':'ACCOUNT_MONTHLY_LOSS_LIMIT';
+    verify_account_risk($buy($sd,$pair3,1,721)['reason']===$expected &&
+        acts_priced_order_fill($db,$sd,(int)$res['id'],1,$key(722),$base,$now)['reason']===$expected &&
+        acts_priced_paper_trade($db,$sd,$inr,$pair3,1,$key(723),'buy',$base,$now,reserve:true)['reason']===$expected,
+        'Period caps did not block direct, reserved or settlement buys.');
+    verify_account_risk(acts_priced_paper_trade($db,$sd,$inr,$pair2,1,$key(724),'sell',$base,$now)['filled'],
+        'New period guards blocked a sell that passed existing checks.');
+}
+verify_account_risk(acts_account_paper_risk($db,$d,'USDT')['weekly_loss']===0 &&
+    acts_account_paper_risk($db,$b,'INR')['weekly_cap']===45000 &&
+    acts_priced_order_cancel($db,$sd,(int)$res['id']) && RiskControlStat($db,0,$admin,1),
+    'Period risk leaked across currencies/owners or prevented reservation cancellation.');
 mysqli_close($db);
 echo "PASS: account exposure totals fixed INR, priced pairs and holds; UTC daily losses, reconciliation and quote isolation.\n";

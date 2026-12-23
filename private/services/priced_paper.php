@@ -277,7 +277,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $delta=$reserve ? $reservePerLot*$lots :
             ($buy ? $amount+$fee-($order!==null ? (int)$order['hold_per_lot']*$lots : 0) : -$released);
         $addedLoss=$reserve ? 0 : ($buy ? $fee : max(0,$released+$fee-$amount));
-        $accountReason=acts_account_paper_gate($db,$owner,$quote,$delta,$addedLoss);
+        $accountReason=acts_account_paper_gate($db,$owner,$quote,$delta,$addedLoss,$buy);
         if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
         if ($reserve) {
             $id=PricedOrderNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'side'=>$side,

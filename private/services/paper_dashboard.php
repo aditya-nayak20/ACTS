@@ -59,10 +59,13 @@ function acts_paper_risk_indicator(int $used,int $cap): ?array
 function acts_paper_risk_alerts(?array $scope): ?array
 {
     if ($scope===null) { return null; }
-    foreach (['exposure','daily_loss','exposure_cap','daily_cap'] as $key) {
+    foreach (['exposure','daily_loss','exposure_cap','daily_cap','weekly_loss','weekly_cap','monthly_loss','monthly_cap'] as $key) {
         if (!isset($scope[$key]) || !is_int($scope[$key])) { return null; }
     }
     $exposure=acts_paper_risk_indicator($scope['exposure'],$scope['exposure_cap']);
     $daily=acts_paper_risk_indicator($scope['daily_loss'],$scope['daily_cap']);
-    return $exposure!==null && $daily!==null ? ['exposure'=>$exposure,'daily'=>$daily] : null;
+    $weekly=acts_paper_risk_indicator($scope['weekly_loss'],$scope['weekly_cap']);
+    $monthly=acts_paper_risk_indicator($scope['monthly_loss'],$scope['monthly_cap']);
+    return $exposure!==null && $daily!==null && $weekly!==null && $monthly!==null ?
+        ['exposure'=>$exposure,'daily'=>$daily,'weekly'=>$weekly,'monthly'=>$monthly] : null;
 }

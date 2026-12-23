@@ -5,15 +5,15 @@ require_once __DIR__.'/../models/paper_risk_rule.php';
 
 function acts_paper_rule_fields(): array {
     return ['pair_exposure_minor','pair_daily_loss_minor','account_exposure_minor','account_daily_loss_minor',
-        'stop_loss_bps','take_profit_bps'];
+        'stop_loss_bps','take_profit_bps','account_weekly_loss_minor','account_monthly_loss_minor'];
 }
 
 /* Fixed ceilings cap settings, not the active rule. Active values only come from the DB. */
 function acts_paper_rule_validate(array $row,string $quote): ?array
 {
     $maximum=match($quote) {
-        'INR'=>[500000,10000,750000,15000,10000,10000],
-        'USDT'=>[50000,2000,75000,3000,10000,10000],
+        'INR'=>[500000,10000,750000,15000,10000,10000,45000,120000],
+        'USDT'=>[50000,2000,75000,3000,10000,10000,9000,24000],
         default=>null,
     };
     if ($maximum===null) { return null; }
@@ -25,7 +25,9 @@ function acts_paper_rule_validate(array $row,string $quote): ?array
         $v[$name]=(int)$raw;
     }
     return $v['pair_exposure_minor']<=$v['account_exposure_minor'] &&
-        $v['pair_daily_loss_minor']<=$v['account_daily_loss_minor'] ? $v : null;
+        $v['pair_daily_loss_minor']<=$v['account_daily_loss_minor'] &&
+        $v['account_daily_loss_minor']<=$v['account_weekly_loss_minor'] &&
+        $v['account_weekly_loss_minor']<=$v['account_monthly_loss_minor'] ? $v : null;
 }
 
 function acts_paper_rule_current($db,int $owner,string $quote): ?array
@@ -36,7 +38,7 @@ function acts_paper_rule_current($db,int $owner,string $quote): ?array
     $row=PaperRiskRule($db,$owner,$quote);
     if ($row===null) { return $limit; }
     if ((int)$row['status']!==1 || ($v=acts_paper_rule_validate($row,$quote))===null) { return null; }
-    foreach (array_slice(acts_paper_rule_fields(),0,4) as $key) {
+    foreach (array_merge(array_slice(acts_paper_rule_fields(),0,4),['account_weekly_loss_minor','account_monthly_loss_minor']) as $key) {
         if ($v[$key]>$limit[$key]) { return null; }
     }
     return $v;
@@ -60,7 +62,7 @@ function acts_paper_rule_save($db,array $session,string $quote,array $form): boo
             $base===null || (int)$base['status']!==1 || ($limit=acts_paper_rule_validate($base,$quote))===null) {
             mysqli_rollback($db); return false;
         }
-        foreach (array_slice(acts_paper_rule_fields(),0,4) as $key) {
+        foreach (array_merge(array_slice(acts_paper_rule_fields(),0,4),['account_weekly_loss_minor','account_monthly_loss_minor']) as $key) {
             if ($v[$key]>$limit[$key]) { mysqli_rollback($db); return false; }
         }
         $ok=PaperRiskRule($db,$owner,$quote)===null

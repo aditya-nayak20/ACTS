@@ -1,0 +1,4 @@
+UPDATE app_paper_risk_rule
+SET account_weekly_loss_minor=account_daily_loss_minor*3,
+    account_monthly_loss_minor=account_daily_loss_minor*8
+WHERE account_weekly_loss_minor=0 AND account_monthly_loss_minor=0;

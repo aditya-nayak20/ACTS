@@ -13,12 +13,14 @@
 - बाकी behaviour और applicable execution paths की testing आवश्यक है।
 
 ## Rule 047: Weekly Loss Limit निर्धारित करना।
-- Status: Pending
-- Development, tests और applicable DB settings अभी बाकी हैं।
+- Status: Existing foundation; local fixed/price-based paper execution guard and DB settings.
+- Existing code: `private/services/account_paper_risk.php; private/services/paper_risk_rules.php`
+- External exchange demo/live enforcement and actual account verification remain pending.
 
 ## Rule 048: Monthly Loss Limit निर्धारित करना।
-- Status: Pending
-- Development, tests और applicable DB settings अभी बाकी हैं।
+- Status: Existing foundation; local fixed/price-based paper execution guard and DB settings.
+- Existing code: `private/services/account_paper_risk.php; private/services/paper_risk_rules.php`
+- External exchange demo/live enforcement and actual account verification remain pending.
 
 ## Rule 049: Maximum Drawdown Limit निर्धारित करना।
 - Status: Pending
