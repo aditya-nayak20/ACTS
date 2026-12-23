@@ -1,0 +1,984 @@
+{
+  "schema": 1,
+  "scope": "Spot paper/demo only. Coverage metadata, not an executable risk policy.",
+  "groups": [
+    {
+      "id": 1,
+      "title": "Market Analysis Rules",
+      "rules": [
+        {
+          "id": 1,
+          "title": "Market का Trend पहचानना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 2,
+          "title": "Uptrend, Downtrend और Sideways Market की पहचान करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 3,
+          "title": "Support और Resistance Levels की जांच करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 4,
+          "title": "Market Structure का विश्लेषण करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 5,
+          "title": "Buying और Selling Volume की जांच करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 6,
+          "title": "Market Volatility की जांच करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 7,
+          "title": "Liquidity की जांच करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 8,
+          "title": "Order Book का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 9,
+          "title": "Market Sentiment की जांच करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 10,
+          "title": "महत्वपूर्ण News और Economic Events का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Technical Analysis Rules",
+      "rules": [
+        {
+          "id": 11,
+          "title": "Candlestick Patterns की जांच करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 12,
+          "title": "Chart Patterns की पहचान करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 13,
+          "title": "Price Action का विश्लेषण करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 14,
+          "title": "EMA और SMA की जांच करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 15,
+          "title": "RSI Indicator का विश्लेषण करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 16,
+          "title": "MACD Indicator का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 17,
+          "title": "ATR से Volatility की जांच करना।",
+          "evidence": "private/services/master_market_analysis.php",
+          "state": "preview"
+        },
+        {
+          "id": 18,
+          "title": "VWAP का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 19,
+          "title": "Bollinger Bands का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 20,
+          "title": "Multi-Timeframe Confirmation करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 21,
+          "title": "Indicator Divergence की जांच करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 22,
+          "title": "Breakout और Fake Breakout की पहचान करना।",
+          "state": "pending",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Entry Rules",
+      "rules": [
+        {
+          "id": 23,
+          "title": "स्पष्ट Entry Signal मिलने पर ही Trade पर विचार करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 24,
+          "title": "Strategy की सभी आवश्यक Entry Conditions पूरी होनी चाहिए।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 25,
+          "title": "Market Trend और Strategy के बीच तालमेल होना चाहिए।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 26,
+          "title": "आवश्यक Volume Confirmation मिलना चाहिए।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 27,
+          "title": "Entry Price पहले निर्धारित होनी चाहिए।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 28,
+          "title": "Stop Loss पहले निर्धारित होना चाहिए।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 29,
+          "title": "Target Price पहले निर्धारित होनी चाहिए।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 30,
+          "title": "Risk-to-Reward Ratio की जांच होनी चाहिए।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 31,
+          "title": "पर्याप्त Market Liquidity होनी चाहिए।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 32,
+          "title": "बिना Confirmation के Trade नहीं करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 33,
+          "title": "FOMO के कारण Trade नहीं करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 34,
+          "title": "Price को Chase नहीं करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Exit Rules",
+      "rules": [
+        {
+          "id": 35,
+          "title": "निर्धारित Stop Loss Trigger होने पर Exit करना।",
+          "evidence": "private/services/auto_paper_exit.php",
+          "state": "foundation"
+        },
+        {
+          "id": 36,
+          "title": "Take Profit Trigger होने पर निर्धारित Exit करना।",
+          "evidence": "private/services/auto_paper_exit.php",
+          "state": "foundation"
+        },
+        {
+          "id": 37,
+          "title": "Trailing Stop Loss के नियम लागू करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 38,
+          "title": "Strategy के अनुसार Partial Profit Booking करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 39,
+          "title": "Strategy Invalid होने पर Position की समीक्षा करना।",
+          "evidence": "private/services/auto_paper_exit.php",
+          "state": "foundation"
+        },
+        {
+          "id": 40,
+          "title": "Trend Reversal होने पर Exit Conditions जांचना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 41,
+          "title": "Time-Based Exit उपलब्ध होना चाहिए।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 42,
+          "title": "Emergency Exit उपलब्ध होना चाहिए।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 43,
+          "title": "नुकसान बढ़ाने के लिए Stop Loss दूर नहीं करना।",
+          "evidence": "private/services/auto_paper_exit.php",
+          "state": "foundation"
+        },
+        {
+          "id": 44,
+          "title": "Exit Decision को भावनाओं के आधार पर नहीं बदलना।",
+          "evidence": "private/services/auto_paper_exit.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Risk Management Rules",
+      "rules": [
+        {
+          "id": 45,
+          "title": "प्रत्येक Trade का Maximum Risk निर्धारित करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 46,
+          "title": "Daily Loss Limit निर्धारित करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 47,
+          "title": "Weekly Loss Limit निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 48,
+          "title": "Monthly Loss Limit निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 49,
+          "title": "Maximum Drawdown Limit निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 50,
+          "title": "Position Size की गणना करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 51,
+          "title": "Maximum Open Trades की सीमा रखना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 52,
+          "title": "Maximum Capital Exposure निर्धारित करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 53,
+          "title": "Correlated Assets के संयुक्त Risk की जांच करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 54,
+          "title": "Leverage Risk की जांच करना।",
+          "evidence": "",
+          "state": "out_of_scope"
+        },
+        {
+          "id": 55,
+          "title": "Liquidation Risk की जांच करना।",
+          "evidence": "",
+          "state": "out_of_scope"
+        },
+        {
+          "id": 56,
+          "title": "Risk Limit पूरी होने पर नए Trades रोकना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 57,
+          "title": "Risk Manager की अनुमति के बिना नया Trade नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 58,
+          "title": "Risk Management हमेशा सक्रिय रखना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Capital Management Rules",
+      "rules": [
+        {
+          "id": 59,
+          "title": "उपलब्ध Wallet Balance की जांच करना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 60,
+          "title": "पूरे Capital को एक Trade में नहीं लगाना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 61,
+          "title": "Capital Allocation निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 62,
+          "title": "Emergency Capital Reserve निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 63,
+          "title": "Trading Fees को Calculation में शामिल करना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 64,
+          "title": "Spread और Slippage की जांच करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 65,
+          "title": "Unrealized और Realized P&L अलग रखना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 66,
+          "title": "प्रत्येक Asset की Maximum Allocation निर्धारित करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 67,
+          "title": "Loss Recovery के लिए अनियंत्रित Position Size नहीं बढ़ाना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 68,
+          "title": "बिना सत्यापित Strategy के Martingale का उपयोग नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Strategy Rules",
+      "rules": [
+        {
+          "id": 69,
+          "title": "प्रत्येक Strategy के स्पष्ट Entry और Exit Rules होने चाहिए।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 70,
+          "title": "Backtesting करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 71,
+          "title": "Forward Testing करना।",
+          "evidence": "private/services/demo_pilot.php; private/services/paper_pilot_report.php",
+          "state": "foundation"
+        },
+        {
+          "id": 72,
+          "title": "Paper Trading Testing करना।",
+          "evidence": "private/services/demo_pilot.php; private/services/paper_pilot_report.php",
+          "state": "foundation"
+        },
+        {
+          "id": 73,
+          "title": "Walk-Forward Testing करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 74,
+          "title": "Out-of-Sample Testing करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 75,
+          "title": "Overfitting की जांच करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 76,
+          "title": "Look-Ahead Bias रोकना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 77,
+          "title": "Strategy का Win Rate जांचना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 78,
+          "title": "Profit Factor जांचना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 79,
+          "title": "Maximum Drawdown जांचना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 80,
+          "title": "Expected Return और वास्तविक Costs की जांच करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        },
+        {
+          "id": 81,
+          "title": "Market Regime के अनुसार Strategy की उपयुक्तता जांचना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 82,
+          "title": "असफल Strategy को Disable करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 83,
+          "title": "Strategy में बदलाव के बाद दोबारा Testing करना।",
+          "evidence": "private/services/backtest.php; private/services/advanced_backtest.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Trading Psychology Rules",
+      "rules": [
+        {
+          "id": 84,
+          "title": "लालच में Trading नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 85,
+          "title": "डर के कारण निर्धारित Strategy नहीं बदलना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 86,
+          "title": "Revenge Trading नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 87,
+          "title": "Overtrading नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 88,
+          "title": "नुकसान की भरपाई के लिए जल्दबाजी नहीं करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 89,
+          "title": "लगातार नुकसान होने पर निर्धारित Trading Pause लागू करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 90,
+          "title": "Trading Plan का पालन करना।",
+          "evidence": "private/services/strategy_signal_rule.php; private/services/auto_paper.php",
+          "state": "foundation"
+        },
+        {
+          "id": 91,
+          "title": "प्रत्येक Trade का कारण रिकॉर्ड करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 92,
+          "title": "Profit और Loss दोनों से सीखना।",
+          "evidence": "",
+          "state": "manual_review"
+        },
+        {
+          "id": 93,
+          "title": "गलती होने पर उसका विश्लेषण करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Advanced Trading Rules",
+      "rules": [
+        {
+          "id": 94,
+          "title": "Order Flow Analysis करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 95,
+          "title": "Volume Profile Analysis करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 96,
+          "title": "Liquidity Zones का विश्लेषण करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 97,
+          "title": "Market Depth की जांच करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 98,
+          "title": "Funding Rate का विश्लेषण करना।",
+          "evidence": "",
+          "state": "out_of_scope"
+        },
+        {
+          "id": 99,
+          "title": "Open Interest का विश्लेषण करना।",
+          "evidence": "",
+          "state": "out_of_scope"
+        },
+        {
+          "id": 100,
+          "title": "Long/Short Position Data का विश्लेषण करना।",
+          "evidence": "",
+          "state": "out_of_scope"
+        },
+        {
+          "id": 101,
+          "title": "अलग-अलग Assets की Correlation जांचना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 102,
+          "title": "Market Regime Change की पहचान करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 103,
+          "title": "असामान्य Price Movement की पहचान करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 104,
+          "title": "Market Manipulation के संभावित संकेतों की जांच करना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 105,
+          "title": "High Volatility में निर्धारित Risk Restrictions लागू करना।",
+          "evidence": "",
+          "state": "pending"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "AI Trading Rules",
+      "rules": [
+        {
+          "id": 106,
+          "title": "AI Decision और Rule-Based Decision अलग-अलग तैयार करना।",
+          "evidence": "private/services/openrouter_review.php",
+          "state": "foundation"
+        },
+        {
+          "id": 107,
+          "title": "दोनों Decisions का स्वतंत्र विश्लेषण करना।",
+          "evidence": "private/services/openrouter_review.php",
+          "state": "foundation"
+        },
+        {
+          "id": 108,
+          "title": "AI Confidence Score की विश्वसनीयता जांचना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 109,
+          "title": "AI के Decision का कारण रिकॉर्ड करना।",
+          "evidence": "private/services/openrouter_review.php",
+          "state": "foundation"
+        },
+        {
+          "id": 110,
+          "title": "AI को Risk Rules Override करने की अनुमति नहीं देना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 111,
+          "title": "AI को बिना Approval Strategy बदलने की अनुमति नहीं देना।",
+          "evidence": "private/services/openrouter_review.php",
+          "state": "foundation"
+        },
+        {
+          "id": 112,
+          "title": "पुराने और गलत Market Data पर Trade रोकना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 113,
+          "title": "अनिश्चित Decision होने पर NO TRADE करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 114,
+          "title": "AI Model की Performance नियमित रूप से जांचना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 115,
+          "title": "AI Model Drift की जांच करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 116,
+          "title": "AI Learning के बाद Strategy का पुनः परीक्षण करना।",
+          "evidence": "",
+          "state": "manual_review"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Order Execution Rules",
+      "rules": [
+        {
+          "id": 117,
+          "title": "Order लगाने से पहले सभी आवश्यक Validations करना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 118,
+          "title": "Duplicate Orders रोकना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 119,
+          "title": "Order Quantity और Price Verify करना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 120,
+          "title": "Exchange की Minimum Quantity और Price Precision जांचना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 121,
+          "title": "Order Status Verify करना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 122,
+          "title": "Partial Fill को सही तरीके से संभालना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 123,
+          "title": "Failed Orders को नियंत्रित तरीके से संभालना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 124,
+          "title": "अनियंत्रित Order Retry रोकना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 125,
+          "title": "Exchange और Local Database का Reconciliation करना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 126,
+          "title": "Wallet Balance Update करना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 127,
+          "title": "Open Positions की वास्तविक स्थिति Verify करना।",
+          "evidence": "private/services/demo_wallet_reconciliation.php; private/services/demo_pnl.php",
+          "state": "foundation"
+        },
+        {
+          "id": 128,
+          "title": "API Error की स्थिति में नए Orders रोकना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Trading Safety Rules",
+      "rules": [
+        {
+          "id": 129,
+          "title": "Paper Trading Default Mode रखना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 130,
+          "title": "Live Trading Default Disabled रखना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 131,
+          "title": "Live Trading के लिए Human Approval लेना।",
+          "evidence": "private/services/live_readiness.php",
+          "state": "foundation"
+        },
+        {
+          "id": 132,
+          "title": "Emergency Kill Switch रखना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 133,
+          "title": "Exchange Connection की जांच करना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 134,
+          "title": "Market Data Freshness की जांच करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 135,
+          "title": "API Failure होने पर Fail-Closed लागू करना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 136,
+          "title": "Unauthorized Trading रोकना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 137,
+          "title": "सभी Decisions का Audit Log रखना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 138,
+          "title": "Risk Limits में Unauthorized Changes रोकना।",
+          "evidence": "private/services/paper_risk_rules.php; private/services/risk.php; private/services/auto_feed_gate.php; private/services/paper_policy.php",
+          "state": "foundation"
+        },
+        {
+          "id": 139,
+          "title": "System Restart के बाद खुली Positions Verify करना।",
+          "evidence": "private/services/demo_exchange.php; private/services/demo_fill_reconciliation.php; private/services/live_spot_filter.php",
+          "state": "foundation"
+        },
+        {
+          "id": 140,
+          "title": "Protective Exit को अनावश्यक रूप से Block नहीं करना।",
+          "state": "pending",
+          "evidence": ""
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Performance and Learning Rules",
+      "rules": [
+        {
+          "id": 141,
+          "title": "प्रत्येक Trade का Trading Journal बनाना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 142,
+          "title": "Daily Trading Performance का विश्लेषण करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 143,
+          "title": "Weekly Trading Performance का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 144,
+          "title": "Monthly Trading Performance का विश्लेषण करना।",
+          "state": "pending",
+          "evidence": ""
+        },
+        {
+          "id": 145,
+          "title": "सफल और असफल Trades की तुलना करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 146,
+          "title": "Strategy-wise Profit और Loss जांचना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 147,
+          "title": "Market Condition के अनुसार Performance जांचना।",
+          "evidence": "",
+          "state": "pending"
+        },
+        {
+          "id": 148,
+          "title": "Trading Errors की पहचान करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 149,
+          "title": "सुधार के लिए नई Strategy का परीक्षण करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        },
+        {
+          "id": 150,
+          "title": "सफल Validation और Approval के बाद ही नई Strategy लागू करना।",
+          "evidence": "private/services/paper_daily.php; private/services/system_audit.php; private/services/strategy_comparison.php",
+          "state": "foundation"
+        }
+      ]
+    }
+  ]
+}

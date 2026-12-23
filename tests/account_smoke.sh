@@ -205,6 +205,20 @@ grep -Fq '<dt>Review strategies</dt><dd>Granted</dd>' "$work/access"
 if grep -Eq 'example.invalid|Demo Alpha|Demo Beta|password_hash' "$work/access"; then echo 'Private user data exposed.' >&2; exit 1; fi
 bash tests/api_smoke.sh http://127.0.0.1:8092 "$work/a" "$work/b"
 bash tests/developer_dashboard_smoke.sh "$work" before
+rules=http://127.0.0.1:8092/master-trading-rules.php
+grep -Fq 'href="master-trading-rules.php"' "$work/admin.result"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$rules")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$rules")" == 403 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data enable=1 "$rules")" == 405 ]]
+curl --fail --silent --cookie "$work/c" -D "$work/rules.headers" "$rules" > "$work/rules"
+grep -Fqi 'Cache-Control: private, no-store' "$work/rules.headers"
+grep -Fq '150 rules / 13 categories' "$work/rules"
+grep -Fq 'LIVE OFF' "$work/rules"
+curl --fail --silent --cookie "$work/c" "$rules?analyze=1&pair=I-NOTFOUND_INR&interval=1m&period=14&trend_bps=50" > "$work/rules.analysis"
+grep -Fq 'REVIEW_REQUIRED' "$work/rules.analysis"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$rules?analyze=1&period=99")" == 400 ]]
+echo 'PASS: admin-only master trading rules page, missing data and invalid inputs.'
+
 live=http://127.0.0.1:8092/live-trading.php
 grep -Fq 'href="live-trading.php"' "$work/admin.result"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$live")" == 401 ]]
@@ -300,6 +314,8 @@ php tests/revoke_demo_admin.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$live")" == 403 ]]
 echo 'PASS: live status remains OFF, ON control locked, unauthorized and forged enable requests refused.'
 bash tests/developer_dashboard_smoke.sh "$work" after
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$rules")" == 403 ]]
+
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$access")" == 403 ]]
 echo 'PASS: admin overview role counts and permission matrix, no user details, and revocation enforced.'
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" "$admin")" == 403 ]]

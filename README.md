@@ -762,3 +762,22 @@ registration is not uptime evidence. Session-only environment settings do
 not guarantee they reach scheduled processes. Verify both actual automatic
 runs, keep the same user logged in and the computer awake, and inspect
 pilot activity plus outstanding fill evidence throughout. Live stays OFF.
+
+### Master Trading Rules (development register)
+
+Admin Status → Master Trading Rules lists all 150 requested rules in 13
+categories, with conservative coverage, pending and spot scope labels.
+A foundation reference is not certification or full runtime enforcement.
+No registry entry enables, disables, approves or authorizes a trade.
+
+The first read-only analysis preview uses saved CoinDCX closed candles:
+descriptive trend using an explicitly chosen period and movement tolerance,
+prior high/low range, last price-action body and simple average true range.
+It refuses insufficient, stale, invalid, unclosed or gapped data. These
+temporary preview values are not active trading settings and never reach
+an execution path. The next development phases should add database-backed
+approved policies, risk limits and exit safeguards before connecting more
+analysis methods to paper decisions. Derivatives-only rules are out of scope
+for spot; review and learning are manual rather than self-modifying AI.
+
+See [Master Rules implementation roadmap](docs/MASTER_TRADING_RULES.md).
