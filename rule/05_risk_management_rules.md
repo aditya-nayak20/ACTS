@@ -27,8 +27,9 @@
 - Development, tests और applicable DB settings अभी बाकी हैं।
 
 ## Rule 050: Position Size की गणना करना।
-- Status: Pending
-- Development, tests और applicable DB settings अभी बाकी हैं।
+- Status: Preview only
+- Existing code: `private/services/paper_position_plan.php; private/services/paper_risk_rules.php`
+- Database-driven hypothetical sizing and fees; actual executor enforcement remains pending.
 
 ## Rule 051: Maximum Open Trades की सीमा रखना।
 - Status: Pending

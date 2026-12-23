@@ -205,6 +205,16 @@ grep -Fq '<dt>Review strategies</dt><dd>Granted</dd>' "$work/access"
 if grep -Eq 'example.invalid|Demo Alpha|Demo Beta|password_hash' "$work/access"; then echo 'Private user data exposed.' >&2; exit 1; fi
 bash tests/api_smoke.sh http://127.0.0.1:8092 "$work/a" "$work/b"
 bash tests/developer_dashboard_smoke.sh "$work" before
+plan=http://127.0.0.1:8092/paper-position-plan.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$plan")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data order=1 "$plan")" == 405 ]]
+curl --fail --silent --cookie "$work/a" -D "$work/plan.headers" "$plan?calculate=1&quote=INR&entry=10000&funds=100.10" > "$work/plan"
+grep -Fqi 'Cache-Control: private, no-store' "$work/plan.headers"
+grep -Fq 'Risk-to-Reward and Position Size Preview' "$work/plan"
+grep -Fq 'No execution is allowed by this preview.' "$work/plan"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$plan?calculate=1&quote=BAD&entry=1&funds=1")" == 400 ]]
+echo 'PASS: authenticated planning preview and invalid/write request refusal.'
+
 rules=http://127.0.0.1:8092/master-trading-rules.php
 grep -Fq 'href="master-trading-rules.php"' "$work/admin.result"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$rules")" == 401 ]]

@@ -83,7 +83,7 @@ $dates=acts_paper_period_bounds((string)mysqli_fetch_row(mysqli_query($db,'SELEC
 $yesterday=(new DateTimeImmutable($dates['day'],new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d');
 $rules=['pair_exposure_minor'=>'5000.00','pair_daily_loss_minor'=>'10.00',
     'account_exposure_minor'=>'7500.00','account_daily_loss_minor'=>'10.00',
-    'account_weekly_loss_minor'=>'12.00','account_monthly_loss_minor'=>'20.00',
+    'account_weekly_loss_minor'=>'12.00','account_monthly_loss_minor'=>'20.00','trade_risk_budget_minor'=>'5.00','min_reward_risk_hundredths'=>'1.00',
     'stop_loss_bps'=>'2.00','take_profit_bps'=>'4.00'];
 verify_account_risk(RiskControlStat($db,1,$admin,0),'Cannot enable fixture.');
 $res=acts_priced_paper_trade($db,$sd,$inr,$pair3,1,$key(720),'buy',$base,$now,reserve:true);

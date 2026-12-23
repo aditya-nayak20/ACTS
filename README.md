@@ -803,3 +803,19 @@ Settings can only be changed while paper entries are paused; no owner can
 exceed the base currency safety ceiling. Unknown or invalid risk data fails
 closed. This covers only ACTS's local simulation, not external Binance/Bybit
 demo account execution or real-money trading. No live orders are enabled.
+
+### Paper position size / reward-to-risk preview
+
+Paper Dashboard → Position Planning Preview computes a hypothetical new
+spot-long position from user-supplied scenario price and funds plus saved
+database rules. My Risk Settings adds a planning loss budget and minimum
+reward-to-risk ratio (migrations 055/056). Existing rules initialize the
+planning budget from the saved pair daily cap and minimum ratio to 1.00;
+review and adjust only while paper entries are paused. The preview uses
+integer price/quantity units, existing fictional fees, saved stop/target
+percentages and conservative account day/week/month and exposure headroom.
+It searches at most 10,000 hypothetical lots and fails closed on missing
+settings, no headroom, invalid values, or insufficient reward/risk.
+This is not an enforced per-trade execution rule yet: there is no verified
+market, pair holdings, strategy, available wallet, liquidity, spread or
+slippage assumption. No orders or live activation are possible.

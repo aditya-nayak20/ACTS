@@ -32,12 +32,13 @@ function acts_rule_html(string $v): string { return htmlspecialchars($v,ENT_QUOT
 $labels=['pair_exposure_minor'=>'Per-pair exposure cap','pair_daily_loss_minor'=>'Per-pair daily loss cap',
     'account_exposure_minor'=>'Total currency exposure cap','account_daily_loss_minor'=>'Total currency daily loss cap',
     'account_weekly_loss_minor'=>'Total currency UTC weekly loss cap','account_monthly_loss_minor'=>'Total currency UTC monthly loss cap',
+    'trade_risk_budget_minor'=>'Position planning maximum loss budget','min_reward_risk_hundredths'=>'Position planning minimum reward/risk ratio',
     'stop_loss_bps'=>'Stop Loss (%)','take_profit_bps'=>'Take Profit (%)'];
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ACTS Paper Risk Settings</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>My paper risk settings</h1>
-<p>Save your own caps while Paper Emergency Stop is paused. They take effect for the next new simulated order or fill. Weekly cap must be at least daily; monthly cap at least weekly. Week starts Monday UTC and month starts on the first UTC date. These new guards block buy requests, including reserved buys before settlement. Existing sell and other risk checks are unchanged. Existing holdings are not automatically sold. Percent-based exit thresholds apply to automatic paper exits only after you opt in for that pair under Automatic paper settings. All existing risk gates still apply; a threshold does not guarantee a fill.</p>
+<p>Save your own caps while Paper Emergency Stop is paused. They take effect for the next new simulated order or fill. Weekly cap must be at least daily; monthly cap at least weekly. Week starts Monday UTC and month starts on the first UTC date. These new guards block buy requests, including reserved buys before settlement. Existing sell and other risk checks are unchanged. The trade risk budget and reward/risk ratio are for the planning preview only, not automatic execution. Existing holdings are not automatically sold. Percent-based exit thresholds apply to automatic paper exits only after you opt in for that pair under Automatic paper settings. All existing risk gates still apply; a threshold does not guarantee a fill.</p>
 <?php foreach ($rules as $quote=>$rule): ?>
 <h2><?=acts_rule_html($quote)?></h2>
 <?php if ($rule===null): ?><p>Risk rule unavailable. Review database configuration.</p>
@@ -47,5 +48,5 @@ $labels=['pair_exposure_minor'=>'Per-pair exposure cap','pair_daily_loss_minor'=
 <input type="number" step="0.01" min="0.01" required name="<?=acts_rule_html($key)?>" value="<?=acts_rule_html(acts_demo_amount($rule[$key]))?>"></label></p><?php endforeach; ?>
 <button type="submit">Save paper risk rules</button></form>
 <?php endif; endforeach; ?>
-<p><a href="paper-dashboard.php">Paper dashboard</a> · <a href="risk.php">Admin paper controls</a></p>
+<p><a href="paper-position-plan.php">Position size and reward/risk preview</a> · <a href="paper-dashboard.php">Paper dashboard</a> · <a href="risk.php">Admin paper controls</a></p>
 </main></body></html>

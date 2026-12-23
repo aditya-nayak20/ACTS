@@ -36,8 +36,9 @@
 - बाकी behaviour और applicable execution paths की testing आवश्यक है।
 
 ## Rule 030: Risk-to-Reward Ratio की जांच होनी चाहिए।
-- Status: Pending
-- Development, tests और applicable DB settings अभी बाकी हैं।
+- Status: Preview only
+- Existing code: `private/services/paper_position_plan.php; private/services/paper_risk_rules.php`
+- Database-driven hypothetical sizing and fees; actual executor enforcement remains pending.
 
 ## Rule 031: पर्याप्त Market Liquidity होनी चाहिए।
 - Status: Pending

@@ -49,6 +49,7 @@ jobs:
           node tests/market_stream.js
           php tests/market_data.php
           php tests/master_trading_rules.php
+          php tests/paper_position_plan.php
           php tests/demo_chart.php
           php tests/coindcx_account_probe.php
           php tests/coindcx_order_status_probe.php
@@ -78,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           php private/migration/run.php | tee first.log
-          grep -F 'Applied and verified 20261223_054_seed_paper_period_caps.sql' first.log
+          grep -F 'Applied and verified 20261223_056_seed_paper_position_plan_rules.sql' first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
