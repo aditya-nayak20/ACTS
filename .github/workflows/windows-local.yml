@@ -11,6 +11,7 @@ on:
       - 'scripts/install-paper-scheduler.ps1'
       - 'scripts/install-demo-scheduler.ps1'
       - 'scripts/install-demo-reconciliation-scheduler.ps1'
+      - 'scripts/preview-demo-pilot.ps1'
       - 'scripts/demo-reconcile-queue.php'
       - 'scripts/paper-cycle.php'
       - 'scripts/install-backup-scheduler.ps1'
@@ -130,3 +131,32 @@ jobs:
           $single = & ./scripts/install-demo-reconciliation-scheduler.ps1 -AdminId 2 -Provider bybit_demo -Hours 360 | ConvertFrom-Json
           if ($single.registered -or $single.durationHours -ne 360 -or $single.arguments -notmatch 'bybit_demo 2$') { throw 'Provider-specific preview failed.' }
           Write-Output 'PASS: hourly sandbox reconciliation preview never registers or submits orders.'
+
+      - name: Verify coordinated demo pilot preview
+        shell: pwsh
+        run: |
+          $pilot = & ./scripts/preview-demo-pilot.ps1 -AdminId 1 -PlanId 2 | ConvertFrom-Json
+          if ($pilot.mode -ne 'preview-only' -or $pilot.registered -or $pilot.liveTrading -or $pilot.actualRuntimeVerified -or
+              $pilot.pilotDays -ne 10 -or $pilot.durationHours -ne 240 -or
+              $pilot.minuteTrading.durationHours -ne 240 -or $pilot.hourlyReconciliation.durationHours -ne 240 -or
+              $pilot.minuteTrading.arguments -notmatch 'tick 1 2$' -or
+              $pilot.hourlyReconciliation.arguments -notmatch 'all 1$' -or
+              $pilot.minuteTrading.registered -or $pilot.hourlyReconciliation.registered) {
+            throw '10-day pilot preview is unsafe or durations differ.'
+          }
+          $long = & ./scripts/preview-demo-pilot.ps1 -AdminId 3 -AllPlans -Days 15 | ConvertFrom-Json
+          if ($long.minuteTrading.durationHours -ne 360 -or $long.hourlyReconciliation.durationHours -ne 360 -or
+              $long.minuteTrading.arguments -notmatch 'tick-all 3$' -or
+              $long.hourlyReconciliation.intervalMinutes -ne 60 -or $long.registered) {
+            throw '15-day pilot preview is malformed.'
+          }
+          $refused = $false
+          try { & ./scripts/preview-demo-pilot.ps1 -AdminId 1 -PlanId 2 -AllPlans | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Conflicting selectors accepted.' }
+          $refused = $false
+          try { & ./scripts/preview-demo-pilot.ps1 -AdminId 1 -PlanId 2 -Days 9 | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Invalid pilot duration accepted.' }
+          $refused = $false
+          try { & ./scripts/preview-demo-pilot.ps1 -AdminId 1 -PlanId 2 -Register | Out-Null } catch { $refused = $true }
+          if (-not $refused) { throw 'Preview accepted a register option.' }
+          Write-Output 'PASS: same 10–15 day durations, explicit plan scope, no task registration.'

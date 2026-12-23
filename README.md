@@ -738,3 +738,27 @@ Zero does not verify the whole account, other markets or statuses, locked
 balances or concurrent changes. Every result requires review; errors cannot
 be treated as zero. No balances, keys or raw exchange data are persisted.
 No order may be submitted, cancelled or retried. Live trading stays OFF.
+
+### Coordinated 10–15 day demo pilot preview (Windows)
+
+Before enrolling an external sandbox pilot, run the preview with the actual
+local admin ID and chosen enabled demo plan ID. Example (IDs are placeholders):
+
+```powershell
+.\scripts\preview-demo-pilot.ps1 -PhpPath 'E:\xampp\php\php.exe' -AdminId 1 -PlanId 2 -Days 10
+```
+
+This previews the every-minute demo worker and the hourly read-only fill
+reconciliation worker together with identical durations, 240 hours for 10
+days or 360 hours for 15 days. It never registers or starts tasks; shorter
+standalone installer defaults remain unchanged. For a wider opt-in pilot use
+`-AllPlans` instead of `-PlanId`, after reviewing every enabled plan.
+
+Validate both sandbox accounts separately and their virtual execution and
+wallet opening evidence before registration. When ready, use the two
+standalone installers separately with the same explicit `-Hours` value and
+their own explicit `-Register` option. Their start times are independent;
+registration is not uptime evidence. Session-only environment settings do
+not guarantee they reach scheduled processes. Verify both actual automatic
+runs, keep the same user logged in and the computer awake, and inspect
+pilot activity plus outstanding fill evidence throughout. Live stays OFF.
