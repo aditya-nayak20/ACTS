@@ -707,3 +707,20 @@ No quantity, fill, fee or ledger evidence is verified or stored. Missing or
 rejected responses do not authorize retry. No create/cancel endpoint or
 automatic scheduling is added; live mode stays OFF. Test fixtures never
 contact the exchange.
+
+### Existing CoinDCX trade/fee evidence diagnostic
+
+For an already-existing order, with private local credentials and
+`ACTS_ENV=local`, explicitly set `ACTS_ENABLE_COINDCX_HISTORY_PROBE=1`
+and use `php scripts/check-coindcx-trade-history.php --check-existing NUMERIC_ID MARKET buy|sell FROM_MS TO_MS`.
+The UTC epoch-millisecond interval must be at most seven days and end in
+the past. It reads only one bounded page (up to 500 records) from the
+[CoinDCX account trade-history endpoint](https://docs.coindcx.com/#account-trade-history).
+The request filters by pair and time; ACTS then matches the requested order ID
+and side, rejects duplicates and malformed numeric fee/quantity/price fields,
+and outputs only a count of matching records. A full page, empty result,
+or any matching rows still require review. The endpoint example does not
+establish the fee denomination; no totals are calculated, no complete fill
+or balance reconciliation is asserted, and no amounts or keys are persisted.
+This diagnostic always exits with review required after a probe; it is not
+authorization to retry, cancel, or submit an order. Live remains OFF.
