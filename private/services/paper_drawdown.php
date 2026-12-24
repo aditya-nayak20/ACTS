@@ -12,6 +12,14 @@ function acts_paper_equity_value(int $cash,int $lots,int $price): ?int
     return $value<=1000000000000?$value:null;
 }
 
+// MySQL stores prices at scale 18; trim only insignificant fractional zeros.
+function acts_paper_equity_price(mixed $raw): ?int
+{
+    $decimal=acts_history_decimal($raw);
+    if ($decimal===null) { return null; }
+    return acts_priced_micros(rtrim(rtrim($decimal,'0'),'.'));
+}
+
 // Caller owns a consistent DB snapshot and, for recording, the user identity lock.
 function acts_paper_equity_scope($db,int $owner,string $quote,int $now): ?array
 {
@@ -32,7 +40,7 @@ function acts_paper_equity_scope($db,int $owner,string $quote,int $now): ?array
             $checked=acts_history_bar($row['pair'],'1m',[
                 'open_time_ms'=>(int)$bar['open_time_ms'],'open'=>$bar['open_price'],'high'=>$bar['high_price'],
                 'low'=>$bar['low_price'],'close'=>$bar['close_price'],'volume'=>$bar['volume']],$now);
-            if ($checked===null||($price=acts_priced_micros($bar['close_price']))===null) { return null; }
+            if ($checked===null||($price=acts_paper_equity_price($checked['close']))===null) { return null; }
         }
         $value=acts_paper_equity_value($cash,$lots,$price);
         if ($value===null) { return null; }

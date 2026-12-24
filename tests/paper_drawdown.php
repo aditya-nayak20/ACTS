@@ -18,6 +18,12 @@ dd_expect($r['state']==='INSUFFICIENT_EVIDENCE'&&$r['samples']===1&&$r['max_bps'
 dd_expect(acts_paper_sampled_drawdown([$row($now,0),$row($now,10000)],1000)['state']==='INSUFFICIENT_EVIDENCE'&&
     acts_paper_equity_value(100,2,10000000000)===300&&acts_paper_equity_value(100,1,0)===null&&
     acts_paper_equity_value(100,10000000,PHP_INT_MAX)===null,'Invalid or overflowing snapshot accepted.');
+dd_expect(acts_paper_equity_price('100000.000000000000000000')===100000000000 &&
+    acts_paper_equity_price('0.000001000000000000')===1 &&
+    acts_paper_equity_price('0.000000100000000000')===null &&
+    acts_paper_equity_price('0.000000000000000000')===null &&
+    acts_paper_equity_price('10.123456000000000001')===null,
+    'Stored decimal scale must be normalized losslessly, not rounded.');
 if (($argv[1]??'')!=='--db') { echo "PASS: sampled drawdown, arithmetic, wallet population and threshold preview.\n";exit; }
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 $db=acts_app_db();
