@@ -321,8 +321,8 @@
         {
           "id": 49,
           "title": "Maximum Drawdown Limit निर्धारित करना।",
-          "state": "pending",
-          "evidence": ""
+          "state": "preview",
+          "evidence": "private/services/paper_drawdown.php; private/models/paper_equity_snapshot.php"
         },
         {
           "id": 50,

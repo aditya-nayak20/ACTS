@@ -1,0 +1,1 @@
+ALTER TABLE app_paper_risk_rule ADD COLUMN max_drawdown_bps SMALLINT UNSIGNED NOT NULL DEFAULT 1000;

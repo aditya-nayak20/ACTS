@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../private/config/db.php';
+require __DIR__.'/../private/services/local_session.php';
+require __DIR__.'/../private/services/paper_drawdown.php';
+acts_local_session();
+header('Cache-Control: private, no-store');
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+if (!isset($_SESSION['acts_user_id'])) { http_response_code(401);exit('Sign in first.'); }
+$_SESSION['acts_csrf']??=bin2hex(random_bytes(32));
+$method=$_SERVER['REQUEST_METHOD']??'GET';
+if (!in_array($method,['GET','POST'],true)) { header('Allow: GET, POST');http_response_code(405);exit('Method not allowed.'); }
+$quote=$method==='POST'?($_POST['quote']??null):($_GET['quote']??'INR');
+if (!is_string($quote)||!in_array($quote,['INR','USDT'],true)) { http_response_code(400);exit('Invalid quote.'); }
+$notice=null;
+try {
+    $db=acts_app_db();
+    try {
+        if (!acts_can($db,$_SESSION,'strategy.enable')) { http_response_code(403);exit('Access denied.'); }
+        if ($method==='POST') {
+            $csrf=$_POST['csrf']??null;
+            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||($_POST['action']??null)!=='capture') {
+                http_response_code(403);exit('Request rejected.');
+            }
+            $_SESSION['acts_drawdown_notice']=acts_paper_capture_equity($db,$_SESSION,$quote)['state'];
+            header('Location: paper-drawdown.php?quote='.$quote,true,303);exit;
+        }
+        $notice=$_SESSION['acts_drawdown_notice']??null;unset($_SESSION['acts_drawdown_notice']);
+        mysqli_begin_transaction($db,MYSQLI_TRANS_START_READ_ONLY|MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
+        $owner=$_SESSION['acts_user_id'];$rule=acts_paper_rule_current($db,$owner,$quote);
+        $rows=PaperEquitySnapshots($db,$owner,$quote);
+        $report=acts_paper_sampled_drawdown($rows,$rule['max_drawdown_bps']??0);
+        mysqli_commit($db);
+    } finally { mysqli_close($db); }
+} catch (Throwable $e) { http_response_code(503);exit('Drawdown evidence unavailable.'); }
+$esc=static fn(mixed $v):string=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+$amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,'0',STR_PAD_LEFT);
+?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Drawdown · ACTS</title><link rel="stylesheet" href="status.css"></head>
+<body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>Sampled Paper Equity and Drawdown</h1>
+<nav><a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper-risk-settings.php">Drawdown settings</a></nav>
+<p>Recorded local paper equity uses reconciled wallets and last fully closed minute prices for every held pair. No stale-price fallback. Each capture is explicit and at most one per minute per quote. A new wallet population begins a separate comparable series.</p>
+<p>These are sampled historical points, not continuous equity, real account data or a guaranteed maximum drawdown. This threshold is monitoring only; it does not authorize or block trading yet.</p>
+<p><a href="paper-drawdown.php?quote=INR">INR</a> · <a href="paper-drawdown.php?quote=USDT">USDT</a></p>
+<form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>"><button type="submit" name="action" value="capture">Capture verified <?=$esc($quote)?> equity</button></form>
+<?php if (is_string($notice)): ?><p role="status"><?=$esc($notice)?></p><?php endif; ?>
+<h2><?=$esc($quote)?> history</h2><p role="status"><?=$esc($report['state'])?></p>
+<?php if ($rows!==[]): ?><p>Latest recorded equity: <?=$amount((int)$rows[0]['equity_minor'])?> <?=$esc($quote)?> · <?=$esc(gmdate('Y-m-d H:i:s',intdiv((int)$rows[0]['bucket_ms'],1000)))?> UTC (historical sample).</p><?php endif; ?>
+<dl><dt>Comparable recorded samples</dt><dd><?=$report['samples']?></dd><dt>Latest sampled drawdown (%)</dt><dd><?=$report['current_bps']===null?'Not verified':$amount($report['current_bps'])?></dd>
+<dt>Maximum sampled drawdown (%)</dt><dd><?=$report['max_bps']===null?'Not verified':$amount($report['max_bps'])?></dd>
+<dt>Monitoring cap (%)</dt><dd><?=$rule===null?'Not verified':$amount($report['limit_bps'])?></dd>
+<dt>Latest sample cap reached</dt><dd><?=$report['limit_reached']===null?'Not verified':($report['limit_reached']?'Yes':'No')?></dd></dl>
+<?php if ($report['truncated']): ?><p>Only the latest 1,000 comparable samples are included.</p><?php endif; ?>
+<p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>

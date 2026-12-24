@@ -819,3 +819,24 @@ settings, no headroom, invalid values, or insufficient reward/risk.
 This is not an enforced per-trade execution rule yet: there is no verified
 market, pair holdings, strategy, available wallet, liquidity, spread or
 slippage assumption. No orders or live activation are possible.
+
+### Sampled local paper equity and Maximum Drawdown preview
+
+Paper Dashboard → Equity and Drawdown captures an explicit authenticated,
+CSRF-protected local equity observation once per currency and minute. Migrations
+057/058 store immutable snapshots and a configurable monitoring cap (initial
+10% paper preview, not an actual risk recommendation). Each held priced
+position must have the exact last closed 1-minute CoinDCX candle fetched
+within the current minute; missing, late, invalid or unrepresentable
+prices refuse the capture. Fixed-price demo holdings are valued at their
+fictional price. Existing wallet reconciliation is required; cash includes
+reserved cash, which is still owned.
+
+The report compares only consecutive snapshots with the same wallet population,
+so adding an independently funded demo wallet does not show synthetic profit.
+It shows latest and maximum observed peak-to-trough drawdown in integer basis
+points over at most 1,000 comparable samples, rounded up. Fewer than two
+samples or zero peak is insufficient evidence. Observed drawdown is not
+continuous, does not include unobserved losses/spreads/exit fees, and is not
+real-account data. The configured cap is a monitoring preview, not an entry
+gate; automatic snapshot scheduling and enforcement remain pending.

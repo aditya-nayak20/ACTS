@@ -23,8 +23,9 @@
 - External exchange demo/live enforcement and actual account verification remain pending.
 
 ## Rule 049: Maximum Drawdown Limit निर्धारित करना।
-- Status: Pending
-- Development, tests और applicable DB settings अभी बाकी हैं।
+- Status: Preview only
+- Existing code: `private/services/paper_drawdown.php; private/models/paper_equity_snapshot.php`
+- Saved local paper equity samples and adjustable monitoring threshold; continuous sampling, external demo and entry enforcement remain pending.
 
 ## Rule 050: Position Size की गणना करना।
 - Status: Preview only

@@ -14,7 +14,7 @@ $session=['acts_user_id'=>$owner];
 $initial=acts_paper_rule_current($db,$owner,'INR');
 rules_expect($initial!==null && $initial['pair_exposure_minor']===500000 && $initial['account_daily_loss_minor']===15000,'Defaults missing.');
 $form=['pair_exposure_minor'=>'5.00','pair_daily_loss_minor'=>'3.00','account_exposure_minor'=>'10.00',
- 'account_daily_loss_minor'=>'4.00','account_weekly_loss_minor'=>'12.00','account_monthly_loss_minor'=>'32.00','trade_risk_budget_minor'=>'2.00','min_reward_risk_hundredths'=>'1.50','stop_loss_bps'=>'2.00','take_profit_bps'=>'4.00'];
+ 'account_daily_loss_minor'=>'4.00','account_weekly_loss_minor'=>'12.00','account_monthly_loss_minor'=>'32.00','trade_risk_budget_minor'=>'2.00','min_reward_risk_hundredths'=>'1.50','max_drawdown_bps'=>'5.00','stop_loss_bps'=>'2.00','take_profit_bps'=>'4.00'];
 rules_expect(RiskControlStat($db,0,$admin,1) || (int)RiskControl($db,'paper_entries')['status']===0,'Failed to pause.');
 rules_expect(acts_paper_rule_save($db,$session,'INR',$form),'Saving owner settings failed.');
 $row=acts_paper_rule_current($db,$owner,'INR');

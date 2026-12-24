@@ -214,6 +214,15 @@ grep -Fq 'Risk-to-Reward and Position Size Preview' "$work/plan"
 grep -Fq 'No execution is allowed by this preview.' "$work/plan"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$plan?calculate=1&quote=BAD&entry=1&funds=1")" == 400 ]]
 echo 'PASS: authenticated planning preview and invalid/write request refusal.'
+dd=http://127.0.0.1:8092/paper-drawdown.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$dd")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" --data 'action=capture&quote=INR' "$dd")" == 403 ]]
+curl --fail --silent --cookie "$work/a" -D "$work/dd.headers" "$dd" > "$work/dd"
+grep -Fqi 'Cache-Control: private, no-store' "$work/dd.headers"
+grep -Fq 'Sampled Paper Equity and Drawdown' "$work/dd"
+grep -Fq 'INSUFFICIENT_EVIDENCE' "$work/dd"
+echo 'PASS: private drawdown evidence page and CSRF capture guard.'
+
 
 rules=http://127.0.0.1:8092/master-trading-rules.php
 grep -Fq 'href="master-trading-rules.php"' "$work/admin.result"
