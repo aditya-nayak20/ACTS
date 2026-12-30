@@ -42,7 +42,7 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Drawdown · ACTS</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>Sampled Paper Equity and Drawdown</h1>
-<nav><a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper-risk-settings.php">Drawdown settings</a></nav>
+<nav><a href="paper-buy-preflight.php">Read-only BUY Preflight</a> · <a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper-risk-settings.php">Drawdown settings</a></nav>
 <p>Recorded local paper equity uses reconciled wallets and last fully closed minute prices for every held pair. No stale-price fallback. Captures are at most one per minute per quote. Optional local background monitoring uses the same checked snapshot service. A new wallet population begins a separate comparable series.</p>
 <p>These are sampled historical points, not continuous equity, real account data or a guaranteed maximum drawdown. This threshold is monitoring only; it does not authorize or block trading yet.</p>
 <p><a href="paper-drawdown.php?quote=INR">INR</a> · <a href="paper-drawdown.php?quote=USDT">USDT</a></p>

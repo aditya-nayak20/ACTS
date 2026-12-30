@@ -1001,3 +1001,27 @@ An authorized pristine declaration is only a prerequisite, NOT evidence of
 continuous historical equity and NOT a trade approval. The buy-only
 drawdown gate is still OFF. Existing paper entries/exits/cancellations are
 unchanged by this release; Live Trading remains OFF.
+
+### Fresh verified paper BUY preflight (monitoring-only)
+
+Open **Read-only BUY Preflight** from Paper Drawdown. Select a saved owner
+pair (active wallet, open order or enabled plan) and approved enabled
+strategy, plus hypothetical lot count. The preview holds the existing
+paper control and owner locks, requires an explicit authorized pristine
+baseline or recently verified funded sample history, reads the exact last
+closed minute from the verified candle database for every held pair and
+target, and calculates hypothetical immediate market BUY. Missing, stale
+or invalid selected/held marks and stale or unverified sample history are
+distinct review reasons; no stale-price or fake baseline fallback.
+
+The preview uses actual current principal, a future DB opening policy for a
+hypothetical new wallet, prior adjusted sampled peak and fresh verified
+equity, exact fictional rounded fees, mark rounding, reserved cash and
+pending exposure, existing dynamic pair/order/account limits and paper stop
+state. It preserves earlier sampled peak gains after prospective funding.
+A threshold hit is a monitoring result, not an order rejection path. A
+passing preview is not a trade signal, automatic-rule validation, order
+authorization, market-fill guarantee or continuous drawdown measurement.
+The transaction always rolls back and never writes a wallet, opening receipt,
+sample, trade or risk control. No actual buy, sell, reservation or cancel
+path invokes this prototype. Live and drawdown enforcement remain OFF.
