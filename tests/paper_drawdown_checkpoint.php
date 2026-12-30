@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../private/services/paper_drawdown.php';
+require_once __DIR__.'/../private/services/paper_drawdown_optin.php';
 function checkpoint_expect(bool $ok,string $label): void { if (!$ok) { throw new RuntimeException($label); } echo "PASS: $label\n"; }
 $boot=str_repeat('a',64);$proof=str_repeat('b',64);$zero=str_repeat('0',64);$bucket=1800000000000;$epoch=1799000000;
 $sha=acts_drawdown_checkpoint_digest(7,'INR',$epoch,2,$bucket,99,$boot,$proof,$zero);
@@ -12,6 +13,13 @@ checkpoint_expect(acts_drawdown_checkpoint_record(array_replace($r,['peak_gain_m
     acts_drawdown_checkpoint_record($r,7,'INR',str_repeat('c',64),$epoch)===null,'Changed gain, owner, quote or bootstrap cannot claim checkpoint');
 checkpoint_expect(!PaperDrawdownCheckpointUpdate(null,[])&&!PaperDrawdownCheckpointStat(null,1,0)&&
     acts_drawdown_checkpoint_digest(7,'INR',$epoch,2,$bucket+1,99,$boot,$proof,$zero)===null,'Immutable model and exact minute boundary');
+$optSha=acts_drawdown_optin_digest(7,'INR',$epoch,$boot,$sha,2,500);
+$opt=['user'=>7,'status'=>1,'created_at'=>$epoch,'modified_at'=>$epoch,'by'=>7,'quote'=>'INR','bootstrap_sha256'=>$boot,
+    'checkpoint_sha256'=>$sha,'verified_samples'=>2,'cap_bps'=>500,'optin_sha256'=>$optSha];
+checkpoint_expect($optSha!==null&&acts_drawdown_optin_record($opt,7,'INR',$epoch)!==null&&
+    acts_drawdown_optin_record($opt,8,'INR',$epoch)===null&&acts_drawdown_optin_record($opt,7,'USDT',$epoch)===null&&
+    acts_drawdown_optin_record(array_replace($opt,['cap_bps'=>501]),7,'INR',$epoch)===null&&
+    !PaperDrawdownOptinUpdate(null,[])&&!PaperDrawdownOptinStat(null,1,0),'Readiness opt-in immutable, owner/quote and checkpoint bound');
 if (($argv[1]??'')!=='--db') { exit(0); }
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__.'/../private/config/db.php';
@@ -27,6 +35,9 @@ $report=static function() use($db,$owner):array {
     try { $r=acts_funded_equity_report($db,$owner,'INR');mysqli_commit($db);return $r; } catch(Throwable $e){mysqli_rollback($db);throw $e;}
 };
 $save=static fn():array=>acts_drawdown_checkpoint_refresh($db,$s,'INR');
+$optin=static fn(bool $yes=true):array=>acts_drawdown_optin_authorize($db,$s,'INR',$yes);
+checkpoint_expect($optin(false)['state']==='DENIED'&&$optin()['state']==='OPTIN_EVIDENCE_REVIEW_REQUIRED'&&
+    PaperDrawdownOptin($db,$owner,'INR')===null,'No opt-in before verified history or without confirmation');
 $catalog=[];foreach($pairs as $p){$catalog[]=['pair'=>$p,'status'=>'active','target_currency_short_name'=>substr($p,2,-4),'base_currency_short_name'=>'INR'];}
 $source=static fn(int $time,string $price):callable=>static fn(string $kind,array $q):array=>$kind==='markets'?$catalog:[
     ['time'=>$time-60000,'open'=>$price,'high'=>$price,'low'=>$price,'close'=>$price,'volume'=>'1']];
@@ -44,7 +55,13 @@ checkpoint_expect(acts_priced_paper_buy($db,$s,$strategy,$pairs[0],1,bin2hex(ran
 $one=$now+60000;
 checkpoint_expect($bar($pairs[0],$one,'50000.00')&&acts_paper_capture_equity($db,$s,'INR',$one)['state']==='CAPTURED'&&
     $save()['state']==='PAPER_PAUSE_REQUIRED_OR_DENIED'&&RiskControlStat($db,0,$admin,1),'Full replay checkpoint only while paper entries paused');
+checkpoint_expect($optin()['state']==='OPTIN_EVIDENCE_REVIEW_REQUIRED','No opt-in on uncheckpointed samples');
 $a=$save();$first=$a['checkpoint'];
+$approved=$optin();
+checkpoint_expect($approved['state']==='OPTIN_RECORDED_MONITOR_ONLY'&&$approved['record']['checkpoint_sha256']===$first['checkpoint_sha256']&&
+    !$approved['guard_ready']&&!$approved['execution_allowed']&&!$approved['live']&&$optin()===$approved&&
+    PaperDrawdownOptin($db,$owner,'USDT')===null&&PaperDrawdownOptin($db,$admin,'INR')===null,
+    'Owner explicitly authorizes exact verified checkpoint, idempotent and isolated; gate OFF');
 checkpoint_expect($a['state']==='CHECKPOINT_RECORDED'&&$first['verified_samples']===2&&$first['peak_gain_minor']===99&&
     $first['last_bucket_ms']===$one&&$first['previous_checkpoint_sha256']===$zero&&!$a['guard_ready']&&!$a['live']&&
     $report()['adjusted_sampled_peak_minor']===50099&&$report()['checkpoint_verified_samples']===2,'First immutable checkpoint anchors all verified source samples and sampled gain only');
@@ -57,12 +74,13 @@ checkpoint_expect(acts_priced_paper_buy($db,$s,$strategy,$pairs[1],1,bin2hex(ran
     $bar($pairs[0],$two,'40000.00')&&$bar($pairs[1],$two,'40000.00')&&acts_paper_capture_equity($db,$s,'INR',$two)['state']==='CAPTURED'&&
     RiskControlStat($db,0,$admin,1),'Second differently funded wallet captured with actual receipts');
 $b=$save();$second=$b['checkpoint'];$out=$report();
+checkpoint_expect(acts_drawdown_optin_current($db,$owner,'INR')===$approved,'New funded wallet and new checkpoint preserve original readiness history');
 checkpoint_expect($b['state']==='CHECKPOINT_RECORDED'&&$second['verified_samples']===3&&$second['peak_gain_minor']===99&&
     $second['previous_checkpoint_sha256']===$first['checkpoint_sha256']&&$out['adjusted_sampled_peak_minor']===115099&&
     $out['checkpoint_verified_samples']===3&&!$out['execution_allowed'],'Checkpoint progression preserves historic gain after new funding');
 try {
     mysqli_execute_query($db,'UPDATE app_candle_history SET close_price=49999,low_price=49999 WHERE user=0 AND pair=? AND candle_interval=\'1m\' AND open_time_ms=?',[$pairs[0],$one-60000]);
-    checkpoint_expect($report()['state']==='HISTORICAL_EVIDENCE_REVIEW_REQUIRED'&&$save()['state']==='CHECKPOINT_EVIDENCE_REVIEW_REQUIRED',
+    checkpoint_expect($report()['state']==='HISTORICAL_EVIDENCE_REVIEW_REQUIRED'&&$save()['state']==='CHECKPOINT_EVIDENCE_REVIEW_REQUIRED'&&acts_drawdown_optin_current($db,$owner,'INR')['state']==='OPTIN_REVIEW_REQUIRED',
         'Older raw candle tamper still detected even after checkpoint; cannot advance from metadata alone');
 } finally { mysqli_execute_query($db,'UPDATE app_candle_history SET close_price=50000,low_price=50000 WHERE user=0 AND pair=? AND candle_interval=\'1m\' AND open_time_ms=?',[$pairs[0],$one-60000]); }
 try {
@@ -90,7 +108,12 @@ checkpoint_expect($c['state']==='CHECKPOINT_RECORDED'&&$c['checkpoint']['verifie
     $report()['adjusted_sampled_peak_minor']===115099,'Next valid checkpoint grows monotonically after full replay');
 $legacy=(int)mysqli_fetch_row(mysqli_query($db,"SELECT id FROM app_user WHERE email='all-equity-history@example.invalid'"))[0];
 checkpoint_expect($legacy>0&&acts_drawdown_checkpoint_refresh($db,['acts_user_id'=>$legacy],'INR')['state']==='CHECKPOINT_EVIDENCE_REVIEW_REQUIRED'&&
-    PaperDrawdownCheckpoint($db,$legacy,'INR')===null,'Unapproved prior-history scope cannot fabricate checkpoint');
-checkpoint_expect(RiskControlStat($db,1,$admin,0)&&acts_priced_paper_trade($db,$s,$strategy,$pairs[0],1,bin2hex(random_bytes(16)),'sell',$source($three,'40000.00'),$three)['filled']&&
+    PaperDrawdownCheckpoint($db,$legacy,'INR')===null&&acts_drawdown_optin_authorize($db,['acts_user_id'=>$legacy],'INR',true)['state']==='OPTIN_EVIDENCE_REVIEW_REQUIRED'&&PaperDrawdownOptin($db,$legacy,'INR')===null,'Unapproved prior-history scope cannot fabricate checkpoint');
+try {
+    mysqli_execute_query($db,"UPDATE app_paper_drawdown_optin SET cap_bps=cap_bps-1 WHERE user=? AND quote='INR'",[$owner]);
+    checkpoint_expect(acts_drawdown_optin_current($db,$owner,'INR')['state']==='OPTIN_REVIEW_REQUIRED'&&$optin()['state']==='OPTIN_REVIEW_REQUIRED',
+        'Tampered opt-in cannot silently reauthorize');
+} finally { mysqli_execute_query($db,"UPDATE app_paper_drawdown_optin SET cap_bps=cap_bps+1 WHERE user=? AND quote='INR'",[$owner]); }
+checkpoint_expect(RiskControlStat($db,1,$admin,0)&&$optin()['state']==='PAPER_PAUSE_REQUIRED_OR_DENIED'&&acts_priced_paper_trade($db,$s,$strategy,$pairs[0],1,bin2hex(random_bytes(16)),'sell',$source($three,'40000.00'),$three)['filled']&&
     RiskControlStat($db,0,$admin,1),'Checkpoint audit changes no existing sell, pause, or Live control');
 mysqli_close($db);

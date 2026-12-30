@@ -48,3 +48,13 @@ Transaction-local BUY candidate calculation now supports exact DB candle/close m
 New BUY reserve creation and automatic BUY candidate preflights now share locked verified arithmetic. New reserve projects actual max per-lot hold, no immediate fee, pessimistic future fill costs. Auto candidate requires runtime/owner plan, exact strategy rule and DB 3-candle signal, feed freshness/latch/price, duplicate journal prevention and protective-exit priority. Trusted candidates recheck DB close after evaluation. Monitor-only, no actual entry path invokes these adapters; next durable efficient history/opt-in gate and explicit legacy transition before fully tested BUY-only enforcement.
 
 Migration 064 records durable append-only owner/quote full-history proof checkpoints under paused settlement locking. Complete replay validates all earlier anchor counts, proof-chain hashes, historic gain, and approved baseline; removal of an anchored sample plus its proof with a newer replacement cannot silently reset peak. No incremental-performance claim: the complete source audit remains mandatory. Next durable efficient/verifiable suffix advance, explicit opt-in/legacy transition and complete gated BUY path wiring; no active entry gate or exit/cancel change.
+
+
+Migration 065 adds explicitly confirmed immutable owner/quote readiness opt-in
+under paused settlement locks, only for a complete verified sampled
+checkpoint and pristine authorization. Opt-in is permanently monitor-only;
+it neither enables entries nor changes any funding/peak. Legacy or corrupted
+history fails closed for readiness and has no synthetic transition. Next:
+pristine pre-first-entry opt-in design, performant full-integrity history
+verification and complete transactional BUY-only gate wiring/testing before
+activation. No exit/cancel or live change.

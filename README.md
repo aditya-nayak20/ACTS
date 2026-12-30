@@ -1098,3 +1098,18 @@ claim: the full source scan still executes under the existing paused
 settlement lock for each checkpoint refresh. Efficient incremental source
 validation, explicit legacy transition/entry opt-in and whole BUY-only
 enforcement are pending; no active gate or Live Trading.
+
+
+### Paper drawdown readiness opt-in (migration 065)
+
+The signed-in owner can explicitly record readiness for a paper quote only
+while entries are paused, after a complete source audit and checkpoint of
+the entire saved sample horizon. The immutable declaration binds the
+original pristine authorization, exact checkpoint/count, and then-current
+dynamic cap (audit-only). It is not permission to start entries. Later
+legitimate funding and checkpoints retain the original record; every
+readiness lookup still verifies all historical source evidence and anchor
+membership. No retrofit, baseline reset or legacy approval is provided.
+Missing, stale or invalid evidence cannot produce readiness. The actual
+BUY guard remains OFF; exits and cancels are unchanged. Deployment needs
+verified local backup/restore first. Live remains OFF.

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/local_session.php';
 require __DIR__.'/../private/services/paper_drawdown.php';
+require_once __DIR__.'/../private/services/paper_drawdown_optin.php';
 acts_local_session();
 header('Cache-Control: private, no-store');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -20,12 +21,13 @@ try {
         if ($method==='POST') {
             $csrf=$_POST['csrf']??null;
             $action=$_POST['action']??null;
-            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||!in_array($action,['capture','authorize_bootstrap','verify_checkpoint'],true)) {
+            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||!in_array($action,['capture','authorize_bootstrap','verify_checkpoint','authorize_optin'],true)) {
                 http_response_code(403);exit('Request rejected.');
             }
             $_SESSION['acts_drawdown_notice']=$action==='capture'?acts_paper_capture_equity($db,$_SESSION,$quote)['state']:
                 ($action==='authorize_bootstrap'?acts_drawdown_bootstrap_authorize($db,$_SESSION,$quote,($_POST['confirm_pristine']??null)==='1')['state']:
-                    acts_drawdown_checkpoint_refresh($db,$_SESSION,$quote)['state']);
+                    ($action==='verify_checkpoint'?acts_drawdown_checkpoint_refresh($db,$_SESSION,$quote)['state']:
+                        acts_drawdown_optin_authorize($db,$_SESSION,$quote,($_POST['confirm_optin']??null)==='1')['state']));
             header('Location: paper-drawdown.php?quote='.$quote,true,303);exit;
         }
         $notice=$_SESSION['acts_drawdown_notice']??null;unset($_SESSION['acts_drawdown_notice']);
@@ -35,6 +37,7 @@ try {
         $rows=PaperEquitySnapshots($db,$owner,$quote);
         $report=acts_paper_sampled_drawdown($rows,$rule['max_drawdown_bps']??0);
         $funded=acts_funded_equity_report($db,$owner,$quote);
+        $optin=acts_drawdown_optin_current($db,$owner,$quote);
         mysqli_commit($db);
     } finally { mysqli_close($db); }
 } catch (Throwable $e) { http_response_code(503);exit('Drawdown evidence unavailable.'); }
@@ -73,5 +76,12 @@ This is not a trading approval or a substitute for current source verification.<
 <?php if ($funded['state']==='RECORDED_SAMPLES_VERIFIED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY'): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>">
 <button type="submit" name="action" value="verify_checkpoint">Verify and record checkpoint (paper entries paused)</button></form><?php endif; ?>
+<h2>Paper drawdown readiness opt-in (monitoring only)</h2>
+<p><?=$esc($optin['state'])?>. Yeh record trading ON nahi karta, purane peak ko reset nahi karta aur Live OFF rahega. Legacy/unverified history review required hai.</p>
+<?php if ($optin['record']!==null): ?><p>Authorized: <?=$esc(gmdate('Y-m-d H:i:s',$optin['record']['created_at']+19800))?> IST · <?=$esc(gmdate('Y-m-d H:i:s',$optin['record']['created_at']))?> UTC; verified sample count: <?=$esc($optin['record']['verified_samples'])?>; cap at authorization: <?=$amount($optin['record']['cap_bps'])?>% (audit only).</p><?php endif; ?>
+<?php if ($optin['state']==='OPTIN_NOT_RECORDED'&&$funded['state']==='RECORDED_SAMPLES_VERIFIED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY'&&$funded['checkpoint_verified_samples']===$funded['verified_samples']): ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>">
+<label><input type="checkbox" name="confirm_optin" value="1" required> Main verified historical checkpoint ka readiness record authorize karta hoon, trading enable nahi.</label>
+<button type="submit" name="action" value="authorize_optin">Record paper readiness (entries paused)</button></form><?php endif; ?>
 <p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>
