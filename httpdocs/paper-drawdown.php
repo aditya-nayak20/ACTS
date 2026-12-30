@@ -20,11 +20,12 @@ try {
         if ($method==='POST') {
             $csrf=$_POST['csrf']??null;
             $action=$_POST['action']??null;
-            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||!in_array($action,['capture','authorize_bootstrap'],true)) {
+            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||!in_array($action,['capture','authorize_bootstrap','verify_checkpoint'],true)) {
                 http_response_code(403);exit('Request rejected.');
             }
             $_SESSION['acts_drawdown_notice']=$action==='capture'?acts_paper_capture_equity($db,$_SESSION,$quote)['state']:
-                acts_drawdown_bootstrap_authorize($db,$_SESSION,$quote,($_POST['confirm_pristine']??null)==='1')['state'];
+                ($action==='authorize_bootstrap'?acts_drawdown_bootstrap_authorize($db,$_SESSION,$quote,($_POST['confirm_pristine']??null)==='1')['state']:
+                    acts_drawdown_checkpoint_refresh($db,$_SESSION,$quote)['state']);
             header('Location: paper-drawdown.php?quote='.$quote,true,303);exit;
         }
         $notice=$_SESSION['acts_drawdown_notice']??null;unset($_SESSION['acts_drawdown_notice']);
@@ -66,5 +67,11 @@ Baseline status: <?=$esc($funded['baseline_state'])?>. No automatic entry guard 
 <label><input type="checkbox" name="confirm_pristine" value="1" required> Main naye empty paper scope ka baseline record authorize karta hoon.</label>
 <button type="submit" name="action" value="authorize_bootstrap">Authorize pristine baseline</button></form></section>
 <?php endif; ?>
+<h2>Durable historical audit checkpoint</h2>
+<p>Last checkpoint confirmed against this full source replay: <?=$funded['checkpoint_verified_samples']===null?'None / review required':$esc($funded['checkpoint_verified_samples']).' verified samples'?>.
+This is not a trading approval or a substitute for current source verification.</p>
+<?php if ($funded['state']==='RECORDED_SAMPLES_VERIFIED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY'): ?>
+<form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>">
+<button type="submit" name="action" value="verify_checkpoint">Verify and record checkpoint (paper entries paused)</button></form><?php endif; ?>
 <p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>

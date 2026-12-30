@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/priced_wallet_funding.php';
 require_once __DIR__.'/../models/paper_equity_evidence.php';
 require_once __DIR__.'/paper_drawdown_bootstrap.php';
+require_once __DIR__.'/paper_drawdown_checkpoint.php';
 
 /* Called in the same owner-locked settlement transaction or a consistent
  * read snapshot. Fixed fixture wallets and unattested earlier priced wallets
@@ -164,7 +165,7 @@ function acts_funded_equity_empty_scope($db,int $owner,string $quote): string
         $found=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE user=? AND SUBSTRING_INDEX(pair,'_',-1)=?)",[$owner,$quote]));
         if ((int)($found[0]??1)!==0) { return 'HISTORY_WITHOUT_ATTESTED_WALLETS_REVIEW_REQUIRED'; }
     }
-    foreach (['app_priced_wallet_funding','app_paper_equity_snapshot','app_paper_equity_evidence'] as $table) {
+    foreach (['app_priced_wallet_funding','app_paper_equity_snapshot','app_paper_equity_evidence','app_paper_drawdown_checkpoint'] as $table) {
         $found=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE user=? AND quote=?)",[$owner,$quote]));
         if ((int)($found[0]??1)!==0) { return 'HISTORY_WITHOUT_ATTESTED_WALLETS_REVIEW_REQUIRED'; }
     }
@@ -181,16 +182,22 @@ function acts_funded_equity_empty_scope($db,int $owner,string $quote): string
  * samples through indexed keyset pages and retain the normalized high-water
  * gain, never a rolling horizon. Each page is bounded; the history is not.
  * Any interruption/invalid sample must leave the result unverified. */
-function acts_funded_equity_report($db,int $owner,string $quote): array
+function acts_funded_equity_report($db,int $owner,string $quote,?array &$trace=null): array
 {
-    $result=static fn(string $state,int $samples=0,?int $capital=null,?int $peak=null,string $baseline='REVIEW_REQUIRED'):array=>[
+    if ($trace!==null) { $trace=[]; }
+    $result=static fn(string $state,int $samples=0,?int $capital=null,?int $peak=null,string $baseline='REVIEW_REQUIRED',?int $checkpointCount=null):array=>[
         'state'=>$state,'verified_samples'=>$samples,'current_principal_minor'=>$capital,
-        'adjusted_sampled_peak_minor'=>$peak,'baseline_state'=>$baseline,'guard_ready'=>false,'execution_allowed'=>false,'live'=>false];
+        'adjusted_sampled_peak_minor'=>$peak,'baseline_state'=>$baseline,'checkpoint_verified_samples'=>$checkpointCount,'guard_ready'=>false,'execution_allowed'=>false,'live'=>false];
     $population=acts_funded_equity_population($db,$owner,$quote);
     if ($population===null||acts_account_paper_risk($db,$owner,$quote)===null) { return $result('FUNDING_REVIEW_REQUIRED'); }
     $bootstrap=acts_drawdown_bootstrap_current($db,$owner,$quote);
     $authorized=$bootstrap['state']==='PRISTINE_BOOTSTRAP_AUTHORIZED';
     $notAuthorized=$bootstrap['state']==='BOOTSTRAP_NOT_AUTHORIZED';
+    $bootstrapSha=$authorized?$bootstrap['record']['approval_sha256']:null;
+    $checkpoints=acts_drawdown_checkpoint_history($db,$owner,$quote,$bootstrapSha);
+    if ($checkpoints===null) { return $result('CHECKPOINT_HISTORY_REVIEW_REQUIRED'); }
+    $latestCheckpoint=$checkpoints['latest'];
+    if ($population===[]&&$latestCheckpoint!==null) { return $result('CHECKPOINT_HISTORY_REVIEW_REQUIRED'); }
     if ($population===[]) {
         $state=acts_funded_equity_empty_scope($db,$owner,$quote);
         $baseline=$state!=='PRISTINE_SCOPE_UNFUNDED'?'REVIEW_REQUIRED':($authorized?'AUTHORIZED_PRISTINE_UNFUNDED':
@@ -199,10 +206,14 @@ function acts_funded_equity_report($db,int $owner,string $quote): array
     }
     $total=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_snapshot WHERE user=? AND quote=?',[$owner,$quote]))[0];
     $evidence=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_evidence WHERE user=? AND quote=?',[$owner,$quote]))[0];
+    if ($latestCheckpoint!==null&&$total<$latestCheckpoint['verified_samples']) { return $result('CHECKPOINT_HISTORY_REVIEW_REQUIRED'); }
     if ($total!==$evidence) { return $result('LEGACY_OR_MISSING_EVIDENCE_REVIEW_REQUIRED'); }
     if ($total===0) { return $result('BASELINE_REQUIRED',0,null,null,$authorized?'AUTHORIZED_BASELINE_AWAITING_SAMPLES':($notAuthorized?'REVIEW_REQUIRED':$bootstrap['state'])); }
     $prev=[];$last=0;$gain=0;$n=0;$capital=0;$cached=[];$baseline=$authorized?'AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY':($notAuthorized?'FIRST_SAMPLE_NOT_AUTHORIZED_BOOTSTRAP':$bootstrap['state']);
     foreach ($population as $data) { $capital+=$data['identity'][3]; }
+    // Only authorized pristine scopes may anchor a checkpoint. A prior audit
+    // must match the same original proof prefix before any later gain is used.
+    $chain=$authorized?acts_drawdown_proof_chain_seed($owner,$quote,$bootstrapSha):null;
     while ($n<$total) {
         $page=PaperEquityEvidences($db,$owner,$quote,$last,100);
         if ($page===[]) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
@@ -215,8 +226,20 @@ function acts_funded_equity_report($db,int $owner,string $quote): array
             }
             if ($notAuthorized&&$n===0&&array_sum($sample['prefixes'])>0) { $baseline='FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED'; }
             $prev=$sample['prefixes'];$last=$sample['bucket'];$gain=max($gain,$sample['equity']-$sample['principal']);$n++;
+            if ($chain!==null) {
+                $chain=acts_drawdown_proof_chain_step($chain,$sample,$row['evidence_sha256']);
+                $anchor=$checkpoints['anchors'][$n]??null;
+                if ($anchor!==null&&($anchor['last_bucket_ms']!==$last||$anchor['peak_gain_minor']!==$gain||
+                    !hash_equals($anchor['proof_chain_sha256'],$chain))) {
+                    return $result('CHECKPOINT_HISTORY_REVIEW_REQUIRED',$n-1);
+                }
+            }
         }
     }
     if ($n!==$total||$capital+$gain>1000000000000) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
-    return $result('RECORDED_SAMPLES_VERIFIED',$n,$capital,$capital+$gain,$baseline);
+    if ($trace!==null&&$authorized&&$chain!==null) {
+        $trace=['verified_samples'=>$n,'last_bucket_ms'=>$last,'peak_gain_minor'=>$gain,'bootstrap_sha256'=>$bootstrapSha,
+            'proof_chain_sha256'=>$chain,'latest_checkpoint'=>$latestCheckpoint];
+    }
+    return $result('RECORDED_SAMPLES_VERIFIED',$n,$capital,$capital+$gain,$baseline,$latestCheckpoint['verified_samples']??null);
 }

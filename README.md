@@ -1073,3 +1073,28 @@ manual, automatic, reserve and exit/cancel paths do not invoke these
 advisory adapters. Drawdown entry gate remains OFF. Efficient durable
 authorization-time history checks, explicit opt-in/legacy policy and full
 transactional activation wiring/testing remain pending. Live remains OFF.
+
+### Durable full-history drawdown audit checkpoints (migration 064)
+
+Paper Drawdown offers an owner-only **Verify and record checkpoint** action
+while paper entries are paused. It fully replays all recorded, verified
+source candles, fill prefixes and sampled funding proofs. Only an explicitly
+authorized pristine baseline and real verified samples may create a
+checkpoint. It saves the original bootstrap digest, ordered proof-prefix
+digest, sample count, last bucket, normalized sampled peak gain and previous
+checkpoint digest in an append-only owner/quote chain. It creates no new
+equity sample, wallet, funding or order and never rewrites any prior record.
+
+Every subsequent complete funded-equity replay must independently match each
+existing checkpoint's exact historic proof prefix and gain before reporting
+a new sampled peak. Older source candle corruption, removed evidence,
+reordered or tampered checkpoints, and missing authorization fail closed
+for the report; no rolling-window peak reset. Same horizon is idempotent;
+new legitimate samples extend the durable chain. An explicit 10,000-audit
+record limit requires review rather than discarding earlier anchors. This
+checkpoint is an application consistency record, not a signature against a
+fully privileged DB operator. No performance or suffix-only verification
+claim: the full source scan still executes under the existing paused
+settlement lock for each checkpoint refresh. Efficient incremental source
+validation, explicit legacy transition/entry opt-in and whole BUY-only
+enforcement are pending; no active gate or Live Trading.
