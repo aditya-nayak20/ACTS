@@ -1025,3 +1025,27 @@ authorization, market-fill guarantee or continuous drawdown measurement.
 The transaction always rolls back and never writes a wallet, opening receipt,
 sample, trade or risk control. No actual buy, sell, reservation or cancel
 path invokes this prototype. Live and drawdown enforcement remain OFF.
+
+### Shared locked BUY candidate / reserved-fill preflight (monitoring-only)
+
+The read-only BUY Preflight can also select an existing owner-scoped
+reserved BUY, with its matching approved strategy and pair. It projects
+only the selected portion. Its exact verified hold is released in the
+projected available-cash and account-exposure calculation; the same
+reserved lots are subtracted from the risk-base exposure before adding the
+hypothetical fill, avoiding double counting. Other reservations are never
+released. Expired, cancelled, wrong-side, wrong-owner, mismatched, corrupted,
+insufficient or out-of-price-limit reservations require review.
+
+The internal `acts_paper_buy_settlement_preflight_locked` adapter accepts
+the trusted settlement candidate's exact closed minute timestamp and integer
+close, and rejects any mismatch with the verified stored DB candle. It must
+be called before any settlement mutation inside the existing control/owner
+transaction; it never opens, commits or rolls back the caller's transaction.
+The independent preview owns and always rolls back its transaction and never
+claims a settlement price match. No actual order path invokes the adapter
+in this increment. Drawdown remains monitor-only; risk gate activation,
+performant transaction-local history checks, reserve-creation/automatic
+entry integration, and explicit safe legacy transition are pending.
+Existing paper execution, protective/manual sells, cancellations and Live
+OFF control are unchanged.
