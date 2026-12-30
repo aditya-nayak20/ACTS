@@ -53,6 +53,7 @@ jobs:
           php tests/paper_drawdown.php
           php tests/paper_drawdown_guard.php
           php tests/paper_funded_equity.php
+          php tests/paper_drawdown_bootstrap.php
           php tests/priced_wallet_funding.php
           php tests/priced_funding_setting.php
           php tests/fixed_paper_fixture_context.php
@@ -89,6 +90,7 @@ jobs:
           grep -F 'Applied and verified 20261230_059_create_priced_wallet_funding.sql' first.log
           grep -F "Applied and verified 20261230_061_seed_priced_funding_setting.sql" first.log
           grep -F "Applied and verified 20261230_062_create_paper_equity_evidence.sql" first.log
+          grep -F "Applied and verified 20261230_063_create_paper_drawdown_bootstrap.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -154,6 +156,7 @@ jobs:
           php tests/priced_funding_setting.php --db
           php tests/paper_funded_equity.php --db
           php tests/paper_funded_equity_history.php
+          php tests/paper_drawdown_bootstrap.php --db
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi
       - name: Refuse a changed historical file
         shell: bash

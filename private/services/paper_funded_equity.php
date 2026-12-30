@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/priced_wallet_funding.php';
 require_once __DIR__.'/../models/paper_equity_evidence.php';
+require_once __DIR__.'/paper_drawdown_bootstrap.php';
 
 /* Called in the same owner-locked settlement transaction or a consistent
  * read snapshot. Fixed fixture wallets and unattested earlier priced wallets
@@ -187,15 +188,20 @@ function acts_funded_equity_report($db,int $owner,string $quote): array
         'adjusted_sampled_peak_minor'=>$peak,'baseline_state'=>$baseline,'guard_ready'=>false,'execution_allowed'=>false,'live'=>false];
     $population=acts_funded_equity_population($db,$owner,$quote);
     if ($population===null||acts_account_paper_risk($db,$owner,$quote)===null) { return $result('FUNDING_REVIEW_REQUIRED'); }
+    $bootstrap=acts_drawdown_bootstrap_current($db,$owner,$quote);
+    $authorized=$bootstrap['state']==='PRISTINE_BOOTSTRAP_AUTHORIZED';
+    $notAuthorized=$bootstrap['state']==='BOOTSTRAP_NOT_AUTHORIZED';
     if ($population===[]) {
         $state=acts_funded_equity_empty_scope($db,$owner,$quote);
-        return $result($state,0,null,null,$state==='PRISTINE_SCOPE_UNFUNDED'?'UNFUNDED_NO_BASELINE':'REVIEW_REQUIRED');
+        $baseline=$state!=='PRISTINE_SCOPE_UNFUNDED'?'REVIEW_REQUIRED':($authorized?'AUTHORIZED_PRISTINE_UNFUNDED':
+            ($notAuthorized?'UNFUNDED_NO_BASELINE':$bootstrap['state']));
+        return $result($state,0,null,null,$baseline);
     }
     $total=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_snapshot WHERE user=? AND quote=?',[$owner,$quote]))[0];
     $evidence=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_evidence WHERE user=? AND quote=?',[$owner,$quote]))[0];
     if ($total!==$evidence) { return $result('LEGACY_OR_MISSING_EVIDENCE_REVIEW_REQUIRED'); }
-    if ($total===0) { return $result('BASELINE_REQUIRED'); }
-    $prev=[];$last=0;$gain=0;$n=0;$capital=0;$cached=[];$baseline='FIRST_SAMPLE_NOT_AUTHORIZED_BOOTSTRAP';
+    if ($total===0) { return $result('BASELINE_REQUIRED',0,null,null,$authorized?'AUTHORIZED_BASELINE_AWAITING_SAMPLES':($notAuthorized?'REVIEW_REQUIRED':$bootstrap['state'])); }
+    $prev=[];$last=0;$gain=0;$n=0;$capital=0;$cached=[];$baseline=$authorized?'AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY':($notAuthorized?'FIRST_SAMPLE_NOT_AUTHORIZED_BOOTSTRAP':$bootstrap['state']);
     foreach ($population as $data) { $capital+=$data['identity'][3]; }
     while ($n<$total) {
         $page=PaperEquityEvidences($db,$owner,$quote,$last,100);
@@ -207,7 +213,7 @@ function acts_funded_equity_report($db,int $owner,string $quote): array
             foreach ($prev as $pair=>$prefix) {
                 if (!isset($sample['prefixes'][$pair])||$sample['prefixes'][$pair]<$prefix) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
             }
-            if ($n===0&&array_sum($sample['prefixes'])>0) { $baseline='FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED'; }
+            if ($notAuthorized&&$n===0&&array_sum($sample['prefixes'])>0) { $baseline='FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED'; }
             $prev=$sample['prefixes'];$last=$sample['bucket'];$gain=max($gain,$sample['equity']-$sample['principal']);$n++;
         }
     }

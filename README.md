@@ -977,3 +977,27 @@ An all-recorded-samples peak does not prove unsampled market history or
 authorize a trade; `guard_ready` stays false. Efficient pre-trade
 authorization/bootstrap, legacy reconciliation and buy-only enforcement
 remain pending. Existing exit/cancel and paper risk behavior are unchanged.
+
+### Explicit pristine paper drawdown baseline approval (migration 063)
+
+Paper Drawdown now offers an explicit, owner-confirmed baseline action only
+for an unfunded pristine owner/quote. Paper entries must be paused; the
+approval rechecks all wallet, order, fill, receipt, snapshot and proof
+history under the existing shared settlement-control and owner locks.
+Historical activity (including canceled/legacy records) cannot receive a
+retroactive pristine approval. The one-time record contains its owner,
+quote, database approval timestamp, dynamic future funding policy and
+drawdown cap for audit, and exact consistency digest. Repeated requests
+cannot rewrite it. It does not create a wallet, deposit, fabricated opening,
+sample, peak or order and does not alter any control flag. Future capital
+settings still apply only to new actual wallet receipts.
+
+A later read verifies the approval identity and rejects known activity or
+snapshot time predating it. The page distinguishes an authorized empty scope,
+an approved scope awaiting real samples, a sampled approved scope, and
+unapproved/legacy history requiring review. The digest is an application
+consistency check, not a signature against a fully privileged DB operator.
+An authorized pristine declaration is only a prerequisite, NOT evidence of
+continuous historical equity and NOT a trade approval. The buy-only
+drawdown gate is still OFF. Existing paper entries/exits/cancellations are
+unchanged by this release; Live Trading remains OFF.

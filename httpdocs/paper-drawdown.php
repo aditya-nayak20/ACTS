@@ -19,10 +19,12 @@ try {
         if (!acts_can($db,$_SESSION,'strategy.enable')) { http_response_code(403);exit('Access denied.'); }
         if ($method==='POST') {
             $csrf=$_POST['csrf']??null;
-            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||($_POST['action']??null)!=='capture') {
+            $action=$_POST['action']??null;
+            if (!is_string($csrf)||!hash_equals($_SESSION['acts_csrf'],$csrf)||!in_array($action,['capture','authorize_bootstrap'],true)) {
                 http_response_code(403);exit('Request rejected.');
             }
-            $_SESSION['acts_drawdown_notice']=acts_paper_capture_equity($db,$_SESSION,$quote)['state'];
+            $_SESSION['acts_drawdown_notice']=$action==='capture'?acts_paper_capture_equity($db,$_SESSION,$quote)['state']:
+                acts_drawdown_bootstrap_authorize($db,$_SESSION,$quote,($_POST['confirm_pristine']??null)==='1')['state'];
             header('Location: paper-drawdown.php?quote='.$quote,true,303);exit;
         }
         $notice=$_SESSION['acts_drawdown_notice']??null;unset($_SESSION['acts_drawdown_notice']);
@@ -57,5 +59,12 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <p>Verified samples: <?=$funded['verified_samples']?>. Current recorded principal: <?=$funded['current_principal_minor']===null?'Review required':$amount($funded['current_principal_minor'])?>.
 Principal-adjusted sampled peak: <?=$funded['adjusted_sampled_peak_minor']===null?'Not verified':$amount($funded['adjusted_sampled_peak_minor'])?> <?=$esc($quote)?>.
 Baseline status: <?=$esc($funded['baseline_state'])?>. No automatic entry guard is enabled. Missing earlier evidence or legacy wallets require review.</p>
+<?php if ($funded['state']==='PRISTINE_SCOPE_UNFUNDED'&&$funded['baseline_state']==='UNFUNDED_NO_BASELINE'): ?>
+<section><h2>Authorize pristine paper baseline (naya, khaali <?=$esc($quote)?> scope)</h2>
+<p>Paper entries pause karne ke baad hi authorize karein. Sirf empty account history ka immutable record save hoga. Wallet ya balance create nahi hoga, trading ON nahi hogi, aur purane orders ka baseline nahi banega.</p>
+<form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>">
+<label><input type="checkbox" name="confirm_pristine" value="1" required> Main naye empty paper scope ka baseline record authorize karta hoon.</label>
+<button type="submit" name="action" value="authorize_bootstrap">Authorize pristine baseline</button></form></section>
+<?php endif; ?>
 <p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>
