@@ -214,3 +214,21 @@ fresh verified price/fee exit valuation and trigger evidence, demo SELL
 filter/quantity safe rounding, durable high-water/trailing and protective
 scheduler with idempotent intent/status/cancel/reconciliation. No automatic
 protection execution activated, no real exchange orders or live enabling.
+
+Demo protective exit observations (074): local read-only explicit preview
+uses the oldest reconciled FIFO lot (never sell newer lot ahead of earlier),
+same current owner/key baseline and immutable history, fresh matched
+unencumbered base, fresh fixed sandbox bid and displayed full-lot depth,
+signed dynamically verified SELL-side maker/taker fee, conservative gross
+floor/net fee ceiling. SL/TP/HOLD exact against frozen thresholds recorded
+as append-only evidence with owner/key/symbol/account/position/source/time
+hash and recomputation. No fallback on thin/stale/invalid/unavailable data,
+no market order or automatic execution, never use entry or candle price
+as bid. Binance symbol bookTicker lacks source-time field, so local
+synchronous observation only; Bybit spot orderbook ts/cts required.
+Actual displayed depth is not guaranteed liquidity at submit.
+Pending: current SELL-specific tick/quantity/min-max notional/price-band
+and dust-safe rounding, actual fee currency execution and account-specific
+filters, real demo endpoint acceptance, revalidated trigger intent and
+idempotent scheduler/order status/cancel/reconciliation, durable trailing
+high-water, 10–15 day demo pilot. No actual live/PC/remote order activity.

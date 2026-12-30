@@ -14,9 +14,16 @@ function acts_demo_band_url(string $provider,string $symbol):?string
     return $provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/referencePrice?'.http_build_query(['symbol'=>$symbol]):
         'https://api-demo.bybit.com/v5/market/price-limit?'.http_build_query(['category'=>'spot','symbol'=>$symbol]);
 }
-function acts_demo_instrument_read(string $provider,string $symbol,bool $band=false):array
+function acts_demo_exit_book_url(string $provider,string $symbol):?string
 {
-    $url=$band?acts_demo_band_url($provider,$symbol):acts_demo_instrument_url($provider,$symbol);
+    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)){return null;}
+    return $provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/ticker/bookTicker?'.http_build_query(['symbol'=>$symbol]):
+        'https://api-demo.bybit.com/v5/market/orderbook?'.http_build_query(['category'=>'spot','symbol'=>$symbol,'limit'=>1]);
+}
+function acts_demo_instrument_read(string $provider,string $symbol,bool $band=false,bool $book=false):array
+{
+    if($band&&$book){return ['status'=>0,'body'=>''];}
+    $url=$book?acts_demo_exit_book_url($provider,$symbol):($band?acts_demo_band_url($provider,$symbol):acts_demo_instrument_url($provider,$symbol));
     if(PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='local'||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'||$url===null||!extension_loaded('curl')){return ['status'=>0,'body'=>''];}
     $h=curl_init($url);$body='';
     if($h===false){return ['status'=>0,'body'=>''];}

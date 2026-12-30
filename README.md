@@ -1324,3 +1324,26 @@ third-asset fee valuation require review, never guesses. Not a protective
 trigger or automatic SELL feature yet; no real account/market requests in
 this report or real exchange order tests. Existing manual risk-reducing
 SELL and status/cancel unchanged; Live OFF.
+
+Migration 074: local read-only `php scripts/demo-exit-observe.php OWNER_ID
+PROVIDER SYMBOL` records SL/TP/HOLD observations for the oldest reconciled
+FIFO protective lot. It requires the current matched unencumbered account,
+fresh authenticated SELL-side fee rate (Binance standard/special/tax plus
+SELL components, max maker/taker; Bybit documented spot fee response) and
+fixed sandbox best bid with displayed quantity sufficient for the entire
+lot. Gross quote rounds down and full fee rounds up at 8 decimals; compare
+net quote to frozen exact cost-based thresholds. Binance bookTicker has no
+exchange timestamp; bounded local synchronous observation only. Bybit
+spot orderbook requires current exchange timestamp/matching-engine time,
+exact symbol and non-crossed book. Thin/missing/stale/future/wrong/invalid
+data or unsupported fee response yields review/no observation. Append-only
+owner/key/symbol receipt pins original position/history, matched balances,
+fee and book raw response, observation times and exact valuation; verify
+digest/freshness/recalculation after save. No order request, authorization
+or guaranteed fill implied; only read-only evidence. SELL step/min/max
+notional, current band, dust handling and executable quote freshness
+must be independently checked before future protective execution. Actual
+remote Bybit demo fee endpoint support remains unverified. No real
+exchange requests in tests; Live OFF.
+Sources: https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api ,
+https://bybit-exchange.github.io/docs/v5/market/orderbook .

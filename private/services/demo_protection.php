@@ -122,7 +122,7 @@ function acts_demo_protection_positions($db,array $session,string $provider,stri
                 acts_demo_instrument_band_verified($i,(int)$i['band_observed_ms'])===null||
                 acts_demo_instrument_fee_verified($i,(int)$i['fee_observed_ms'])===null){return $deny('PROTECTION_SOURCE_REVIEW_REQUIRED');}
         }
-        return acts_demo_protection_lots($symbol,$h);
+        return acts_demo_protection_lots($symbol,$h)+['opening_sha256'=>$b['evidence_sha256'],'history_sha256'=>$h['history_sha256']];
     }catch(Throwable $e){return $deny('POSITION_EVIDENCE_REVIEW_REQUIRED');}
     finally{mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
 }

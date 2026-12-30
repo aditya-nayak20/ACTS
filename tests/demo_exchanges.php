@@ -7,6 +7,7 @@ require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_instrument.php';
 require_once __DIR__.'/demo_instrument_fixture.php';
 require_once __DIR__.'/../private/services/demo_protection.php';
+require_once __DIR__.'/../private/services/demo_exit_observation.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -368,6 +369,56 @@ try {
         }finally{mysqli_rollback($db);}
     }
     echo "PASS: actual reconciled BUY fee-adjusted protective lots, frozen dynamic rule vs later edit, owner isolation, legacy and source tamper refusal.\n";
+
+    // Read-only exit observations from actual saved terminal fixtures, both
+    // sandbox protocols. Never a submit, status or cancel route.
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);$walletMode='normal';
+        $exitCalls=[];$exitMode='hold';
+        $exitFixture=static function(string $p,string $action,array $i,array $k)use(&$exitCalls,&$exitMode,$walletFixture):array{
+            $exitCalls[]=$action;
+            if($action==='account'){demo_expect($k!==[],'Unsigned wallet read.');return $walletFixture($p,$action,$i,$k);}
+            if($action==='fee'){demo_expect($k!==[],'Unsigned fee read.');return demo_fee_fixture($p,$i['symbol'],$exitMode==='fee_unavailable'?'fee_unavailable':'good');}
+            demo_expect($action==='exit_book'&&$k===[],'Exit observation reached non-read or credentialed public route.');
+            return demo_exit_book_fixture($p,$i['symbol'],$exitMode);
+        };
+        $r=acts_demo_exit_observe($db,$otherAdmin,$provider,'BTCUSDT',$exitFixture);
+        demo_expect($r['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED'&&$exitCalls===[],'Foreign exit observation accessed account.');
+        $r=acts_demo_exit_observe($db,$admin,$provider,'ETHUSDT',$exitFixture);
+        demo_expect($r['state']==='NO_POSITION'&&$exitCalls===[],'No-position observation called transport.');
+        $prior=count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'));
+        $walletMode='mismatch';$r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        demo_expect($r['state']==='ACCOUNT_BALANCE_REVIEW_REQUIRED','Unmatched account used for exit value.');
+        $walletMode='normal';
+        $modes=['fee_unavailable'=>'FEE_REVIEW_REQUIRED','book_unavailable'=>'BOOK_REVIEW_REQUIRED','wrong_symbol'=>'BOOK_REVIEW_REQUIRED',
+            'crossed'=>'BOOK_REVIEW_REQUIRED','thin'=>'BID_DEPTH_INSUFFICIENT'];
+        if($provider==='bybit_demo'){$modes+=['book_stale'=>'BOOK_REVIEW_REQUIRED','book_future'=>'BOOK_REVIEW_REQUIRED'];}
+        foreach($modes as $mode=>$state){
+            $exitMode=$mode;$r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+            demo_expect($r['state']===$state&&!isset($r['observation_id'])&&!$r['execution_allowed']&&
+                count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior,'Invalid exit source saved trigger: '.$mode);
+        }
+        $orders=count(DemoExchangeOrders($db,$owner,$provider));
+        foreach(['sl'=>'STOP_LOSS_THRESHOLD','tp'=>'TAKE_PROFIT_THRESHOLD','hold'=>'HOLD_THRESHOLD_NOT_REACHED'] as $mode=>$state){
+            $exitMode=$mode;$before=count($exitCalls);
+            $r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+            demo_expect($r['state']===$state&&!$r['execution_allowed']&&!$r['live']&&$r['quantity']==='0.00099900'&&
+                array_slice($exitCalls,$before)===['account','fee','exit_book']&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+                'SL/TP/HOLD did not remain exact read-only preview: '.$mode);
+            $row=DemoExitObservation($db,$owner,$r['observation_id']);
+            $verified=acts_demo_exit_observation_verify($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms']);
+            demo_expect($verified!==null&&$verified['state']===$state&&$verified['net_quote']===$r['net_quote']&&
+                acts_demo_exit_observation_verify($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms']+15001)===null&&
+                acts_demo_exit_observation_verify(array_replace($row,['evidence_body'=>'{}']),$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms'])===null&&
+                DemoExitObservation($db,$otherAdmin['acts_user_id'],(int)$row['id'])===null&&
+                !DemoExitObservationUpdate($db,(int)$row['id'],[])&&!DemoExitObservationStat($db,(int)$row['id'],0),'Exit proof freshness/hash/owner or immutability failed.');
+            $data=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+            $fee=acts_demo_fee_rate($provider,'BTCUSDT',['status'=>200,'body'=>$data['fee_body']],$data['fee_ms'],'sell');
+            demo_expect($fee['rate_units']===($provider==='binance_testnet'?'150000':'100000')&&$fee['expected_fee_asset']==='USDT','SELL rate component/currency mismatched.');
+        }
+        demo_expect(count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior+3,'Exit observation durable record count mismatch.');
+    }
+    echo "PASS: both sandbox fresh bid/quantity, signed SELL fee-conservative net SL/TP/HOLD, account/history/owner, stale/thin/crossed/tamper and durable read-only trigger evidence.\n";
     // A second BUY with all terminal fees and actual remaining fixture
     // wallet matched is allowed. Roll back only this extra test journal.
     mysqli_begin_transaction($db);

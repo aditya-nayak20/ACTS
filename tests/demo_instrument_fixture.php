@@ -53,3 +53,18 @@ function demo_fee_fixture(string $provider,string $symbol,string $mode='good'):a
     }
     return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
 }
+
+function demo_exit_book_fixture(string $provider,string $symbol,string $mode='hold'):array
+{
+    if($mode==='book_unavailable'){return ['status'=>503,'body'=>''];}
+    if($mode==='wrong_symbol'){$symbol='WRONGUSDT';}
+    $bid=match($mode){'sl'=>'46000','tp'=>'55000',default=>'50000'};
+    $ask=match($mode){'sl'=>'46000.01','tp'=>'55000.01','crossed'=>'49000',default=>'50000.01'};
+    $qty=$mode==='thin'?'0.0001':'0.01';
+    $ts=(int)floor(microtime(true)*1000);
+    if($mode==='book_stale'){$ts-=11000;}
+    if($mode==='book_future'){$ts+=11000;}
+    $r=$provider==='binance_testnet'?['symbol'=>$symbol,'bidPrice'=>$bid,'bidQty'=>$qty,'askPrice'=>$ask,'askQty'=>'0.01']:
+        ['retCode'=>0,'result'=>['s'=>$symbol,'b'=>[[$bid,$qty]],'a'=>[[$ask,'0.01']],'ts'=>$ts,'cts'=>$ts,'u'=>1,'seq'=>2]];
+    return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
+}

@@ -11,9 +11,9 @@ function acts_demo_fee_units(mixed $v):?string
     $u=acts_live_contract_quantity($v);
     return $u!==null&&acts_live_cmp($u,'100000000')<0?acts_live_u($u):null;
 }
-function acts_demo_fee_rate(string $provider,string $symbol,array $reply,int $nowMs):?array
+function acts_demo_fee_rate(string $provider,string $symbol,array $reply,int $nowMs,string $side='buy'):?array
 {
-    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||!is_string($reply['body']??null)){return null;}
+    if(!in_array($side,['buy','sell'],true)||!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||!is_string($reply['body']??null)){return null;}
     try{$r=acts_spot_lossless_json($reply['body'],65536,10000);}catch(Throwable $e){return null;}
     if(!$r instanceof stdClass){return null;}
     if($provider==='binance_testnet'){
@@ -21,11 +21,11 @@ function acts_demo_fee_rate(string $provider,string $symbol,array $reply,int $no
         $d=$r->discount;
         if(!is_bool($d->enabledForAccount??null)||!is_bool($d->enabledForSymbol??null)||
             ($d->enabledForAccount&&$d->enabledForSymbol)){return null;}
-        // Standard, special and tax all charge the maker/taker plus BUY component.
+        // Standard, special and tax all charge the maker/taker plus the relevant side component.
         $maker='0';$taker='0';
         foreach(['standardCommission','specialCommission','taxCommission'] as $key){
             $x=$r->$key??null;if(!$x instanceof stdClass){return null;}
-            $m=acts_demo_fee_units($x->maker??null);$t=acts_demo_fee_units($x->taker??null);$b=acts_demo_fee_units($x->buyer??null);
+            $m=acts_demo_fee_units($x->maker??null);$t=acts_demo_fee_units($x->taker??null);$b=acts_demo_fee_units($side==='buy'?($x->buyer??null):($x->seller??null));
             if($m===null||$t===null||$b===null){return null;}
             $maker=acts_live_add($maker,acts_live_add($m,$b));$taker=acts_live_add($taker,acts_live_add($t,$b));
         }
@@ -44,7 +44,7 @@ function acts_demo_fee_rate(string $provider,string $symbol,array $reply,int $no
     if(acts_live_cmp($max,'100000000')>=0){return null;}
     // Normal spot BUY fee is acquired base asset; quote-equivalent headroom
     // is intentionally conservative. Final currency/actual amount remains fill evidence.
-    return ['rate_units'=>$max,'expected_fee_asset'=>substr($symbol,0,-4),'reserve_asset'=>'USDT'];
+    return ['rate_units'=>$max,'expected_fee_asset'=>$side==='buy'?substr($symbol,0,-4):'USDT','reserve_asset'=>'USDT'];
 }
 function acts_demo_fee_ceil(string $units,int $drop):string
 {
