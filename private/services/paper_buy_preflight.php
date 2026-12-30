@@ -194,6 +194,16 @@ function acts_paper_buy_preflight_locked($db,array $session,int $strategy,string
             WHERE s.id=? AND s.user=0 AND s.status=11 AND s.strategy_key=? AND s.quote_currency=? FOR UPDATE",
             [$owner,$strategy,$policy['strategy'],$quote]));
         if ($cfg===null) { return $deny('STRATEGY_UNAPPROVED_OR_DISABLED'); }
+        // The guarded execution path verifies the owner consent AND every
+        // source sample once inside this same locked, consistent transaction.
+        // Reuse only that internally obtained report; no cache or caller
+        // supplied evidence is accepted. Preview independently replays.
+        $funded=null;
+        if ($admissionGate) {
+            require_once __DIR__.'/paper_drawdown_entry_gate.php';
+            $admit=acts_drawdown_entry_admission($db,$owner,$quote,$funded);
+            if ($admit!==null||$funded===null) { return $deny($admit??'OPTIN_REVIEW_REQUIRED'); }
+        }
         $choices=acts_paper_buy_choices($db,$owner);
         if (count($choices)>100||!array_filter($choices,static fn(array $r):bool=>$r['pair']===$pair&&(int)$r['strategy_id']===$strategy)) {
             return $deny('PAIR_NOT_CONFIGURED_FOR_OWNER'); }
@@ -237,7 +247,8 @@ function acts_paper_buy_preflight_locked($db,array $session,int $strategy,string
         if ($slice!==null&&$slice['reason']!==null) { return $deny($slice['reason'],$pair); }
         $rules=acts_paper_rule_current($db,$owner,$quote);$account=acts_account_paper_risk($db,$owner,$quote);
         if ($rules===null||$account===null) { return $deny('ACCOUNT_RISK_UNVERIFIED'); }
-        $funded=acts_funded_equity_report($db,$owner,$quote);$scope=null;
+        if (!$admissionGate) { $funded=acts_funded_equity_report($db,$owner,$quote); }
+        $scope=null;
         if ($funded['state']==='PRISTINE_SCOPE_UNFUNDED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_UNFUNDED') {
             $equity=0;$peak=0;$principal=0;
         } elseif ($funded['state']==='RECORDED_SAMPLES_VERIFIED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY') {

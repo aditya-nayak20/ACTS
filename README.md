@@ -1170,3 +1170,27 @@ independent quote/owner isolation. Fully verified histories are checkpointed
 and checked after reconnect. This is synthetic and accelerated, not an
 elapsed real-market test or a claim of returns. The prior 24-hour gate-OFF
 restore soak remains separate. The repository default control remains OFF.
+
+### Gate-ON durable restore and longer source-history drill
+
+The enabled-gate CI soak now takes an actual private MySQL backup
+while paper entries are paused but the gate remains ON, with a partially
+filled INR BUY reservation and both quote positions. The empty isolated
+restore must match the hash of every persisted table row (including
+authorization, funding receipts, samples, proof chain, checkpoints and
+controls). Both copies then independently resume the synthetic timeline
+to virtual minute 720, test partial fill/idempotency/owner denial/cancel,
+test an old raw source mutation even after restore, and exercise guarded
+BUYs after approximately 700 samples per quote. Each branch independently
+verifies 718 source samples per quote, retains the prior anchored sampled
+gain and closes positions. Final economic state and proof horizons must
+match; new wall-clock audit digests are independently checked rather than
+forced equal across separate runs. The dump stays private and temporary.
+
+The guarded BUY calculation now reuses the exact verified report produced
+by owner consent validation inside its *same* locked repeatable-read
+settlement transaction. It avoids the redundant second complete replay;
+every source sample and checkpoint still needs verification each actual
+BUY. No persisted shortcut, caller-provided evidence or cross-transaction
+cache is accepted. This is an accelerated isolated DB test, not a
+real-market timing, continuous intraminute drawdown or return claim.

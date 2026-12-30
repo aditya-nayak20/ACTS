@@ -30,8 +30,10 @@ function acts_drawdown_pristine_optin_result(string $state,?array $record=null):
 /* Recheck that no activity predates the later explicit opt-in, even if it
  * postdates initial bootstrap. Full sampled proof verification is separate.
  * Caller owns a consistent view/settlement lock. No fabricated checkpoint. */
-function acts_drawdown_pristine_optin_current($db,int $owner,string $quote): array
+function acts_drawdown_pristine_optin_current($db,int $owner,string $quote,?array &$verifiedReport=null): array
 {
+    // Output only: never accept a caller-provided proof or cached report.
+    $verifiedReport=null;
     $result=static fn(string $state,?array $record=null):array=>acts_drawdown_pristine_optin_result($state,$record);
     if ($owner<1||!in_array($quote,['INR','USDT'],true)) { return $result('PRISTINE_OPTIN_REVIEW_REQUIRED'); }
     $row=PaperDrawdownPristineOptin($db,$owner,$quote);
@@ -59,13 +61,13 @@ function acts_drawdown_pristine_optin_current($db,int $owner,string $quote): arr
     }
     $report=acts_funded_equity_report($db,$owner,$quote);
     if ($report['state']==='PRISTINE_SCOPE_UNFUNDED'&&$report['baseline_state']==='AUTHORIZED_PRISTINE_UNFUNDED') {
-        return $result('PRISTINE_OPTIN_EMPTY_MONITOR_ONLY',$r);
+        $verifiedReport=$report;return $result('PRISTINE_OPTIN_EMPTY_MONITOR_ONLY',$r);
     }
     if ($report['state']==='BASELINE_REQUIRED'&&$report['baseline_state']==='AUTHORIZED_BASELINE_AWAITING_SAMPLES') {
         return $result('PRISTINE_OPTIN_AWAITING_VERIFIED_SAMPLE',$r);
     }
     if ($report['state']==='RECORDED_SAMPLES_VERIFIED'&&$report['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY') {
-        return $result('PRISTINE_OPTIN_SAMPLED_MONITOR_ONLY',$r);
+        $verifiedReport=$report;return $result('PRISTINE_OPTIN_SAMPLED_MONITOR_ONLY',$r);
     }
     return $result('PRISTINE_OPTIN_REVIEW_REQUIRED');
 }

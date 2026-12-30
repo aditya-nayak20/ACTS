@@ -90,3 +90,14 @@ isolation protect the exact-candle window; automatic key is checked against
 the deterministic plan/candle key when gate ON. Actual real-market
 scheduler soak, verified local deployment, deliberate gate-enable decision,
 and efficient full-integrity history verification remain pending.
+
+Gate-ON actual private dump/empty restore now retains enabled control,
+paused entries, exact historical receipts/checkpoints, open INR reservation
+and funded positions. Both isolated branches continue to 720 virtual
+minutes with exact economic-state comparison and independent full proof
+verification. Actual BUY reuses one complete source-backed report inside
+the same settlement transaction (no integrity weakening or cross-call
+cache). Pending: real local migration/backup verification, operator
+deliberate enable and real-market paper soak; large-history latency and
+durable suffix integrity remain separate. Prioritize remaining demo
+exchange test execution readiness independently; Live OFF.
