@@ -1,0 +1,23 @@
+# ACTS — Pending Feature List
+
+Last review: 30 Dec 2026, 15:46 IST. Main branch. Live Trading remains OFF.
+
+| Order | Feature | Current evidence | Next completion condition |
+|---|---|---|---|
+| 1 | Automatic sampled paper equity monitoring | Code pushed `16af421`; PHP lint/pure checks and MySQL 8.0/8.4 foundation test steps passed, final run status pending. | Windows owner-scoped task preview and local schedule acceptance, actual fresh candle samples and failure states. |
+| 2 | Maximum drawdown entry enforcement | Pending; current cap is monitoring-only. | Durable account-level high-water calculation, validated current equity and fee projection, owner/quote isolation, no silent reset due to new wallet or rolling-window truncation, new buy/reservation/fill blocked on breach or missing evidence; exits/cancel unchanged by new gate. |
+| 3 | Paper automation local acceptance | Code and previous CI synthetic timeline tested; real local acceptance pending. | Backup/restore, local verified data, approved strategy, scheduler, auto buys/sells only on valid signals, balance/fees/orders/reconciliation and protective exits, documented actual test. |
+| 4 | External demo account setup | Binance Spot Testnet/Bybit Demo adapters and read-only readiness implemented; actual accounts unverified. | Local sandbox keys, account permissions, dynamic data/filters, opening wallet baseline; no real money. |
+| 5 | Demo order lifecycle and pilot | Some code and fixture tests exist; actual virtual fills and sustained pilot unverified. | Verify sandbox-only automatic/manual orders and exact fills, fees, wallet/position reconciliation, risk caps, protective exits, recovery and audit; 10–15 day logged pilot. |
+| 6 | Live safety preparation | Locked read-only diagnostics/fixture review exist; real live release is not implemented/authorized. | Independent paper/demo safety results, full risk/reconciliation and secure readiness review; no live activation or real-money order execution. |
+
+## Drawdown enforcement design requirements (before changing execution)
+
+- The existing 1,000 latest snapshot preview is a **diagnostic**, not proof of an all-time high-water mark. A rolling window must not cause a drawdown cap to reset.
+- Use durable immutable verified equity evidence per owner and quote, including explicit funding/principal provenance and a peak that survives restarts. Treat any historical snapshot whose funding composition cannot be established as preview-only; do not guess or fabricate starting P&L.
+- A verified baseline/bootstrap must exist before new risk is accepted. Existing paper users with missing history should remain pending or blocked; create a safe explicit paper wallet/baseline setup for new accounts rather than bypassing risk. An additional wallet/funding must not silently erase previous losses. Review cashflow-adjusted high-water design and migration compatibility.
+- Read the actual current wallet/ledger, candle provenance, caps and risk evidence in the same locked transaction as the paper order. Unknown, stale, inconsistent, missing, overflow, or breached cap means no new buy/reservation/fill. Check projected costs, not just historical sample. Matching idempotent replays must not create another fill. New drawdown gate does not add a sell or cancel block; all earlier controls remain.
+- Prove threshold boundary, rounding conservatism, stale data, funding change, long history, owner/quote isolation, replay, first wallet bootstrap, existing reserve fill, protective exit and scheduler behavior with isolated tests. Don't mark done only on a PHP syntax pass.
+
+## Standing development rules
+Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dummy trading prices at runtime, no paid dependencies/Ollama/AI self-learning. Preserve approved strategy and Risk Manager; do not force orders. Test fixtures are separate. Never touch existing local data without verified backup and authorized setup. Continue highest unblocked task one by one; if PC unavailable, complete cloud coding/testing and mark local acceptance honestly pending.
