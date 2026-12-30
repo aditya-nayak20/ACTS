@@ -276,6 +276,10 @@ function acts_verify_migration($db, int $step): bool
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='app_paper_equity_snapshot'
             AND COLUMN_NAME IN ('quote','bucket_ms','wallet_set','wallet_count','equity_minor')")===5;
     }
+    if ($step===67) {
+        return (int)acts_scalar($db,"SELECT COUNT(*) FROM app_risk_control WHERE user=0 AND control_key='paper_drawdown_buy_gate'
+            AND ((status=0 AND `by`=0) OR (status=1 AND `by`>0))")===1;
+    }
     if ($step===66) {
         return (int)acts_scalar($db,"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE()
             AND TABLE_NAME='app_paper_drawdown_pristine_optin' AND INDEX_NAME='uq_pristine_drawdown_optin'
@@ -438,7 +442,7 @@ try {
         '20261220_028_worker_recovery_state.sql','20261220_029_market_failure_streak.sql',
         '20261220_030_strategy_auto_permission.sql','20261220_031_create_auto_paper_plan.sql',
         '20261220_032_link_auto_paper_fills.sql','20261220_033_create_auto_paper_event.sql',
-        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql','20261221_049_create_live_risk_plan.sql','20261221_050_create_demo_fill_reconciliation.sql','20261222_051_create_demo_wallet_baseline.sql','20261222_052_create_demo_pilot_run.sql','20261223_053_add_paper_period_caps.sql','20261223_054_seed_paper_period_caps.sql','20261223_055_add_paper_position_plan_rules.sql','20261223_056_seed_paper_position_plan_rules.sql','20261223_057_create_paper_equity_snapshot.sql','20261223_058_add_paper_drawdown_preview_cap.sql','20261230_059_create_priced_wallet_funding.sql','20261230_060_create_priced_funding_setting.sql','20261230_061_seed_priced_funding_setting.sql','20261230_062_create_paper_equity_evidence.sql','20261230_063_create_paper_drawdown_bootstrap.sql','20261230_064_create_paper_drawdown_checkpoint.sql','20261230_065_create_paper_drawdown_optin.sql','20261230_066_create_paper_drawdown_pristine_optin.sql'];
+        '20261220_034_add_priced_order_expiry.sql','20261220_035_create_auto_feed_gate.sql','20261220_036_create_system_audit.sql','20261220_037_create_paper_cycle_run.sql','20261220_038_create_paper_risk_rule.sql','20261220_039_seed_paper_risk_rule.sql','20261220_040_add_auto_paper_exit.sql','20261220_041_add_strategy_signal_rules.sql','20261221_042_create_api_profile.sql','20261221_043_create_candle_history.sql','20261221_044_create_live_order_intent.sql','20261221_045_create_live_order_event.sql','20261221_046_add_demo_api_profiles.sql','20261221_047_create_demo_exchange_order.sql','20261221_048_create_demo_auto_plan.sql','20261221_049_create_live_risk_plan.sql','20261221_050_create_demo_fill_reconciliation.sql','20261222_051_create_demo_wallet_baseline.sql','20261222_052_create_demo_pilot_run.sql','20261223_053_add_paper_period_caps.sql','20261223_054_seed_paper_period_caps.sql','20261223_055_add_paper_position_plan_rules.sql','20261223_056_seed_paper_position_plan_rules.sql','20261223_057_create_paper_equity_snapshot.sql','20261223_058_add_paper_drawdown_preview_cap.sql','20261230_059_create_priced_wallet_funding.sql','20261230_060_create_priced_funding_setting.sql','20261230_061_seed_priced_funding_setting.sql','20261230_062_create_paper_equity_evidence.sql','20261230_063_create_paper_drawdown_bootstrap.sql','20261230_064_create_paper_drawdown_checkpoint.sql','20261230_065_create_paper_drawdown_optin.sql','20261230_066_create_paper_drawdown_pristine_optin.sql','20261230_067_seed_paper_drawdown_buy_gate.sql'];
     $dir = dirname(__DIR__, 2) . '/sql/migrations/';
     $supported = [];
     foreach ($files as $file) {
@@ -508,7 +512,7 @@ try {
                 WHERE strategy_key='DEMO_PAPER' AND version=1") !== 0)) {
             throw new RuntimeException('Unrecorded strategy seed data exists. Inspect before retrying.');
         }
-        if (($i === 10 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_risk_control WHERE control_key='paper_entries'") !== 0)
+        if (($i===66 && (int)acts_scalar($db,"SELECT COUNT(*) FROM app_risk_control WHERE control_key='paper_drawdown_buy_gate'")!==0) || ($i === 10 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_risk_control WHERE control_key='paper_entries'") !== 0)
             || ($i === 11 && (int) acts_scalar($db, "SELECT COUNT(*) FROM app_role_permission
                 WHERE role='admin' AND permission_key='risk.control'") !== 0)) {
             throw new RuntimeException('Unrecorded risk control seed data exists. Inspect before retrying.');

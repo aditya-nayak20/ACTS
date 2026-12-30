@@ -1128,3 +1128,30 @@ and the later opt-in. The existing sampled-checkpoint opt-in and pristine
 opt-in are mutually exclusive, with contradictory records review-required.
 No legacy history may be silently reclassified or reset. Existing
 exit/cancel paths remain unchanged, and Live stays OFF.
+
+
+### Transactional priced paper BUY drawdown gate (migration 067)
+
+Migration 067 seeds a dynamic system control OFF. Existing priced paper
+paths remain unchanged until an authorized local risk operator explicitly
+enables the additional gate while paper entries are paused. Enable is
+one-way in the application and records the operator/timestamp in the
+control row. It does NOT resume paper entries, activate any owner, or
+enable live trading. Each owner/quote must have their own valid pristine
+or sampled readiness consent; unverified legacy histories cannot enter
+new priced BUYs while the gate is ON. Existing SELL/protective exit and
+cancellation logic does not consume this gate.
+
+All four priced BUY paths (manual market, reserve creation, reserved
+partial fill, automatic BUY) use the same transaction-local admission
+before any wallet/order/fill mutation. Exact latest closed DB candle,
+current-minute verified funded equity sample (except genuinely pristine
+first activity), complete source/peak history, dynamic cap, ordinary
+risk, and exact locked marks must pass. A cap reached or exceeded,
+changed/stale mark, elapsed candle window or invalid evidence rolls back.
+Automatic BUY tries to capture current equity first; manual users need
+the existing equity monitor/capture. No current-minute sample means
+NO TRADE. Source evidence is fully replayed; no latency or continuous
+intraminute maximum claim. Demo/live/real exchange orders are not wired
+to this gate. Actual local migration/enable requires verified backup and
+separate conscious operator action; this source update does not enable it.

@@ -113,6 +113,17 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         $side=$exit===null?$signal['side']:'sell';
         if ($side===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
         $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
+        // If the verified drawdown BUY gate is enabled, record the current
+        // funded equity before BUY evaluation. Never make an exit depend on
+        // this optional capture. Pristine first activity needs no fake sample.
+        if ($side==='buy') {
+            require_once __DIR__.'/paper_drawdown_entry_gate.php';
+            try {
+                if (acts_drawdown_entry_gate_state($db)===1) {
+                    acts_paper_capture_equity($db,$session,acts_priced_market_policy($pair)['quote'],$fixtureNow);
+                }
+            } catch(Throwable $e) { /* Actual settlement independently fails closed. */ }
+        }
         $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$side,
             $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit,'rule'=>$rule]);
         return $log($out,$signal['candle'],$side);
