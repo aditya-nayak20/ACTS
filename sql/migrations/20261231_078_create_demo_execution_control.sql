@@ -1,0 +1,23 @@
+CREATE TABLE app_demo_execution_control (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  provider ENUM('bybit_demo','binance_testnet') NOT NULL,
+  symbol VARCHAR(35) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  key_digest CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  profile_id BIGINT UNSIGNED NOT NULL,
+  profile_revision BIGINT UNSIGNED NOT NULL,
+  reservation_control_id BIGINT UNSIGNED NOT NULL,
+  sequence_no BIGINT UNSIGNED NOT NULL,
+  enabled TINYINT UNSIGNED NOT NULL,
+  evidence_body TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  evidence_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY(id),
+  UNIQUE KEY uq_demo_execution_control(user,provider,symbol,key_digest,profile_id,profile_revision,reservation_control_id,sequence_no),
+  CHECK(user>0 AND status=1 AND enabled IN (0,1) AND sequence_no>0 AND profile_revision>0 AND reservation_control_id>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

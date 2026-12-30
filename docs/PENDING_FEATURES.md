@@ -268,3 +268,20 @@ one-time reservation consumption and same-client status-only unknown/
 partial/cancel/reconciliation, scheduler and recovery/expiry policy,
 durable trailing high-water, actual local demo access/pilot. No real
 endpoint requests, orders, credentials, PC or Live activation.
+
+Protective consent/consumption preparation (078–079): separate owner/key/
+profile-generation/symbol consent bound to the exact active reservation ON
+event, default OFF; explicit confirmation for preparation only. Consume
+once under provider lock and transaction with a fresh v3 observation after
+consent AND reservation, same trigger, exact quantity/limit, verified same
+oldest lot, opening/history/current matched balances. 60s reservation
+lifetime upper bound plus source-specific 10/15s freshness. No automatic
+extension, no order journal, no manual bypass, no transport; immutable
+CONSUMED_NOT_SUBMITTED receipt. An unconsumed/unjournaled reservation may
+be explicitly ABANDONED_NOT_SUBMITTED (even after expiry), but its unique
+claim is never reassigned while lot/history remain unchanged. Actual
+submission requires later separate explicit authorization and transaction-
+local fresh revalidation, stable-client durable order journal and
+status-only unknown/partial/cancel/reconciliation tests. Protective
+scheduler, trailing high-water, real local demo access/pilot and provider
+actual fee/filters remain pending. Live OFF.

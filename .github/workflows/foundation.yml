@@ -110,6 +110,8 @@ jobs:
           grep -F "Applied and verified 20261231_075_add_api_profile_generation.sql" first.log
           grep -F "Applied and verified 20261231_076_create_demo_protection_control.sql" first.log
           grep -F "Applied and verified 20261231_077_create_demo_protection_reservation.sql" first.log
+          grep -F "Applied and verified 20261231_078_create_demo_execution_control.sql" first.log
+          grep -F "Applied and verified 20261231_079_create_demo_protection_consumption.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
