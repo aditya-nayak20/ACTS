@@ -232,3 +232,20 @@ and dust-safe rounding, actual fee currency execution and account-specific
 filters, real demo endpoint acceptance, revalidated trigger intent and
 idempotent scheduler/order status/cancel/reconciliation, durable trailing
 high-water, 10–15 day demo pilot. No actual live/PC/remote order activity.
+
+Protective SELL filter/rounding preview (observation v2, no new schema):
+fresh dynamic sandbox metadata and SELL-side band (Binance percent + ask
+multipliers, Bybit sellLmt floor), candidate limit floored to tick at/below
+bid, candidate quantity limited by oldest lot/free base/bid depth/max
+quantity/max notional and floored to step; exact min qty/notional/price
+checks, partial proportional FIFO cost and net SELL fee-conservative
+SL/TP/HOLD; residual quantity/cost separately retained and dust flagged.
+Raw metadata/band + times pinned in append-only v2 observation and
+recomputed on read. V1 historical preview remains readable, never
+accepted as v2. No fallback, no rounding UP, no skipping oldest lot, no
+authorization or actual execution. Pending: explicit opt-in protection
+control, revalidated current v2 trigger -> stable one-time SELL-intent
+journal under same provider lock, state/status/cancel/reconciliation and
+scheduler lifecycle, account-specific exchange filters/actual fee currency,
+trailing high-water, actual local demo/10–15 day pilot. No real calls,
+orders, credentials, local PC or live enabling in CI.

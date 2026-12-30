@@ -378,7 +378,12 @@ try {
         $exitFixture=static function(string $p,string $action,array $i,array $k)use(&$exitCalls,&$exitMode,$walletFixture):array{
             $exitCalls[]=$action;
             if($action==='account'){demo_expect($k!==[],'Unsigned wallet read.');return $walletFixture($p,$action,$i,$k);}
+            if($action==='instrument'){
+                demo_expect($k===[],'Credentialed public metadata request.');
+                return demo_instrument_fixture($p,$i['symbol'],match($exitMode){'metadata_unavailable'=>'unavailable','metadata_wrong'=>'wrong_symbol','tight_max'=>'tight_max',default=>'good'});
+            }
             if($action==='fee'){demo_expect($k!==[],'Unsigned fee read.');return demo_fee_fixture($p,$i['symbol'],$exitMode==='fee_unavailable'?'fee_unavailable':'good');}
+            if($action==='price_band'){demo_expect($k===[],'Credentialed public sell-band request.');return demo_price_band_fixture($p,$i['symbol'],$exitMode);}
             demo_expect($action==='exit_book'&&$k===[],'Exit observation reached non-read or credentialed public route.');
             return demo_exit_book_fixture($p,$i['symbol'],$exitMode);
         };
@@ -391,7 +396,9 @@ try {
         demo_expect($r['state']==='ACCOUNT_BALANCE_REVIEW_REQUIRED','Unmatched account used for exit value.');
         $walletMode='normal';
         $modes=['fee_unavailable'=>'FEE_REVIEW_REQUIRED','book_unavailable'=>'BOOK_REVIEW_REQUIRED','wrong_symbol'=>'BOOK_REVIEW_REQUIRED',
-            'crossed'=>'BOOK_REVIEW_REQUIRED','thin'=>'BID_DEPTH_INSUFFICIENT'];
+            'crossed'=>'BOOK_REVIEW_REQUIRED','thin'=>'SELL_NOTIONAL_RANGE','metadata_unavailable'=>'SELL_METADATA_REVIEW_REQUIRED',
+            'metadata_wrong'=>'SELL_METADATA_REVIEW_REQUIRED','band_unavailable'=>'SELL_BAND_REVIEW_REQUIRED','band_stale'=>'SELL_BAND_REVIEW_REQUIRED',
+            'band_future'=>'SELL_BAND_REVIEW_REQUIRED','band_wrong_symbol'=>'SELL_BAND_REVIEW_REQUIRED','sell_band_block'=>'SELL_PRICE_BAND_RANGE'];
         if($provider==='bybit_demo'){$modes+=['book_stale'=>'BOOK_REVIEW_REQUIRED','book_future'=>'BOOK_REVIEW_REQUIRED'];}
         foreach($modes as $mode=>$state){
             $exitMode=$mode;$r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
@@ -402,23 +409,45 @@ try {
         foreach(['sl'=>'STOP_LOSS_THRESHOLD','tp'=>'TAKE_PROFIT_THRESHOLD','hold'=>'HOLD_THRESHOLD_NOT_REACHED'] as $mode=>$state){
             $exitMode=$mode;$before=count($exitCalls);
             $r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
-            demo_expect($r['state']===$state&&!$r['execution_allowed']&&!$r['live']&&$r['quantity']==='0.00099900'&&
-                array_slice($exitCalls,$before)===['account','fee','exit_book']&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+            demo_expect($r['state']===$state&&!$r['execution_allowed']&&!$r['live']&&$r['quantity']==='0.00090000'&&$r['oldest_lot_quantity']==='0.00099900'&&$r['residual_quantity']==='0.00009900'&&
+                $r['residual_dust_at_observed_limit']===true&&$r['candidate_filters_verified']===true&&
+                array_slice($exitCalls,$before)===['account','instrument','fee','price_band','exit_book']&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
                 'SL/TP/HOLD did not remain exact read-only preview: '.$mode);
             $row=DemoExitObservation($db,$owner,$r['observation_id']);
-            $verified=acts_demo_exit_observation_verify($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms']);
+            $verified=acts_demo_exit_observation_verify($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms'],true);
             demo_expect($verified!==null&&$verified['state']===$state&&$verified['net_quote']===$r['net_quote']&&
                 acts_demo_exit_observation_verify($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms']+15001)===null&&
                 acts_demo_exit_observation_verify(array_replace($row,['evidence_body'=>'{}']),$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms'])===null&&
                 DemoExitObservation($db,$otherAdmin['acts_user_id'],(int)$row['id'])===null&&
                 !DemoExitObservationUpdate($db,(int)$row['id'],[])&&!DemoExitObservationStat($db,(int)$row['id'],0),'Exit proof freshness/hash/owner or immutability failed.');
             $data=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+            demo_expect($data['version']==='demo_exit_observation_v2'&&$r['allocated_cost']===acts_demo_fill_decimal(acts_demo_pnl_div(acts_live_mul('4961000000','90000'),'99900'),8),
+                'Proportional rounded oldest-lot cost mismatch.');
+            // Preserve old v1 interpretation as read-only evidence; it cannot
+            // satisfy new version-specific validation.
+            $old=$data;$old['version']='demo_exit_observation_v1';
+            unset($old['metadata_body'],$old['metadata_ms'],$old['band_body'],$old['band_ms']);
+            $b=acts_demo_exit_book($provider,'BTCUSDT',['status'=>200,'body'=>$old['book_body']],$old['book_ms']);
+            $f=acts_demo_fee_rate($provider,'BTCUSDT',['status'=>200,'body'=>$old['fee_body']],$old['fee_ms'],'sell');
+            $old['valuation']=acts_demo_exit_valuation($old['lot'],$b,$f,$old['balances'],'BTCUSDT');
+            $oldBody=json_encode($old,JSON_THROW_ON_ERROR);$oldRow=array_replace($row,['evidence_body'=>$oldBody,'evidence_sha256'=>hash('sha256',$oldBody),'decision'=>$old['valuation']['state']]);
+            demo_expect(acts_demo_exit_observation_verify($oldRow,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms'])!==null&&
+                acts_demo_exit_observation_verify($oldRow,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_ms'],true)===null,
+                'Legacy v1 observation was reinterpreted or admitted as v2.');
+
             $fee=acts_demo_fee_rate($provider,'BTCUSDT',['status'=>200,'body'=>$data['fee_body']],$data['fee_ms'],'sell');
             demo_expect($fee['rate_units']===($provider==='binance_testnet'?'150000':'100000')&&$fee['expected_fee_asset']==='USDT','SELL rate component/currency mismatched.');
         }
-        demo_expect(count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior+3,'Exit observation durable record count mismatch.');
+        foreach(['partial_depth'=>['0.00050000','50000.00000000',false],'tight_max'=>['0.00080000','50000.00000000',true],
+            'off_tick'=>['0.00090000','50000.00000000',true]] as $mode=>[$quantity,$limit,$dust]){
+            $exitMode=$mode;$r=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+            demo_expect(isset($r['observation_id'])&&$r['quantity']===$quantity&&$r['limit_price']===$limit&&
+                $r['residual_dust_at_observed_limit']===$dust&&!$r['execution_allowed']&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+                'Dynamic depth/notional/tick rounded candidate invalid: '.$mode);
+        }
+        demo_expect(count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior+6,'Exit observation durable record count mismatch.');
     }
-    echo "PASS: both sandbox fresh bid/quantity, signed SELL fee-conservative net SL/TP/HOLD, account/history/owner, stale/thin/crossed/tamper and durable read-only trigger evidence.\n";
+    echo "PASS: both sandbox SELL metadata and SELL-side bands, dynamic depth/notional limits, tick/step floor, proportional oldest FIFO lot cost, residual dust, fresh v2 evidence and v1 historical compatibility.\n";
     // A second BUY with all terminal fees and actual remaining fixture
     // wallet matched is allowed. Roll back only this extra test journal.
     mysqli_begin_transaction($db);

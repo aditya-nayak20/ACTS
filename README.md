@@ -1347,3 +1347,21 @@ remote Bybit demo fee endpoint support remains unverified. No real
 exchange requests in tests; Live OFF.
 Sources: https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api ,
 https://bybit-exchange.github.io/docs/v5/market/orderbook .
+
+Protective exit observation v2: the read-only preview also refreshes current
+sandbox spot instrument metadata and SELL-side price limits before obtaining
+the latest best bid. Binance uses intersection of PERCENT_PRICE and ASK
+multipliers against non-null Testnet reference; Bybit uses current sellLmt
+floor (not BUY ceiling). Floors a candidate limit to published price tick
+at/below bid, caps oldest FIFO lot quantity by verified free base, displayed
+bid depth, max quantity and max notional, and floors to current quantity step.
+Rejects zero/dust-only/minimum-notional/price-range failures; never rounds
+UP or consumes the next lot. The residual quantity/cost remains tracked,
+and residual dust at observed limit is flagged. Proportional selected cost
+uses same exact floor allocation as FIFO disposal; SL/TP/HOLD net valuation
+uses selected rounded quantity and conservative limit+SELL fee. V2 receipt
+binds exact instrument/band raw responses and observation times as well as
+existing account/position/bid/fee evidence. V1 observations remain readable
+historical previews but never pass required-v2 validation. No submit,
+authorization or fill guarantee; account-specific filters, idempotent
+explicit enable and trigger/order lifecycle remain pending. Live OFF.

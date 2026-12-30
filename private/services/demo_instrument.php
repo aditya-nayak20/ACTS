@@ -85,9 +85,9 @@ function acts_demo_instrument_match(array $f,mixed $qty,mixed $price):string
 // Exchange-provided current BUY limits: Binance intersects all advertised
 // percent filters against its non-null reference price, Bybit supplies buyLmt.
 // Do not substitute a candle close, latest price, SELL limit or guessed average.
-function acts_demo_band_bounds(string $provider,string $symbol,string $metadata,array $reply,int $nowMs):?array
+function acts_demo_band_bounds(string $provider,string $symbol,string $metadata,array $reply,int $nowMs,string $side='buy'):?array
 {
-    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||
+    if(!in_array($side,['buy','sell'],true)||!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||
         !is_string($reply['body']??null)||$nowMs<1000000000000){return null;}
     try{$r=acts_spot_lossless_json($reply['body'],65536,10000);}catch(Throwable $e){return null;}
     if(!$r instanceof stdClass){return null;}
@@ -102,8 +102,8 @@ function acts_demo_band_bounds(string $provider,string $symbol,string $metadata,
         $low=null;$high=null;
         foreach($m->symbols[0]->filters as $row){
             if(!in_array($row->filterType,['PERCENT_PRICE','PERCENT_PRICE_BY_SIDE'],true)){continue;}
-            $a=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierDown??null):($row->bidMultiplierDown??null));
-            $b=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierUp??null):($row->bidMultiplierUp??null));
+            $a=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierDown??null):($side==='buy'?($row->bidMultiplierDown??null):($row->askMultiplierDown??null)));
+            $b=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierUp??null):($side==='buy'?($row->bidMultiplierUp??null):($row->askMultiplierUp??null)));
             if($a===null||$b===null||acts_live_u($a)==='0'||acts_live_cmp($a,$b)>0){return null;}
             $lo=acts_live_mul($reference,$a);$hi=acts_live_mul($reference,$b);
             if($low===null||acts_live_cmp($lo,$low)>0){$low=$lo;}
@@ -115,8 +115,8 @@ function acts_demo_band_bounds(string $provider,string $symbol,string $metadata,
         $ts=$r->result->ts??null;$limit=acts_demo_instrument_decimal($r->result->buyLmt??null);
         $sell=acts_demo_instrument_decimal($r->result->sellLmt??null);
         if($limit===null||$sell===null||acts_live_u($limit)==='0'||acts_live_u($sell)==='0'){return null;}
-        // sellLmt is a SELL floor, not a BUY floor. Only enforce published BUY ceiling.
-        $low=null;$high=acts_live_q16($limit);
+        // Bybit publishes a BUY ceiling and SELL floor, not symmetric bands.
+        $low=$side==='sell'?acts_live_q16($sell):null;$high=$side==='buy'?acts_live_q16($limit):null;
     }
     if(!is_string($ts)||!preg_match('/\A[1-9][0-9]{12}\z/',$ts)||(int)$ts>$nowMs||$nowMs-(int)$ts>10000){return null;}
     return ['source_ms'=>(int)$ts,'low'=>$low,'high'=>$high];
@@ -126,7 +126,7 @@ function acts_demo_band_match(array $bounds,mixed $price):string
     $p=acts_live_contract_quantity($price);
     if($p===null||acts_live_u($p)==='0'){return 'INVALID_INPUT';}
     $u=acts_live_q16($p);
-    return ($bounds['low']!==null&&acts_live_cmp($u,$bounds['low'])<0)||acts_live_cmp($u,$bounds['high'])>0?
+    return ($bounds['low']!==null&&acts_live_cmp($u,$bounds['low'])<0)||($bounds['high']!==null&&acts_live_cmp($u,$bounds['high'])>0)?
         'PRICE_BAND_RANGE':'INSTRUMENT_AND_PRICE_BANDS_MATCH';
 }
 function acts_demo_instrument_band_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body,int $bandObserved,string $bandBody):string

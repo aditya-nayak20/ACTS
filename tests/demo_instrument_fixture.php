@@ -27,10 +27,10 @@ function demo_price_band_fixture(string $provider,string $symbol,string $mode='g
     if($mode==='band_stale'){$ts-=11000;}
     if($mode==='band_future'){$ts+=11000;}
     if($mode==='band_wrong_symbol'){$symbol='WRONGUSDT';}
-    $p=$mode==='band_low'?'40000':'50000';
+    $p=$mode==='band_low'?'40000':($mode==='sell_band_block'?'70000':'50000');
     $r=$provider==='binance_testnet'?['symbol'=>$symbol,'referencePrice'=>$mode==='band_null'?null:$p,'timestamp'=>$ts]:
         ['retCode'=>0,'result'=>['symbol'=>$symbol,'buyLmt'=>$mode==='band_null'?null:($mode==='band_low'?'40000':'55000'),
-            'sellLmt'=>'45000','ts'=>(string)$ts]];
+            'sellLmt'=>$mode==='sell_band_block'?'51000':'45000','ts'=>(string)$ts]];
     return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
 }
 
@@ -58,9 +58,9 @@ function demo_exit_book_fixture(string $provider,string $symbol,string $mode='ho
 {
     if($mode==='book_unavailable'){return ['status'=>503,'body'=>''];}
     if($mode==='wrong_symbol'){$symbol='WRONGUSDT';}
-    $bid=match($mode){'sl'=>'46000','tp'=>'55000',default=>'50000'};
+    $bid=match($mode){'sl'=>'46000','tp'=>'55000','off_tick'=>'50000.009',default=>'50000'};
     $ask=match($mode){'sl'=>'46000.01','tp'=>'55000.01','crossed'=>'49000',default=>'50000.01'};
-    $qty=$mode==='thin'?'0.0001':'0.01';
+    $qty=match($mode){'thin'=>'0.0001','partial_depth'=>'0.00055',default=>'0.01'};
     $ts=(int)floor(microtime(true)*1000);
     if($mode==='book_stale'){$ts-=11000;}
     if($mode==='book_future'){$ts+=11000;}
