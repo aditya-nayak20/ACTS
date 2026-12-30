@@ -52,6 +52,7 @@ jobs:
           php tests/paper_position_plan.php
           php tests/paper_drawdown.php
           php tests/paper_drawdown_guard.php
+          php tests/fixed_paper_fixture_context.php
           status=0; php scripts/paper-equity-monitor.php --owner 0 || status=$?; test "$status" -eq 64
           php tests/demo_chart.php
           php tests/coindcx_account_probe.php

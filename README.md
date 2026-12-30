@@ -42,9 +42,9 @@ Open `http://127.0.0.1:8080/risk.php` as a local demo admin. Paper entries start
 
 The internal paper risk evaluator checks mode, stop flag, strategy approval and opt-in, fresh market state, known order state, matching quote currency, positive exact-decimal notional, fees, available paper funds, order cap, exposure and daily realized loss. These values must eventually come from trusted server-side repositories. No HTTP endpoint accepts a wallet/risk snapshot. The only consumer is the separate fictional paper simulator below. All results, including passing checks, have `execution_allowed: false`. Thresholds in the tests are fixtures, not trading recommendations or platform defaults.
 
-## Fictional paper wallet and simulated fills
+## Legacy fixed-price fixture (isolated test only)
 
-Open `http://127.0.0.1:8080/paper.php` after migrating. Sign in as a demo user. Open a wallet once to get INR 10,000 **fictional** cash. Admin must approve the seeded DEMO strategy; the user must enable it and set their paper cap. Admin must also explicitly resume paper checks. One DEMO unit costs fictional INR 10.00; the fee is INR 0.10. Orders update fictional cash and whole DEMO units and append a separate cash/units ledger in one transaction. A request key replays the existing matching fill instead of duplicating it. Each wallet, order and ledger read is scoped to the signed-in user. The stop and wallet rows are locked for a new simulated fill. Stopped, disallowed, or invalid requests do not post a fill.
+The historical fixed-price path now permits writes only in an explicitly configured isolated `ACTS_ENV=test` database whose actual schema is the matching `acts_test` family. For local runtime, `paper.php` is read-only history; use `priced-paper.php` and verified market prices. In test fixtures only, open a wallet once to get INR 10,000 **fictional** cash. Admin must approve the seeded DEMO strategy; the user must enable it and set their paper cap. Admin must also explicitly resume paper checks. One DEMO unit costs fictional INR 10.00; the fee is INR 0.10. Orders update fictional cash and whole DEMO units and append a separate cash/units ledger in one transaction. A request key replays the existing matching fill instead of duplicating it. Each wallet, order and ledger read is scoped to the signed-in user. The stop and wallet rows are locked for a new simulated fill. Stopped, disallowed, or invalid requests do not post a fill.
 
 This milestone is **INR-only, fixed-price and local-only**. There is no actual asset, live market execution, slippage, real P&L, deposit, withdrawal, or exchange connection in the simulator. The exposure cap and daily simulated-fee ceiling are hard-coded demonstration fixtures, not production policy. Emergency stop blocks both demo buys and sells; safe-exit handling belongs to a later milestone.
 
@@ -867,3 +867,16 @@ Task Scheduler and Paper Dashboard → Equity and Drawdown. A registered task
 does not prove uptime, current samples or actual risk enforcement. This is
 monitoring only; the max drawdown entry gate requires a separate safety change.
 No live trading.
+
+
+### Runtime market-priced paper data and legacy isolation
+
+The fixed-price DEMO wallet, synthetic INR 10 unit price and fictional fee are
+retained only for deterministic engineering fixtures on a verified test schema.
+Normal local mode refuses both fixed wallet creation and fixed-price fills at
+the service and route boundaries. Existing legacy rows are preserved, labeled
+read-only, and cannot be converted into a market asset or used to create a
+new synthetic fill. Existing account risk reconciliation still conservatively
+accounts for legacy history; do not silently delete or reset it. The default
+account Paper Wallet link opens the market-priced route using the official
+fresh closed CoinDCX candle checks. No actual exchange execution or live trading.

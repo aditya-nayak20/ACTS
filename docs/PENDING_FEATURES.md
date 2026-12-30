@@ -19,5 +19,10 @@ Last review: 30 Dec 2026, 15:48 IST. Main branch. Live Trading remains OFF.
 - Read the actual current wallet/ledger, candle provenance, caps and risk evidence in the same locked transaction as the paper order. Unknown, stale, inconsistent, missing, overflow, or breached cap means no new buy/reservation/fill. Check projected costs, not just historical sample. Matching idempotent replays must not create another fill. New drawdown gate does not add a sell or cancel block; all earlier controls remain.
 - Prove threshold boundary, rounding conservatism, stale data, funding change, long history, owner/quote isolation, replay, first wallet bootstrap, existing reserve fill, protective exit and scheduler behavior with isolated tests. Don't mark done only on a PHP syntax pass.
 
+## Dynamic data follow-up
+
+- Fixed-price DEMO writes restricted to isolated test DB; normal local route retains read-only legacy history and points to market-priced paper trading. Actual dynamic market values must come from verified provider data, never invented prices.
+- Still pending: DB-backed market pair and chart defaults, configurable virtual opening capital with immutable funding provenance; drawdown settlement integration must account for legacy records without silently erasing historical risk.
+
 ## Standing development rules
 Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dummy trading prices at runtime, no paid dependencies/Ollama/AI self-learning. Preserve approved strategy and Risk Manager; do not force orders. Test fixtures are separate. Never touch existing local data without verified backup and authorized setup. Continue highest unblocked task one by one; if PC unavailable, complete cloud coding/testing and mark local acceptance honestly pending.

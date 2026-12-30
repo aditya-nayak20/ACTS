@@ -40,4 +40,4 @@ function acts_alert_html(string $v): string { return htmlspecialchars($v,ENT_QUO
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_alert_html($_SESSION['acts_csrf'])?>"><input type="hidden" name="alert_id" value="<?=(int)$alert['id']?>"><button name="action" value="read">Mark as read</button></form>
 <?php else: ?><p>Read</p><?php endif; ?></section>
 <?php endforeach; ?>
-<p><a href="paper.php">Paper wallet</a> · <a href="account.php">Back to account</a></p></main></body></html>
+<p><a href="priced-paper.php">Market-priced paper wallet</a> · <a href="account.php">Back to account</a></p></main></body></html>

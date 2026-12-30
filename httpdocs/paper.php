@@ -12,8 +12,10 @@ try {
     $db = acts_app_db();
     if (!acts_can($db,$_SESSION,'strategy.enable')) { http_response_code(403); exit('Access denied.'); }
     $owner = $_SESSION['acts_user_id'];
+    $fixture=acts_fixed_paper_fixture_enabled($db);
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     if ($method === 'POST') {
+        if (!$fixture) { http_response_code(403);exit('Legacy fixed-price fixture is read-only. Use verified market-priced paper trading.'); }
         $token = $_POST['csrf'] ?? null;
         if (!is_string($token) || !hash_equals($_SESSION['acts_csrf'],$token)) {
             http_response_code(403); exit('Request rejected.');
@@ -56,29 +58,30 @@ function acts_paper_html(mixed $v): string { return htmlspecialchars((string)$v,
 ?>
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ACTS Paper Wallet</title><link rel="stylesheet" href="status.css"></head>
-<body><main><p class="badge">FICTIONAL INR · NO EXCHANGE</p><h1>Paper wallet</h1>
-<p>DEMO is fictional. Price INR 10.00 per unit; fee INR 0.10 per simulated fill. No real or exchange orders.</p>
+<body><main><p class="badge">LEGACY FIXTURE · NO EXCHANGE</p><h1><?= $fixture ? 'Paper wallet' : 'Legacy fixed-price paper record' ?></h1>
+<?php if ($fixture): ?><p>Isolated test database only: fictional DEMO fixture. Price INR 10.00; fee INR 0.10 per simulated fill.</p>
+<?php else: ?><p>Historical fixed-price fixture records are read-only. No synthetic price or new fake order will be generated. <a href="priced-paper.php">Use market-priced Paper Trading</a> for verified closed market candles.</p><?php endif; ?>
 <?php if ($error !== ''): ?><p role="alert"><?=acts_paper_html($error)?></p><?php endif; ?>
-<?php if (!$wallet): ?>
+<?php if (!$wallet && $fixture): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_paper_html($_SESSION['acts_csrf'])?>"><button name="action" value="open">Open demo wallet with INR 10,000</button></form>
-<?php else: ?>
-<dl><dt>Demo cash</dt><dd>INR <?=acts_paper_html(acts_demo_amount((int)$wallet['cash_minor']))?></dd>
+<?php elseif ($wallet): ?>
+<dl><dt><?= $fixture ? 'Demo cash' : 'Legacy fixture cash' ?></dt><dd>INR <?=acts_paper_html(acts_demo_amount((int)$wallet['cash_minor']))?></dd>
 <dt>DEMO units</dt><dd><?=(int)$wallet['demo_units']?></dd></dl>
 <?php if ($recon && !$recon['matched']): ?>
 <p role="alert">Wallet totals or history do not match. New simulated orders are blocked. No automatic repair was attempted.</p>
 <?php elseif ($recon): ?>
 <p>Wallet and ledger match (<?=(int)$recon['orders_checked']?> fills checked).</p>
 <?php endif; ?>
-<?php if ($choices && $recon && $recon['matched']): ?>
+<?php if ($fixture && $choices && $recon && $recon['matched']): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=acts_paper_html($_SESSION['acts_csrf'])?>">
 <input type="hidden" name="request_key" value="<?=bin2hex(random_bytes(16))?>">
 <label>Approved strategy <select name="strategy_id"><?php foreach($choices as $s): ?><option value="<?=(int)$s['id']?>"><?=acts_paper_html($s['title'])?> v<?=(int)$s['version']?></option><?php endforeach; ?></select></label>
 <label>Side <select name="side"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
 <label>DEMO units <input type="number" name="units" min="1" max="100" required></label><button name="action" value="simulate">Simulate fill</button></form>
-<?php elseif (!$choices): ?><p>Enable an approved demo strategy before placing a simulated order.</p><?php endif; ?>
+<?php elseif ($fixture && !$choices): ?><p>Enable an approved demo strategy before placing a simulated order.</p><?php endif; ?>
 <h2>Recent simulated fills</h2>
 <?php if (!$history): ?><p>No fills yet.</p><?php else: ?><ul><?php foreach ($history as $row): ?>
 <li>#<?=(int)$row['id']?> <?=acts_paper_html($row['side'])?> <?=(int)$row['units']?> DEMO · <?=acts_paper_html($row['created'])?> UTC</li>
 <?php endforeach; ?></ul><?php endif; ?>
-<?php endif; ?>
+<?php else: ?><p>No legacy fixture records for this account.</p><?php endif; ?>
 <p><a href="strategies.php">Strategies</a> · <a href="priced-paper.php">CoinDCX-priced paper trading</a> · <a href="account.php">Back to account</a></p></main></body></html>

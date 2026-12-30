@@ -20,8 +20,24 @@ function acts_paper_lock_identity($db, int $owner): bool
     return mysqli_fetch_assoc($r) !== null;
 }
 
+/* The old fixed-value DEMO is a deterministic engineering fixture only.
+ * Local ACTS trading uses the separately verified market-priced path. Existing
+ * legacy records remain readable and are never deleted or silently converted. */
+function acts_fixed_paper_fixture_context(mixed $env,mixed $name): bool
+{
+    return $env==='test'&&is_string($name)&&preg_match('/\Aacts_test(?:_[a-z0-9_]+)?\z/',$name)===1;
+}
+function acts_fixed_paper_fixture_enabled($db): bool
+{
+    $name=getenv('ACTS_DB_NAME');
+    if (!acts_fixed_paper_fixture_context(getenv('ACTS_ENV'),$name)) { return false; }
+    $actual=mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0]??null;
+    return $name===$actual;
+}
+
 function acts_paper_open_wallet($db, array $session): bool
 {
+    if (!acts_fixed_paper_fixture_enabled($db)) { return false; }
     if (!acts_can($db,$session,'strategy.enable')) { return false; }
     $owner = $session['acts_user_id'];
     mysqli_begin_transaction($db);
@@ -44,6 +60,7 @@ function acts_paper_open_wallet($db, array $session): bool
 function acts_paper_simulate($db, array $session, int $strategy, string $side, int $units, string $key): array
 {
     $deny = static fn(string $why): array => ['filled'=>false,'reason'=>$why,'live'=>false];
+    if (!acts_fixed_paper_fixture_enabled($db)) { return $deny('FIXED_FIXTURE_DISABLED'); }
     if (!in_array($side,['buy','sell'],true) || $strategy < 1 || $units < 1 || $units > 100 ||
         !preg_match('/\A[a-f0-9]{32}\z/',$key) || !acts_can($db,$session,'strategy.enable')) {
         return $deny('INVALID_OR_UNAUTHORIZED');

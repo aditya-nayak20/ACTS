@@ -61,7 +61,7 @@ function acts_wallet_health_html(string $text): string
 <?php endforeach; ?></ul><?php endif; ?>
 <div class="wallet-grid">
 <article class="wallet">
-<h3>Fixed-price demo</h3>
+<h3>Legacy fixed-price fixture (read-only in local mode)</h3>
 <?php if ($report['fixed']['issues']): ?><ul><?php foreach ($report['fixed']['issues'] as $issue): ?>
 <li><?=acts_wallet_health_html($messages[$issue]??'The wallet could not be verified.')?></li>
 <?php endforeach; ?></ul>
