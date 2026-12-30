@@ -82,9 +82,6 @@ function acts_demo_auto_tick($db,array $session,int $id,?callable $marketFixture
         $providerLock=$candidate;
         $plan=DemoAutoPlan($db,$id);
         if ($plan===null||(int)$plan['status']!==1||(int)$plan['user']!==$owner||$plan['provider']!==$provider||$plan['symbol']!==$symbol) { return $deny('PLAN_DISABLED'); }
-        $version=acts_demo_auto_version($db,$session,(int)$plan['strategy_id']);
-        if ($version===null) { return $deny('STRATEGY_NOT_APPROVED'); }
-        if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $deny('EMERGENCY_STOP'); }
         $now=$fixtureNow??(int)floor(microtime(true)*1000);
         $pending=mysqli_fetch_assoc(mysqli_execute_query($db,"SELECT client_id FROM app_demo_exchange_order
             WHERE user=? AND provider=? AND state<>'TERMINAL' AND status=1 ORDER BY id LIMIT 1",[$owner,$provider]));
@@ -92,6 +89,9 @@ function acts_demo_auto_tick($db,array $session,int $id,?callable $marketFixture
             // Status-only recovery. Never retry a create and never create another order in this cycle.
             return acts_demo_gateway($db,$session,$provider,'status',$pending,$orderFixture)+['auto_recovery'=>true];
         }
+        $version=acts_demo_auto_version($db,$session,(int)$plan['strategy_id']);
+        if ($version===null) { return $deny('STRATEGY_NOT_APPROVED'); }
+        if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $deny('EMERGENCY_STOP'); }
         $market=acts_demo_market_candles($provider,$symbol,($marketFixture??'acts_demo_market_read')($provider,$symbol),$now);
         $signal=$market===null?null:acts_auto_paper_signal($market,$version);
         if ($signal===null) { return $deny('MARKET_UNVERIFIED'); }

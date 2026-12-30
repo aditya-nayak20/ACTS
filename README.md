@@ -1289,3 +1289,20 @@ https://developers.binance.com/docs/binance-spot-api-docs/faqs/commission_faq ,
 https://bybit-exchange.github.io/docs/v5/account/fee-rate ,
 https://bybit-exchange.github.io/docs/v5/demo ,
 https://www.bybit.com/en/help-center/article/Bybit-Spot-Fees-Explained .
+
+Migration 072: sandbox SELL admission uses only the current owner/provider/
+credential generation's reconciled ACTS-acquired base inventory (opening
+holdings never increase it). All terminal fills and base-denominated fees,
+including fees on other symbols, are replayed; unresolved or ambiguous
+history, duplicate executions, foreign scope or unmatched/encumbered account
+denies. Current matched free base and tracked inventory must both cover the
+requested quantity. Evidence body/hash pinned on SELL journal binds opening
+and history digests, exact intent, matched balances, owner/key/symbol and
+observation time, checked before submit. Explicit sandbox SELL can reduce
+owned exposure while paper entries are paused; BUY-only cap/price/fee
+preflight does not prevent this exit. Global demo order enable remains
+mandatory for any new submit and status/cancel remain available with order
+enable OFF. Scheduler status-only recovery also works while entries paused.
+This is quantity admission, not automatic protective SL/TP, a guaranteed
+fill price, exchange filter compliance or future fee currency guarantee.
+Actual local demo account and remote sandbox pilot remain unverified.

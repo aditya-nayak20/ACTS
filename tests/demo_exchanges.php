@@ -254,6 +254,10 @@ try {
     $r=acts_demo_gateway($db,$admin,'binance_testnet','submit',$next,$fixture);
     demo_expect($r['state']==='FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED'&&!$r['requested']&&count($calls)===$before&&
         DemoExchangeOrder($db,$admin['acts_user_id'],'binance_testnet',$next['client_id'])===null,'Unverified terminal fills allowed next demo BUY.');
+    $s=array_replace($next,['side'=>'sell','quantity'=>'0.0004']);$before=count($calls);
+    $r=acts_demo_gateway($db,$admin,'binance_testnet','submit',$s,$fixture);
+    demo_expect($r['state']==='FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED'&&!$r['requested']&&count($calls)===$before,
+        'Unreconciled terminal history permitted SELL.');
     demo_expect(RiskControlStat($db,0,$admin['acts_user_id'],1),'Restore isolated pause.');
     // Fixture executions are read via the same terminal owner/key binding.
     $fillCalls=0;$mode='normal';
@@ -344,6 +348,86 @@ try {
         }
     }finally{mysqli_rollback($db);}
     echo "PASS: exact matched terminal fee-adjusted balances permit next fixture BUY and reject spending beyond current free quote.\n";
+
+    // Disposable SELL tests, rollback each provider separately. No actual request.
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        mysqli_begin_transaction($db);
+        try{
+            $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
+            $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+            $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline,true,'BTCUSDT');
+            demo_expect($history['tracked_base_units']==='99900','Net tracked base not fee-adjusted.');
+            $sellIntent=array_replace($intent,['client_id'=>'acts-demo-'.str_repeat('6',24),'side'=>'sell','quantity'=>'0.0004','limit_price'=>'60000']);
+            $before=count($calls);
+            $foreign=acts_demo_gateway($db,$otherAdmin,$provider,'submit',$sellIntent,$fixture);
+            demo_expect($foreign['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED'&&!$foreign['requested']&&count($calls)===$before,'Foreign SELL reached transport.');
+            // Existing opening base must not be sold as an ACTS acquired position.
+            $opening=['BTC'=>'0.10000000','USDT'=>'100.00000000'];$sha=acts_demo_wallet_owner_hash($owner,$provider,$digest,0,$opening);
+            mysqli_execute_query($db,'UPDATE app_demo_wallet_baseline SET balances=?,evidence_sha256=? WHERE id=?',[json_encode($opening),$sha,$baseline['id']]);
+            $r=acts_demo_gateway($db,$admin,$provider,'submit',array_replace($sellIntent,['quantity'=>'0.001']),$fixture);
+            demo_expect($r['state']==='INSUFFICIENT_TRACKED_DEMO_BASE'&&!$r['requested']&&count($calls)===$before,'Opening holdings included in SELL quantity.');
+            mysqli_execute_query($db,'UPDATE app_demo_wallet_baseline SET balances=?,evidence_sha256=? WHERE id=?',[$baseline['balances'],$baseline['evidence_sha256'],$baseline['id']]);
+            $r=acts_demo_gateway($db,$admin,$provider,'submit',array_replace($sellIntent,['symbol'=>'ETHUSDT']),$fixture);
+            demo_expect($r['state']==='INSUFFICIENT_TRACKED_DEMO_BASE'&&!$r['requested']&&count($calls)===$before,'Unrelated pair SELL permitted.');
+            $walletMode='mismatch';$r=acts_demo_gateway($db,$admin,$provider,'submit',$sellIntent,$fixture);
+            demo_expect($r['state']==='BALANCE_MISMATCH_REVIEW_REQUIRED'&&!$r['submit_attempted'],'Unmatched account SELL admitted.');
+            $walletMode='locked';$r=acts_demo_gateway($db,$admin,$provider,'submit',$sellIntent,$fixture);
+            demo_expect($r['state']==='ACCOUNT_SNAPSHOT_REVIEW_REQUIRED'&&!$r['submit_attempted'],'Encumbered account SELL admitted.');
+            $walletMode='normal';$sellCalls=[];$phase='before';
+            $sellTransport=static function(string $p,string $action,array $i,array $k)use(&$sellCalls,&$phase,$walletFixture):array{
+                $sellCalls[]=$action;
+                demo_expect(in_array($action,['account','submit','status','cancel','fills'],true),'SELL called unrelated BUY-only source.');
+                if($action==='account'){
+                    if($phase==='before'){return $walletFixture($p,$action,$i,$k);}
+                    $coins=[];foreach(['USDT'=>'74.39','BTC'=>'0.000598'] as $asset=>$v){
+                        $coins[]=$p==='binance_testnet'?['asset'=>$asset,'free'=>$v,'locked'=>'0']:
+                            ['coin'=>$asset,'walletBalance'=>$v,'equity'=>$v,'locked'=>'0','spotBorrow'=>'0','borrowAmount'=>'0','accruedInterest'=>'0','totalOrderIM'=>'0',
+                                'totalPositionIM'=>'0','totalPositionMM'=>'0','unrealisedPnl'=>'0','bonus'=>'0','spotHedgingQty'=>'0'];
+                    }
+                    $d=$p==='binance_testnet'?['accountType'=>'SPOT','canTrade'=>true,'balances'=>$coins]:['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>$coins]]]];
+                }elseif($action==='submit'){
+                    $d=$p==='binance_testnet'?['symbol'=>$i['symbol'],'orderId'=>456,'clientOrderId'=>$i['client_id']]:
+                        ['retCode'=>0,'result'=>['orderId'=>'bybit-demo-456','orderLinkId'=>$i['client_id']]];
+                }elseif($action==='status'){
+                    $d=$p==='binance_testnet'?['symbol'=>$i['symbol'],'orderId'=>456,'clientOrderId'=>$i['client_id'],'origQty'=>$i['quantity'],'price'=>$i['limit_price'],
+                        'executedQty'=>$i['quantity'],'type'=>'LIMIT','side'=>'SELL','status'=>'FILLED']:
+                        ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$i['symbol'],'orderId'=>'bybit-demo-456','orderLinkId'=>$i['client_id'],
+                            'qty'=>$i['quantity'],'price'=>$i['limit_price'],'cumExecQty'=>$i['quantity'],'orderType'=>'Limit','side'=>'Sell','orderStatus'=>'Filled']]]];
+                }elseif($action==='fills'){
+                    $d=$p==='binance_testnet'?[['symbol'=>$i['symbol'],'orderId'=>456,'id'=>3,'qty'=>'0.0004','price'=>'60000','quoteQty'=>'24','commission'=>'0.000001','commissionAsset'=>'BTC','isBuyer'=>false]]:
+                        ['retCode'=>0,'result'=>['category'=>'spot','nextPageCursor'=>'','list'=>[['symbol'=>$i['symbol'],'orderId'=>$i['exchange_id'],'orderLinkId'=>$i['client_id'],'side'=>'Sell',
+                            'orderType'=>'Limit','execType'=>'Trade','execId'=>'3','execQty'=>'0.0004','execPrice'=>'60000','execValue'=>'24','execFee'=>'0.000001','feeCurrency'=>'BTC']]]];
+                }else{$d=['retCode'=>0];}
+                return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
+            };
+            demo_expect((int)RiskControl($db,'paper_entries')['status']===0,'Fixture SELL should be entry-paused.');
+            putenv('ACTS_ENABLE_DEMO_ORDERS=0');
+            demo_expect(acts_demo_gateway($db,$admin,$provider,'submit',$sellIntent,$sellTransport)['state']==='DEMO_STOPPED'&&$sellCalls===[],'Global OFF bypassed.');
+            putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+            $r=acts_demo_gateway($db,$admin,$provider,'submit',$sellIntent,$sellTransport);
+            demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS'&&!$r['live']&&$sellCalls===['account','submit'],'Safe SELL denied or called BUY-only sources.');
+            $row=DemoExchangeOrder($db,$owner,$provider,$sellIntent['client_id']);
+            $proof=['body'=>$row['sell_admission_body'],'sha'=>$row['sell_admission_sha256']];
+            $data=json_decode($proof['body'],true,16,JSON_THROW_ON_ERROR);
+            demo_expect($data['tracked_base_units']==='99900'&&$data['free_base_units']==='99900'&&$data['opening_sha256']===$baseline['evidence_sha256']&&
+                $row['instrument_evidence_id']===null&&acts_demo_sell_receipt_current($row,$proof,$data['observed_ms'])&&
+                !acts_demo_sell_receipt_current(array_replace($row,['user'=>$owner+1]),$proof,$data['observed_ms'])&&
+                !acts_demo_sell_receipt_current(array_replace($row,['sell_admission_body'=>'{}']),$proof,$data['observed_ms'])&&
+                !acts_demo_sell_receipt_current($row,$proof,$data['observed_ms']+15001),'SELL receipt owner/hash/time invalid.');
+            putenv('ACTS_ENABLE_DEMO_ORDERS=0');
+            demo_expect(acts_demo_gateway($db,$admin,$provider,'cancel',$sellIntent,$sellTransport)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Paused SELL cancel blocked.');
+            demo_expect(acts_demo_gateway($db,$admin,$provider,'status',$sellIntent,$sellTransport)['state']==='TERMINAL','Paused SELL status blocked.');
+            putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+            demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$sellIntent['client_id'],$sellTransport)['state']==='FILL_EVIDENCE_MATCHED','Partial inventory SELL fill evidence failed.');
+            $phase='after';$next=array_replace($sellIntent,['client_id'=>'acts-demo-'.str_repeat('7',24),'quantity'=>'0.000599']);
+            $before=count($sellCalls);$r=acts_demo_gateway($db,$admin,$provider,'submit',$next,$sellTransport);
+            demo_expect($r['state']==='INSUFFICIENT_TRACKED_DEMO_BASE'&&!$r['requested']&&count($sellCalls)===$before,'SELL failed to subtract previous quantity and base fee.');
+            $next['quantity']='0.000598';
+            $r=acts_demo_gateway($db,$admin,$provider,'submit',$next,$sellTransport);
+            demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS'&&count($sellCalls)===$before+2,'Remaining exact reconciled base denied.');
+        }finally{putenv('ACTS_ENABLE_DEMO_ORDERS=1');mysqli_rollback($db);}
+    }
+    echo "PASS: owner/key matched SELL inventory excludes opening/unrelated holdings, subtracts quantity and base fees, pause-safe status/cancel, receipt binding, global OFF and exact base limit.\n";
     // Synthetic backlog is transaction-isolated; no real API or persistent test rows.
     mysqli_begin_transaction($db);
     try {

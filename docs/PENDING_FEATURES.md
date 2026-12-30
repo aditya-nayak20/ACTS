@@ -179,3 +179,22 @@ fee endpoint acceptance, account-specific order/asset filters, exact Binance
 absent-reference fallback only if independently verified, protective demo
 exit quantities/SL/TP, 10–15 day local pilot. No real request/order, credentials,
 PC changes or live enabling by CI.
+
+Demo SELL (072): common gateway reconstructs owner/key-scope exact ACTS
+acquired base excluding opening holdings, subtracts reconciled prior sales
+and actual base fees, rejects duplicate or unattributed history, and
+requires both current verified matched free base and tracked base. New
+SELL-specific receipt pins opening/trade history, exact intent and matched
+balance/time in immutable journal; no historic retrofit. Entry pause and
+BUY-only caps/fee/price checks do not block explicit risk-reducing SELL;
+global order-enable switch still mandatory. Status and cancel work even
+with global order enable OFF, and scheduled status recovery while entries
+paused. Fixture-only actual gateway tests verify partial disposal and fee
+deduction, unaffiliated/foreign/opening base denial, current mismatched/
+locked account denial, exact remaining quantity and tamper/freshness.
+Future fee asset and per-fill amount not guaranteed: actual fills still
+must be reconciled; if a previous SELL used untracked base/fee, new SELL
+requires review. Pending separately: automatic protective SL/TP/trailing
+position lifecycle, SELL-specific price/quantity filter and fee allowances
+without blocking legitimate exit, actual local demo pilot and account-
+specific filters. No real exchange or orders/PC/live activity.

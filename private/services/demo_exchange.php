@@ -59,47 +59,54 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
         $row=DemoExchangeOrder($db,$owner,$provider,$client);
         if ($action==='submit') {
             if ($row!==null) { return acts_demo_result('DUPLICATE_CLIENT_ID',false,$client); }
-            if (getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||(int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return acts_demo_result('DEMO_STOPPED',false,$client); }
+            $buy=($intent['side']??null)==='buy';
+            if (getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||($buy&&(int)(RiskControl($db,'paper_entries')['status']??0)!==1)) { return acts_demo_result('DEMO_STOPPED',false,$client); }
             // Validate before network or durable reservation; demo spot USDT only with a conservative max order size.
             acts_demo_request($provider,'submit',$intent,$credentials,(int)floor(microtime(true)*1000));
             $q=acts_live_contract_quantity($intent['quantity']);$p=acts_live_contract_quantity($intent['limit_price']);
-            $rules=acts_paper_rule_current($db,$owner,'USDT');
+            $rules=$buy?acts_paper_rule_current($db,$owner,'USDT'):null;
             $cap=$rules===null?0:min(10000,$rules['pair_exposure_minor'],$rules['account_exposure_minor']);
-            if ($cap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$cap.str_repeat('0',14))>0) { return acts_demo_result('DEMO_ORDER_LIMIT',false,$client); }
+            if ($buy&&($cap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$cap.str_repeat('0',14))>0)) { return acts_demo_result('DEMO_ORDER_LIMIT',false,$client); }
             $pending=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_exchange_order WHERE provider=? AND status=1 AND state<>\'TERMINAL\'',[$provider]))[0];
             if ($pending>0) { return acts_demo_result('UNRESOLVED_DEMO_ORDER',false,$client); }
             require_once __DIR__.'/demo_wallet_reconciliation.php';
             if(!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)){
                 return acts_demo_result('ACCOUNT_SCOPE_REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false];
             }
-            $buy=$intent['side']==='buy';$expected=null;
-            if($buy){
-                // No remote call on missing, legacy, corrupt or foreign
-                // opening evidence. Require all subsequent fills reconciled.
-                $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
-                if($baseline===null){return acts_demo_result('OPENING_BASELINE_REQUIRED',false,$client)+['submit_attempted'=>false];}
-                $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline,true);
-                if($history['state']!=='EXPECTED_BALANCES_VERIFIED'){
-                    return acts_demo_result($history['state'],false,$client)+['submit_attempted'=>false];
-                }
-                $expected=$history['expected'];
+            // No remote call on missing, legacy, corrupt or foreign
+            // opening evidence. Require all subsequent fills reconciled.
+            $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+            if($baseline===null){return acts_demo_result('OPENING_BASELINE_REQUIRED',false,$client)+['submit_attempted'=>false];}
+            $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline,true,$buy?null:$intent['symbol']);
+            if($history['state']!=='EXPECTED_BALANCES_VERIFIED'){
+                return acts_demo_result($history['state'],false,$client)+['submit_attempted'=>false];
             }
+            $expected=$history['expected'];
+            if(!$buy&&acts_live_cmp($q,$history['tracked_base_units'])>0){return acts_demo_result('INSUFFICIENT_TRACKED_DEMO_BASE',false,$client)+['submit_attempted'=>false];}
             $started=hrtime(true);$attempted=true;
             $account=$send($provider,'account',[],$credentials);
             if (!acts_demo_account_verified($provider,$account)) { return acts_demo_result('DEMO_ACCOUNT_UNVERIFIED',true,$client)+['submit_attempted'=>false]; }
+            $sellEvidence=null;$observedAt=(int)floor(microtime(true)*1000);
+            $observed=acts_demo_wallet_snapshot($provider,$account);
+            if($observed===null){return acts_demo_result('ACCOUNT_SNAPSHOT_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
+            if(acts_demo_wallet_compare($expected,$observed)!==[]){
+                return acts_demo_result('BALANCE_MISMATCH_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
+            }
             if($buy){
-                $observed=acts_demo_wallet_snapshot($provider,$account);
-                if($observed===null){return acts_demo_result('ACCOUNT_SNAPSHOT_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
-                if(acts_demo_wallet_compare($expected,$observed)!==[]){
-                    return acts_demo_result('BALANCE_MISMATCH_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
-                }
-                // Exact free USDT from the current matched account, not a
-                // synthetic wallet amount. Require positive remainder before
-                // full dynamic fee-equivalent check below.
+                // Exact free quote, positive remainder before dynamic fee test.
                 $free=acts_demo_fill_units($observed['USDT']??'0');
                 if($free===null||acts_live_cmp(acts_live_mul($q,$p),acts_live_q16($free))>=0){
                     return acts_demo_result('INSUFFICIENT_VERIFIED_DEMO_QUOTE',true,$client)+['submit_attempted'=>false];
                 }
+            }else{
+                // Re-read complete local proof after the authenticated account read.
+                $base=DemoWalletBaseline($db,$owner,$provider,$digest);
+                if($base===null||$base!==$baseline||!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)||
+                    acts_demo_wallet_history($db,$owner,$provider,$digest,$base,true,$intent['symbol'])!==$history){
+                    return acts_demo_result('SELL_HISTORY_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
+                }
+                $sellEvidence=acts_demo_sell_receipt($owner,$provider,$digest,$intent,$baseline,$history,$observed,$observedAt);
+                if($sellEvidence===null){return acts_demo_result('INSUFFICIENT_VERIFIED_DEMO_BASE',true,$client)+['submit_attempted'=>false];}
             }
             $current=acts_api_credentials($provider);
             if($current===null||!hash_equals($credentials['key'],$current['key'])||!hash_equals($credentials['secret'],$current['secret'])){
@@ -121,7 +128,7 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 }
                 unset($after);
             }
-            if($buy&&!acts_demo_account_observation_fresh($started,hrtime(true))){
+            if(!acts_demo_account_observation_fresh($started,hrtime(true))){
                 return acts_demo_result('ACCOUNT_OBSERVATION_STALE',true,$client)+['submit_attempted'=>false];
             }
             if($buy){
@@ -130,10 +137,13 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 if($currentCap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$currentCap.str_repeat('0',14))>0||
                     ($entryRecheck!==null&&!$entryRecheck())){return acts_demo_result('ENTRY_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
             }
+            if(!$buy&&$entryRecheck!==null&&!$entryRecheck()){return acts_demo_result('SELL_PLAN_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
             // Reserve client identity before any submit. A crash leaves UNKNOWN; status only.
-            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
+            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument,$sellEvidence)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
             $row=DemoExchangeOrder($db,$owner,$provider,$client);
-            if ($row===null||(int)(RiskControl($db,'paper_entries')['status']??0)!==1||
+            if ($row===null||getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||!acts_demo_account_observation_fresh($started,hrtime(true))||
+                (!$buy&&(!acts_demo_sell_receipt_current($row,$sellEvidence,(int)floor(microtime(true)*1000))||($entryRecheck!==null&&!$entryRecheck())))||
+                ($buy&&(int)(RiskControl($db,'paper_entries')['status']??0)!==1)||
                 ($buy&&(!acts_demo_account_observation_fresh($started,hrtime(true))||($entryRecheck!==null&&!$entryRecheck())||
                     (int)$row['instrument_evidence_id']!==(int)$instrument['id']||!hash_equals($instrument['evidence_sha256'],$row['instrument_evidence_sha256']??'')||
                     acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent)!=='INSTRUMENT_PRICE_FEE_MATCH'))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }

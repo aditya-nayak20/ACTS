@@ -145,8 +145,10 @@ try {
         $j=DemoExchangeOrder($db,$owner,$provider,$r['client_id']);
         $e=DemoInstrumentEvidence($db,$owner,$provider,$plan['symbol'],hash('sha256',$provider.':'.$creds['key']));
         auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256']&&$e['band_response_body']!==null&&$e['fee_response_body']!==null,'Auto order not bound to exact instrument, band and fee evidence.');
+        auto_demo_expect(RiskControlStat($db,0,$owner,1),'Pause with an unresolved auto order.');
         $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
-        auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed.');
+        auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed while entries paused.');
+        auto_demo_expect(RiskControlStat($db,1,$owner,0),'Resume isolated fixture.');
         $before=count($calls);
         auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now)['state']==='DUPLICATE_CANDLE'&&count($calls)===$before,'Same candle re-submitted.');
     }

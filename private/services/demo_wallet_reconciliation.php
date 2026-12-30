@@ -93,7 +93,7 @@ function acts_demo_wallet_scope_exclusive($db,int $owner,string $provider,string
     }
     return true;
 }
-function acts_demo_wallet_history($db,int $owner,string $provider,string $digest,array $baseline,bool $requireOwnerBound=false):array
+function acts_demo_wallet_history($db,int $owner,string $provider,string $digest,array $baseline,bool $requireOwnerBound=false,?string $sellSymbol=null):array
 {
     $deny=static fn(string $state):array=>['state'=>$state,'expected'=>null,'checked_orders'=>0];
     if((int)($baseline['user']??0)!==$owner||($baseline['provider']??null)!==$provider||($baseline['key_digest']??null)!==$digest||
@@ -118,8 +118,74 @@ function acts_demo_wallet_history($db,int $owner,string $provider,string $digest
         }
     }
     $expected=acts_demo_wallet_expected($opening,$rows);
-    return $expected===null?$deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED'):
-        ['state'=>'EXPECTED_BALANCES_VERIFIED','expected'=>$expected,'checked_orders'=>count($rows)];
+    if($expected===null){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+    $result=['state'=>'EXPECTED_BALANCES_VERIFIED','expected'=>$expected,'checked_orders'=>count($rows)];
+    if($sellSymbol!==null){
+        $tracked=acts_demo_wallet_sell_inventory($sellSymbol,$rows);
+        if($tracked===null){return $deny('UNATTRIBUTED_SELL_HISTORY_REVIEW_REQUIRED');}
+        $result+=$tracked;
+    }
+    return $result;
+}
+
+// Inventory acquired only via this owner's current-generation ACTS fills.
+// Opening native assets are excluded. Every fee charged in this base also
+// reduces available tracked inventory, even on a different symbol.
+function acts_demo_wallet_sell_inventory(string $symbol,array $orders):?array
+{
+    if(!acts_demo_symbol($symbol)){return null;}
+    $asset=substr($symbol,0,-4);$units='0';$proof=[];$last=0;$seen=[];
+    foreach($orders as $row){
+        $id=(int)($row['id']??0);
+        if($id<=$last||!acts_demo_symbol($row['symbol']??null)||!in_array($row['side']??null,['buy','sell'],true)){return null;}
+        $last=$id;$e=acts_demo_pnl_check_record($row);if($e===null){return null;}
+        $fills=json_decode($row['fill_evidence'],true,16,JSON_THROW_ON_ERROR);
+        foreach($fills as $f){
+            $key=$row['symbol'].':'.$f['execution_id'];
+            if(isset($seen[$key])){return null;}$seen[$key]=true;
+        }
+        if($row['symbol']===$symbol){
+            if($row['side']==='buy'){$units=acts_live_add($units,$e['quantity']);}
+            else{$units=acts_live_sub($units,$e['quantity']);if($units===null){return null;}}
+        }
+        // A third-asset charge can consume inventory, but an opening holding
+        // never increases the tracked quantity. A same-symbol SELL whose fee
+        // would consume opening holdings is ambiguous historical evidence.
+        $fee=$e['fees'][$asset]??'0';
+        $left=acts_live_sub($units,$fee);
+        if($left===null&&$row['symbol']===$symbol&&$row['side']==='sell'){return null;}
+        $units=$left??'0';
+        $proof[]=['id'=>$id,'symbol'=>$row['symbol'],'side'=>$row['side'],'quantity'=>$row['quantity'],'limit_price'=>$row['limit_price'],
+            'filled_quantity'=>$row['filled_quantity'],'fill_sha256'=>$row['evidence_sha256']];
+    }
+    return ['tracked_base_units'=>$units,'history_sha256'=>hash('sha256',json_encode($proof,JSON_THROW_ON_ERROR))];
+}
+// Snapshot is a matched balance projection, not a remote account identity claim.
+function acts_demo_sell_receipt(int $owner,string $provider,string $digest,array $intent,array $baseline,array $history,array $observed,int $at):?array
+{
+    if(($history['state']??null)!=='EXPECTED_BALANCES_VERIFIED'||acts_demo_wallet_compare($history['expected'],$observed)!==[]||
+        !acts_demo_symbol($intent['symbol']??null)||!acts_demo_client_id($intent['client_id']??null)||($intent['side']??null)!=='sell'){return null;}
+    $asset=substr($intent['symbol'],0,-4);$q=acts_demo_fill_units($intent['quantity']??null);$p=acts_demo_fill_units($intent['limit_price']??null);
+    $free=acts_demo_fill_units($observed[$asset]??'0');$tracked=$history['tracked_base_units']??null;
+    if($q===null||$p===null||$free===null||!is_string($tracked)||acts_live_u($q)==='0'||acts_live_u($p)==='0'||
+        acts_live_cmp($q,$free)>0||acts_live_cmp($q,$tracked)>0||$at<1000000000000){return null;}
+    $body=json_encode(['version'=>'demo_sell_v1','owner'=>$owner,'provider'=>$provider,'key_digest'=>$digest,'client_id'=>$intent['client_id'],
+        'symbol'=>$intent['symbol'],'quantity'=>$intent['quantity'],'limit_price'=>$intent['limit_price'],'opening_sha256'=>$baseline['evidence_sha256'],
+        'history_sha256'=>$history['history_sha256'],'checked_orders'=>$history['checked_orders'],'tracked_base_units'=>acts_live_u($tracked),
+        'free_base_units'=>acts_live_u($free),'matched_balances'=>$observed,'observed_ms'=>$at],JSON_THROW_ON_ERROR);
+    return ['body'=>$body,'sha'=>hash('sha256',$body)];
+}
+function acts_demo_sell_receipt_current(array $row,array $expected,int $nowMs):bool
+{
+    $body=$row['sell_admission_body']??null;$sha=$row['sell_admission_sha256']??null;
+    if(!is_string($body)||!is_string($sha)||strlen($body)>65536||!hash_equals($expected['sha'],$sha)||
+        !hash_equals($expected['body'],$body)||!hash_equals($sha,hash('sha256',$body))){return false;}
+    try{$x=json_decode($body,true,16,JSON_THROW_ON_ERROR);}catch(Throwable $e){return false;}
+    $at=$x['observed_ms']??null;
+    return is_int($at)&&$at<=$nowMs&&$nowMs-$at<=15000&&($x['version']??null)==='demo_sell_v1'&&
+        (int)$row['user']===($x['owner']??0)&&$row['provider']===($x['provider']??null)&&$row['key_digest']===($x['key_digest']??null)&&
+        $row['client_id']===($x['client_id']??null)&&$row['symbol']===($x['symbol']??null)&&$row['side']==='sell'&&
+        $row['quantity']===($x['quantity']??null)&&$row['limit_price']===($x['limit_price']??null);
 }
 
 // Opening snapshot + exact matched quantity and fee deltas across all assets.
