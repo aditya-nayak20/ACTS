@@ -200,3 +200,8 @@ jobs:
           ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
           ACTS_CI_ROOT_PASSWORD: acts-ci-root
         run: bash tests/paper_soak.sh
+      - name: Verify enabled drawdown gate dual-quote synthetic soak and concurrent replay
+        env:
+          ACTS_MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          ACTS_CI_ROOT_PASSWORD: acts-ci-root
+        run: bash tests/paper_gate_soak.sh

@@ -152,6 +152,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     $amount=intdiv($close*$lots+($buy ? 99999999 : 0),100000000);
     if ($amount<1) { return $deny($quote==='INR' ? 'BELOW_ONE_PAISA' : 'BELOW_ONE_USDT_CENT'); }
     $fee=intdiv($amount*10+9999,10000); // fictional 10 bps rounded up.
+    // A caller's session-level isolation must not weaken the historical
+    // evidence view held under the settlement control and owner locks.
+    mysqli_query($db,'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     mysqli_begin_transaction($db);
     try {
         $r=mysqli_execute_query($db,"SELECT status FROM app_risk_control WHERE user=0 AND control_key='paper_entries' FOR UPDATE");
@@ -208,6 +211,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             $gate=acts_drawdown_entry_gate_state($db,true);
             if ($gate===null) { mysqli_rollback($db);return $deny('DRAWDOWN_CONTROL_UNVERIFIED'); }
             $drawdownActive=$gate===1;
+            if ($drawdownActive&&$auto!==null&&!hash_equals(substr(hash('sha256','acts:paper:auto:'.$autoId.':'.$auto['candle']),0,32),$key)) {
+                mysqli_rollback($db);return $deny('DRAWDOWN_AUTO_REQUEST_KEY_MISMATCH');
+            }
             if ($drawdownActive&&($gateReason=acts_drawdown_entry_check_locked($db,$session,$strategy,$pair,$lots,$now,
                 $candle['open_time_ms'],$close,$orderId,$reserve,$ttl,$auto,$fixtureNow))!==null) {
                 mysqli_rollback($db);return $deny($gateReason);
@@ -301,6 +307,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             $id=PricedOrderNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'side'=>$side,
                 'lots'=>$lots,'close'=>$close,'hold'=>$reservePerLot,'ttl'=>$ttl]);
             if ($id<1) { throw new RuntimeException('Priced order could not be reserved.'); }
+            if ($drawdownActive&&!acts_drawdown_entry_clock_matches($now,$fixtureNow)) { mysqli_rollback($db);return $deny('DRAWDOWN_CANDLE_WINDOW_CHANGED'); }
             mysqli_commit($db);
             return ['accepted'=>true,'filled'=>false,'reason'=>'PAPER_ORDER_RESERVED','id'=>$id,'live'=>false];
         }
@@ -320,6 +327,7 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
                 throw new RuntimeException('Automatic fill audit mismatch.');
             }
         }
+        if ($drawdownActive&&!acts_drawdown_entry_clock_matches($now,$fixtureNow)) { mysqli_rollback($db);return $deny('DRAWDOWN_CANDLE_WINDOW_CHANGED'); }
         mysqli_commit($db);
         return ['filled'=>true,'reason'=>$fillReason,'id'=>$id,'live'=>false];
     } catch (Throwable $e) {

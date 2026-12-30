@@ -23,7 +23,7 @@ if ($mode==='business') {
         // The new read-only seed may be present only on the upgraded installation.
         $where=match($table) {
             'app_strategy'=>" WHERE strategy_key<>'DEMO_PRICED_USDT'",
-            'app_risk_control'=>" WHERE control_key='paper_entries'",
+            'app_risk_control'=>" WHERE control_key<>'paper_drawdown_buy_gate'",
             default=>'',
         };
         $columns=$table==='app_strategy'

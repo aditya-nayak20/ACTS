@@ -1155,3 +1155,18 @@ NO TRADE. Source evidence is fully replayed; no latency or continuous
 intraminute maximum claim. Demo/live/real exchange orders are not wired
 to this gate. Actual local migration/enable requires verified backup and
 separate conscious operator action; this source update does not enable it.
+
+### Gate-ON dual-quote synthetic soak
+
+The separate disposable GitHub CI database exercises 180 accelerated
+market minutes with the additional gate ON. Both INR and USDT have
+independent database funding and consent. Three consecutive automated
+BUY signals per quote verify that the second/third BUY creates the
+current-minute equity sample automatically; no manual capture is inserted
+between those signals. Later minute samples, a feed outage, two independent
+concurrent settlement processes with the same key, and historical
+source-candle tamper in one quote exercise actual guarded settlement and
+independent quote/owner isolation. Fully verified histories are checkpointed
+and checked after reconnect. This is synthetic and accelerated, not an
+elapsed real-market test or a claim of returns. The prior 24-hour gate-OFF
+restore soak remains separate. The repository default control remains OFF.

@@ -81,3 +81,12 @@ before evaluation. Pending: local backup/migration acceptance and
 separate deliberate enable, verified real-market scheduler soak, durable
 efficient historical verification and performance evaluation, continuous
 risk/legacy review (no historical retrofits), demo/live separate. Live OFF.
+
+Gate-ON separate 180-virtual-minute dual-quote soak covers successive
+auto BUY/capture, one outage, concurrent same-key settlement, old-source
+tamper and independent quote/owner status, verified checkpoint reconnect.
+Additional clock check before commit and explicit settlement transaction
+isolation protect the exact-candle window; automatic key is checked against
+the deterministic plan/candle key when gate ON. Actual real-market
+scheduler soak, verified local deployment, deliberate gate-enable decision,
+and efficient full-integrity history verification remain pending.
