@@ -1049,3 +1049,27 @@ performant transaction-local history checks, reserve-creation/automatic
 entry integration, and explicit safe legacy transition are pending.
 Existing paper execution, protective/manual sells, cancellations and Live
 OFF control are unchanged.
+
+### Shared new reservation and automatic BUY candidate adapters (monitoring-only)
+
+New reservation preview uses the same per-lot maximum rounded cash hold as
+paper settlement, not just aggregate notional + fee. It projects immediate
+reserved equity unchanged (no fee charged) and conservatively projects the
+worst-case eventual per-lot fill costs including extra rounding. The selected
+TTL is an allowlisted protocol setting; existing dynamic owner risk and
+funding settings remain authoritative. The actual reservation path is not
+called by the preview.
+
+A separate trusted automatic BUY adapter validates the explicitly enabled
+owner plan, exact approved strategy rule, automatic runtime and feed latch,
+exact current feed snapshot, verified contiguous 3-candle DB rule signal,
+duplicate candle evidence, and protective-exit priority. It shares the
+same transaction-local fresh account equity/fee/peak projection with other
+BUY candidates. Trusted settlement adapters also recheck the exact stored
+close under row lock at the end. The auto adapter does not start, commit,
+or rollback its caller transaction, and does not enable an automatic plan,
+unpause a feed, record a decision, create a wallet or place orders. Existing
+manual, automatic, reserve and exit/cancel paths do not invoke these
+advisory adapters. Drawdown entry gate remains OFF. Efficient durable
+authorization-time history checks, explicit opt-in/legacy policy and full
+transactional activation wiring/testing remain pending. Live remains OFF.
