@@ -81,7 +81,7 @@ Dusre PowerShell terminal mein same private ACTS environment set karke:
 & $php .\scripts\check-market-feed.php
 ```
 
-Default market `I-BTC_INR`. Exact active pairs ko public catalog se verify karke `ACTS_MARKET_PAIRS` mein set karein (maximum four). Feed missing/stale ho to demo order mat chalayein.
+Koi default hardcoded coin nahi. Saved active paper plans, open holdings aur pending orders ke pairs database se aayenge. Public catalog se verify kiye extra pairs `ACTS_MARKET_PAIRS` mein set kar sakte hain (combined maximum four). Khali list ya chaar se zyada pairs par worker rukega. Feed missing/stale ho to demo order mat chalayein.
 
 ## 5. Paper orders test
 

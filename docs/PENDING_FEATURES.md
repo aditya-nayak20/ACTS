@@ -1,6 +1,6 @@
 # ACTS — Pending Feature List
 
-Last review: 30 Dec 2026, 15:48 IST. Main branch. Live Trading remains OFF.
+Last review: 30 Dec 2026, 16:12 IST. Main branch. Live Trading remains OFF.
 
 | Order | Feature | Current evidence | Next completion condition |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Last review: 30 Dec 2026, 15:48 IST. Main branch. Live Trading remains OFF.
 ## Dynamic data follow-up
 
 - Fixed-price DEMO writes restricted to isolated test DB; normal local route retains read-only legacy history and points to market-priced paper trading. Actual dynamic market values must come from verified provider data, never invented prices.
-- Still pending: DB-backed market pair and chart defaults, configurable virtual opening capital with immutable funding provenance; drawdown settlement integration must account for legacy records without silently erasing historical risk.
+- Market worker and chart defaults now read saved active plans, open holdings and pending orders from DB, with optional explicit operator pair supplements; empty/over-capacity settings fail closed. Owner-scoped chart selection never defaults to another user. CI and local verification pending. Still pending: configurable virtual opening capital with immutable funding provenance; drawdown settlement integration must account for legacy records without silently erasing historical risk.
 
 ## Standing development rules
 Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dummy trading prices at runtime, no paid dependencies/Ollama/AI self-learning. Preserve approved strategy and Risk Manager; do not force orders. Test fixtures are separate. Never touch existing local data without verified backup and authorized setup. Continue highest unblocked task one by one; if PC unavailable, complete cloud coding/testing and mark local acceptance honestly pending.

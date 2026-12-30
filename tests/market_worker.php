@@ -37,7 +37,7 @@ $business=static function () use ($db): array {
     return $rows;
 };
 $before=$business();
-verify_worker(acts_market_worker_pairs(false)===[$pair] &&
+verify_worker(acts_market_worker_pairs(false)===[] &&
     acts_market_worker_pairs("$pair, $usdt")===$pairs && acts_market_worker_pairs("$pair,$pair")===null &&
     acts_market_worker_pairs('')===null && acts_market_worker_health($db,$now)['state']==='not_started','Config or initial heartbeat wrong.');
 $empty=acts_market_feed_report($db,$pairs,$now);

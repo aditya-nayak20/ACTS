@@ -89,6 +89,7 @@ jobs:
       - name: Check two-user login and isolation
         run: |
           bash tests/account_smoke.sh
+          php tests/market_pair_config.php
           php tests/strategy_approval.php
           php tests/risk_policy.php --db
           php tests/system_audit.php
@@ -104,7 +105,7 @@ jobs:
           status=0
           php scripts/check-market-feed.php > /tmp/acts-feed-health.json || status=$?
           test "$status" -eq 2
-          php -r '$r=json_decode(file_get_contents("/tmp/acts-feed-health.json"),true,512,JSON_THROW_ON_ERROR); exit($r["state"]==="CHECK_REQUIRED" && count($r["pairs"])===2 && $r["live"]===false ? 0 : 1);'
+          php -r '$r=json_decode(file_get_contents("/tmp/acts-feed-health.json"),true,512,JSON_THROW_ON_ERROR); exit($r["state"]==="CHECK_REQUIRED" && count($r["pairs"])>=2 && count($r["pairs"])<=4 && !array_diff(["I-BTC_INR","B-BTC_USDT"],array_column($r["pairs"],"pair")) && $r["live"]===false ? 0 : 1);'
           unset ACTS_MARKET_PAIRS
           php tests/market_worker.php
           php tests/candle_history.php

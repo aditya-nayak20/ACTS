@@ -111,7 +111,7 @@ Reviewers can see the creation, approval, rejection and global disable history w
 
 ### Scheduled market sync and worker health
 
-After migrating a local/test database, run `php scripts/market-worker.php` once. It defaults to `I-BTC_INR`. Set `ACTS_MARKET_PAIRS` to up to four comma-separated active CoinDCX INR/USDT pair IDs. Keep the app's normal database settings in the scheduler's environment, not in the repo or task command. The worker reads public 1-minute candles and stores one latest verified snapshot per pair. It never places, queues or settles an order. Manual paper execution still fetches and verifies its own fresh price.
+After migrating a local/test database, run `php scripts/market-worker.php` once. No coin is selected by default. It reads saved active paper plans, held priced-wallet positions and pending orders; `ACTS_MARKET_PAIRS` may supplement these with explicit active CoinDCX INR/USDT IDs. The combined set must contain 1–4 distinct valid pairs; empty or over-capacity configuration stops the worker rather than silently dropping held markets. Keep the app's normal database settings in the scheduler's environment, not in the repo or task command. The worker reads public 1-minute candles and stores one latest verified snapshot per pair. It never places, queues or settles an order. Manual paper execution still fetches and verifies its own fresh price.
 
 For unattended operation, run the command every minute on the host that has PHP and the ACTS database:
 - **Windows/XAMPP Task Scheduler**: Program `C:\xampp\php\php.exe`; argument `C:\xampp\htdocs\ACTS\scripts\market-worker.php` (use your checkout path and quote it if it has spaces); choose the account with the ACTS environment.

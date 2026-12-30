@@ -7,10 +7,37 @@ require_once __DIR__ . '/../models/auto_feed_gate.php';
 
 function acts_market_worker_pairs(string|false $setting): ?array
 {
-    $pairs=$setting===false ? ['I-BTC_INR'] : array_map('trim',explode(',',$setting));
+    $pairs=$setting===false ? [] : array_map('trim',explode(',',$setting));
     if (count($pairs)>4 || count($pairs)!==count(array_unique($pairs))) { return null; }
     foreach ($pairs as $p) { if (!acts_market_pair_valid($p)) { return null; } }
     return $pairs;
+}
+
+/* No implicit coin. The operator's explicit list supplements saved active plans,
+ * open holdings and pending orders. Reject over-capacity instead of dropping markets. */
+function acts_market_saved_pairs($db,?int $owner=null): ?array
+{
+    if ($owner!==null && $owner<1) { return null; }
+    $scope=$owner===null ? '' : ' AND user=?';
+    $params=$owner===null ? [] : [$owner,$owner,$owner];
+    $result=mysqli_execute_query($db,"SELECT pair FROM (
+        SELECT pair FROM app_auto_paper_plan WHERE status=1$scope
+        UNION SELECT pair FROM app_priced_wallet WHERE status=1 AND lots>0$scope
+        UNION SELECT pair FROM app_priced_order WHERE status=3 AND remaining_lots>0$scope
+    ) AS configured ORDER BY pair LIMIT 5",$params);
+    $pairs=array_column(mysqli_fetch_all($result,MYSQLI_ASSOC),'pair');
+    if (count($pairs)>4) { return null; }
+    foreach ($pairs as $pair) { if (!is_string($pair) || !acts_market_pair_valid($pair)) { return null; } }
+    return $pairs;
+}
+
+function acts_market_worker_config($db,string|false $setting): ?array
+{
+    $explicit=acts_market_worker_pairs($setting);
+    $saved=acts_market_saved_pairs($db);
+    if ($explicit===null || $saved===null) { return null; }
+    $pairs=array_values(array_unique(array_merge($explicit,$saved)));
+    return $pairs===[] ? [] : acts_market_worker_pairs(implode(',',$pairs));
 }
 
 function acts_market_worker_clock(): int { return (int)floor(microtime(true)*1000); }

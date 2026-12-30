@@ -47,10 +47,11 @@ if(typeof module!=='undefined') module.exports={actsChartPoints,actsDrawCandles}
 if(typeof document!=='undefined' && document.querySelector('#chart-filters')){
     const form=document.querySelector('#chart-filters'),status=document.querySelector('#chart-status'),summary=document.querySelector('#chart-summary');
     const canvas=document.querySelector('#candles'),body=document.querySelector('#chart-rows');
-    let selection={pair:'I-BTC_INR',interval:'1m'},busy=false,lastSelection=null;
+    let selection={pair:document.querySelector('#chart-pair').value.trim(),interval:document.querySelector('#chart-interval').value},busy=false,lastSelection=null;
     function empty(message){actsDrawCandles(canvas,[]);body.replaceChildren();summary.textContent=message;}
     async function refresh(){
         if(busy||document.hidden)return;
+        if(!selection.pair){status.textContent='Select a market pair first.';empty('No saved market pair selected.');return;}
         busy=true;const request={...selection};
         try{
             const url='chart-data.php?'+new URLSearchParams(request);

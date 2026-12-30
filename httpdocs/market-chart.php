@@ -3,12 +3,16 @@ declare(strict_types=1);
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/local_session.php';
 require __DIR__.'/../private/services/market_chart.php';
+require __DIR__.'/../private/services/market_worker.php';
 acts_local_session();
 if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET') { header('Allow: GET'); http_response_code(405); exit('Read only.'); }
 if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
 try {
     $db=acts_app_db();
-    $allowed=acts_can($db,$_SESSION,'account.view.self'); mysqli_close($db);
+    $allowed=acts_can($db,$_SESSION,'account.view.self');
+    $saved=$allowed ? acts_market_saved_pairs($db,(int)$_SESSION['acts_user_id']) : [];
+    $defaultPair=$saved[0]??'';
+    mysqli_close($db);
     if (!$allowed) { http_response_code(403); exit('Access denied.'); }
 } catch (Throwable $e) { http_response_code(503); exit('Market chart unavailable.'); }
 header("Content-Security-Policy: default-src 'none'; script-src 'self' https://cdn.socket.io; style-src 'self'; connect-src 'self' wss://stream-spot.coindcx.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -19,10 +23,10 @@ header("Content-Security-Policy: default-src 'none'; script-src 'self' https://c
 <body><main class="market-chart"><header><p class="badge">MARKET DATA · READ ONLY</p><h1>CoinDCX candlestick chart</h1>
 <p>Closed candles saved in the local database. Automatic refresh every 15 seconds. No orders. Live trading OFF.</p>
 <nav><a href="paper-dashboard.php">Paper dashboard</a> · <a href="account.php">My account</a></nav></header>
-<form id="chart-filters"><label>CoinDCX pair <input id="chart-pair" name="pair" value="I-BTC_INR" maxlength="48" pattern="[A-Z0-9]{1,12}-[A-Z0-9]{1,24}_(INR|USDT)" required></label>
+<form id="chart-filters"><label>CoinDCX pair <input id="chart-pair" name="pair" value="<?=htmlspecialchars($defaultPair,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')?>" maxlength="48" pattern="[A-Z0-9]{1,12}-[A-Z0-9]{1,24}_(INR|USDT)" required></label>
 <label>Timeframe <select id="chart-interval" name="interval"><option>1m</option><option>15m</option><option>1h</option><option>1d</option></select></label>
 <button type="submit">Load chart</button></form>
-<div class="chart-status" role="status" id="chart-status">Loading saved candles…</div>
+<div class="chart-status" role="status" id="chart-status">Select a saved or public market pair…</div>
 <p id="chart-summary">No verified chart values yet.</p>
 <section class="stream-panel" aria-labelledby="live-preview-title"><h2 id="live-preview-title">Public live candle preview</h2>
 <p>Optional connection to CoinDCX public spot data. This preview is separate from saved closed candles and never used to execute trades.</p>

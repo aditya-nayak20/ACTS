@@ -4,12 +4,13 @@ require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/local_session.php';
 require __DIR__.'/../private/services/master_trading_rules.php';
 require __DIR__.'/../private/services/master_market_analysis.php';
+require __DIR__.'/../private/services/market_worker.php';
 acts_local_session();
 header('Cache-Control: private, no-store');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET') { header('Allow: GET'); http_response_code(405); exit('Read only.'); }
 if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in first.'); }
-$pair=$_GET['pair']??'I-BTC_INR'; $interval=$_GET['interval']??'1m';
+$pair=$_GET['pair']??''; $interval=$_GET['interval']??'1m';
 $period=$_GET['period']??'14'; $threshold=$_GET['trend_bps']??'50';
 $analysis=null; $notice='';
 try {
@@ -20,6 +21,7 @@ try {
             http_response_code(403); exit('Access denied.');
         }
         $report=acts_master_rule_catalog();
+        if (!isset($_GET['pair'])) { $saved=acts_market_saved_pairs($db,(int)$_SESSION['acts_user_id']); $pair=$saved[0]??''; }
         if (isset($_GET['analyze'])) {
             if (!is_string($pair)||!acts_market_pair_valid($pair)||!is_string($interval)||acts_history_interval($interval)===null||
                 !is_string($period)||!preg_match('/\A[0-9]{1,2}\z/',$period)||(int)$period<2||(int)$period>50||
@@ -39,7 +41,7 @@ $labels=['preview'=>'Read-only preview','foundation'=>'Existing foundation; more
 <body><main class="paper-dashboard"><header><p class="badge">SPOT · PAPER / DEMO · LIVE OFF</p><h1>Master Trading Rules</h1><p>Capital Protection First · Risk Management Always ON · No Valid Signal = No Trade.</p><nav><a href="admin.php">Admin Status</a> · <a href="market-chart.php">Market Chart</a></nav></header>
 <section><h2>150 rules / 13 categories</h2><p>This register tracks development coverage, not active trade permissions. Existing foundation does not mean an entire rule is enforced or a real account has been tested. It cannot alter risk settings, approve strategies or submit orders.</p><dl><?php foreach ($report['counts'] as $state=>$count): ?><dt><?=$esc($labels[$state])?></dt><dd><?=$count?></dd><?php endforeach; ?></dl></section>
 <section><h2>Market analysis preview</h2><p>Uses only stored, closed CoinDCX candles. The period and threshold are temporary analysis inputs, not saved execution rules. ATR uses a simple average of true ranges, not Wilder smoothing. Prior range is descriptive, not a support/resistance prediction. Bollinger bands use two population standard deviations; VWAP is a rolling typical-candle-price estimate, not tick-level session VWAP. MACD uses EMA 12/26 and signal 9; choose at least 33 periods (34 closed candles) for availability.</p>
-<form method="get"><label>Pair <input name="pair" value="<?=$esc(is_string($pair)?$pair:'I-BTC_INR')?>" maxlength="48" required></label>
+<form method="get"><label>Pair <input name="pair" value="<?=$esc(is_string($pair)?$pair:'')?>" maxlength="48" required></label>
 <label>Interval <select name="interval"><?php foreach (['1m','15m','1h','1d'] as $tf): ?><option<?=$interval===$tf?' selected':''?>><?=$esc($tf)?></option><?php endforeach; ?></select></label>
 <label>Periods <input name="period" type="number" min="2" max="50" value="<?=$esc(is_string($period)?$period:'14')?>"></label>
 <label>Trend tolerance (basis points) <input name="trend_bps" type="number" min="1" max="10000" value="<?=$esc(is_string($threshold)?$threshold:'50')?>"></label>

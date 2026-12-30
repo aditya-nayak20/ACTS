@@ -22,9 +22,11 @@ try {
     if ($allowed) {
         try { $health=acts_market_worker_health($db); }
         catch (Throwable $e) { $health=['state'=>'unavailable','worker'=>null,'pairs'=>[]]; }
-        $expected=acts_market_worker_pairs(getenv('ACTS_MARKET_PAIRS'));
+        $expected=acts_market_worker_config($db,getenv('ACTS_MARKET_PAIRS'));
         if ($expected===null) {
-            $feedNotice='Market pair configuration is invalid in this web process.';
+            $feedNotice='Market pair configuration is invalid or exceeds four monitored pairs.';
+        } elseif ($expected===[]) {
+            $feedNotice='No saved active markets or explicit monitored pairs configured.';
         } else {
             try { $feed=acts_market_feed_report($db,$expected); }
             catch (Throwable $e) { $feedNotice='Market feed health is unavailable. Check the local database and migrations.'; }

@@ -89,6 +89,7 @@ chart_data=http://127.0.0.1:8092/chart-data.php
 curl --fail --silent --cookie "$work/a" --dump-header "$work/chart.headers" "$chart" >"$work/chart"
 grep -Fq 'CoinDCX candlestick chart' "$work/chart"
 grep -Fq 'market-chart.js' "$work/chart"
+grep -Fq 'id="chart-pair" name="pair" value=""' "$work/chart"
 grep -Fq 'Start live feed' "$work/chart"
 grep -Fq 'OFF · no live connection' "$work/chart"
 grep -Fq 'market-stream.js' "$work/chart"
