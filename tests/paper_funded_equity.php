@@ -36,7 +36,7 @@ funded_expect(acts_paper_capture_equity($db,$session,'INR',$now)['state']==='CAP
     count(PaperEquityEvidences($db,$owner,'INR'))===1,'Atomic snapshot and evidence, no duplicate');
 $first=$report();
 funded_expect($first['state']==='RECORDED_SAMPLES_VERIFIED'&&$first['current_principal_minor']===50000&&
-    $first['adjusted_sampled_peak_minor']===50000&&!$first['guard_ready']&&!$first['live'],'First verified realized sample, no execution authorization');
+    $first['adjusted_sampled_peak_minor']===50000&&$first['baseline_state']==='FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED'&&!$first['guard_ready']&&!$first['live'],'First verified realized sample, no execution authorization');
 $secondTime=$now+60000;
 funded_expect($saveBar($pairs[0],$secondTime,'50000.00')&&acts_paper_capture_equity($db,$session,'INR',$secondTime)['state']==='CAPTURED'&&
     $report()['adjusted_sampled_peak_minor']===50099,'Verified historical gain retained');

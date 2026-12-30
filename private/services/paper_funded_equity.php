@@ -68,7 +68,7 @@ function acts_funded_equity_build(int $owner,string $quote,array $scope,array $p
 
 /* Compare every stored member against today's immutable receipt and historical
  * prefix, including exact historical mark evidence. No recent-window reset. */
-function acts_funded_equity_verify($db,int $owner,string $quote,array $row,array $population): ?array
+function acts_funded_equity_verify($db,int $owner,string $quote,array $row,array $population,?array $marks=null,?array &$prefixCache=null): ?array
 {
     $bucket=acts_priced_funding_int($row['bucket_ms']??null,1000000000000,PHP_INT_MAX);
     $principal=acts_priced_funding_int($row['principal_minor']??null,1,214748364750);
@@ -90,12 +90,21 @@ function acts_funded_equity_verify($db,int $owner,string $quote,array $row,array
         $pair=$identity[1];$data=$population[$pair];$seen[$pair]=true;
         if ($identity!==$data['identity']||!is_int($cash)||!is_int($lots)||!is_int($price)||!is_int($fetched)||
             !is_int($n)||$n<0||$n>count($data['fills'])||!is_string($sha)) { return null; }
-        $prefix=array_slice($data['fills'],0,$n);
-        if (!hash_equals(acts_funded_equity_fill_digest($prefix),$sha)||
-            !acts_priced_funding_replay(array_replace($data['wallet'],['cash_minor'=>$cash,'lots'=>$lots]),$prefix,$identity[3])) { return null; }
+        // Scope-local cache only: never persist or trust a cached historical
+        // replay across transactions. Repeated identical prefixes occur in
+        // almost every minute where no new fill settles.
+        $cached=$prefixCache[$pair]??null;
+        if ($cached!==null&&$cached['n']===$n) {
+            if ($cached['cash']!==$cash||$cached['lots']!==$lots||!hash_equals($cached['sha'],$sha)) { return null; }
+        } else {
+            $prefix=array_slice($data['fills'],0,$n);
+            if (!hash_equals(acts_funded_equity_fill_digest($prefix),$sha)||
+                !acts_priced_funding_replay(array_replace($data['wallet'],['cash_minor'=>$cash,'lots'=>$lots]),$prefix,$identity[3])) { return null; }
+            if ($prefixCache!==null) { $prefixCache[$pair]=['n'=>$n,'cash'=>$cash,'lots'=>$lots,'sha'=>$sha]; }
+        }
         if ($lots===0) { if ($price!==0||$fetched!==0) { return null; } }
         else {
-            $bar=CandleHistory($db,$pair,'1m',$bucket-60000);
+            $bar=$marks===null?CandleHistory($db,$pair,'1m',$bucket-60000):($marks[$pair][$bucket-60000]??null);
             if ($bar===null||$bar['source']!=='CoinDCX public'||(int)$bar['fetched_ms']!==$fetched||$fetched<$bucket||$fetched>$observed||
                 acts_history_bar($pair,'1m',['open_time_ms'=>(int)$bar['open_time_ms'],'open'=>$bar['open_price'],
                     'high'=>$bar['high_price'],'low'=>$bar['low_price'],'close'=>$bar['close_price'],'volume'=>$bar['volume']],$fetched)===null||
@@ -113,31 +122,95 @@ function acts_funded_equity_verify($db,int $owner,string $quote,array $row,array
     return hash_equals($digest,(string)$row['evidence_sha256'])?['bucket'=>$bucket,'equity'=>$eq,'principal'=>$principal,'prefixes'=>$prefixes]:null;
 }
 
-/* Caller owns consistent read/settlement transaction. Display a sampled
- * principal-adjusted peak ONLY when all recorded samples have valid evidence.
- * Still NOT a continuous or execution-authorizing baseline. */
+/* One indexed history page can cover up to 100 minutes and 50 pairs.
+ * Query exact minute keys, never a price-range approximation or latest value.
+ * The page is internal to a single repeatable-read transaction. */
+function acts_funded_equity_marks($db,array $page,array $population): array
+{
+    $wanted=[];
+    foreach ($page as $row) {
+        $bucket=acts_priced_funding_int($row['bucket_ms']??null,1000000000000,PHP_INT_MAX);
+        if ($bucket===null||$bucket%60000!==0||!is_string($row['members_json']??null)||strlen($row['members_json'])>65535) { continue; }
+        try { $decoded=json_decode($row['members_json'],true,64,JSON_THROW_ON_ERROR); } catch(Throwable $e) { continue; }
+        $members=$decoded[1]??null;
+        if (!is_array($members)||count($members)>50) { continue; }
+        foreach ($members as $m) {
+            if (!is_array($m)||!is_array($m[0]??null)||!is_string($m[0][1]??null)||!isset($population[$m[0][1]])||
+                !is_int($m[2]??null)||$m[2]<1) { continue; }
+            $wanted[$m[0][1]][$bucket-60000]=true;
+        }
+    }
+    if ($wanted===[]) { return []; }
+    // Bound memory and SQL arguments by the page size. One pair query per
+    // page avoids thousands of one-candle round trips on active positions.
+    $out=[];
+    foreach ($wanted as $pair=>$stamps) {
+        $keys=array_keys($stamps);$placeholders=implode(',',array_fill(0,count($keys),'?'));
+        $params=array_merge([$pair],$keys);
+        $rows=mysqli_fetch_all(mysqli_execute_query($db,"SELECT pair,candle_interval,open_time_ms,open_price,high_price,
+            low_price,close_price,volume,fetched_ms,source FROM app_candle_history WHERE user=0 AND status=1
+            AND pair=? AND candle_interval='1m' AND open_time_ms IN ($placeholders)",$params),MYSQLI_ASSOC);
+        foreach ($rows as $bar) { $out[$pair][(int)$bar['open_time_ms']]=$bar; }
+    }
+    return $out;
+}
+
+/* A scope with no current wallets is NOT necessarily pristine. Any earlier
+ * wallet, receipt, fill, order, preview or proof blocks empty bootstrap. */
+function acts_funded_equity_empty_scope($db,int $owner,string $quote): string
+{
+    foreach (['app_priced_wallet','app_priced_fill','app_priced_order'] as $table) {
+        $found=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE user=? AND SUBSTRING_INDEX(pair,'_',-1)=?)",[$owner,$quote]));
+        if ((int)($found[0]??1)!==0) { return 'HISTORY_WITHOUT_ATTESTED_WALLETS_REVIEW_REQUIRED'; }
+    }
+    foreach (['app_priced_wallet_funding','app_paper_equity_snapshot','app_paper_equity_evidence'] as $table) {
+        $found=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE user=? AND quote=?)",[$owner,$quote]));
+        if ((int)($found[0]??1)!==0) { return 'HISTORY_WITHOUT_ATTESTED_WALLETS_REVIEW_REQUIRED'; }
+    }
+    if ($quote==='INR') {
+        foreach (['app_paper_wallet','app_paper_order','app_paper_ledger'] as $table) {
+            $found=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE user=?)",[$owner]));
+            if ((int)($found[0]??1)!==0) { return 'HISTORY_WITHOUT_ATTESTED_WALLETS_REVIEW_REQUIRED'; }
+        }
+    }
+    return 'PRISTINE_SCOPE_UNFUNDED';
+}
+
+/* Caller owns repeatable read/settlement transaction. Stream ALL recorded
+ * samples through indexed keyset pages and retain the normalized high-water
+ * gain, never a rolling horizon. Each page is bounded; the history is not.
+ * Any interruption/invalid sample must leave the result unverified. */
 function acts_funded_equity_report($db,int $owner,string $quote): array
 {
-    $result=static fn(string $state,int $samples=0,?int $capital=null,?int $peak=null):array=>[
+    $result=static fn(string $state,int $samples=0,?int $capital=null,?int $peak=null,string $baseline='REVIEW_REQUIRED'):array=>[
         'state'=>$state,'verified_samples'=>$samples,'current_principal_minor'=>$capital,
-        'adjusted_sampled_peak_minor'=>$peak,'guard_ready'=>false,'execution_allowed'=>false,'live'=>false];
+        'adjusted_sampled_peak_minor'=>$peak,'baseline_state'=>$baseline,'guard_ready'=>false,'execution_allowed'=>false,'live'=>false];
     $population=acts_funded_equity_population($db,$owner,$quote);
     if ($population===null||acts_account_paper_risk($db,$owner,$quote)===null) { return $result('FUNDING_REVIEW_REQUIRED'); }
-    if ($population===[]) { return $result('NO_ATTESTED_WALLETS'); }
-    $rows=PaperEquityEvidences($db,$owner,$quote);
-    if (count($rows)>2000) { return $result('EVIDENCE_LIMIT_REVIEW_REQUIRED'); }
-    $total=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_snapshot WHERE user=? AND quote=?',[$owner,$quote]))[0];
-    if ($total!==count($rows)) { return $result('LEGACY_OR_MISSING_EVIDENCE_REVIEW_REQUIRED'); }
-    if ($rows===[]) { return $result('BASELINE_REQUIRED'); }
-    $prev=[];$last=0;$gain=0;$n=0;$capital=0;foreach ($population as $data) { $capital+=$data['identity'][3]; }
-    foreach ($rows as $row) {
-        $sample=acts_funded_equity_verify($db,$owner,$quote,$row,$population);
-        if ($sample===null||$sample['bucket']<=$last) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
-        foreach ($prev as $pair=>$prefix) {
-            if (!isset($sample['prefixes'][$pair])||$sample['prefixes'][$pair]<$prefix) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
-        }
-        $prev=$sample['prefixes'];$last=$sample['bucket'];$gain=max($gain,$sample['equity']-$sample['principal']);$n++;
+    if ($population===[]) {
+        $state=acts_funded_equity_empty_scope($db,$owner,$quote);
+        return $result($state,0,null,null,$state==='PRISTINE_SCOPE_UNFUNDED'?'UNFUNDED_NO_BASELINE':'REVIEW_REQUIRED');
     }
-    if ($capital+$gain>1000000000000) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
-    return $result('RECORDED_SAMPLES_VERIFIED',$n,$capital,$capital+$gain);
+    $total=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_snapshot WHERE user=? AND quote=?',[$owner,$quote]))[0];
+    $evidence=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_paper_equity_evidence WHERE user=? AND quote=?',[$owner,$quote]))[0];
+    if ($total!==$evidence) { return $result('LEGACY_OR_MISSING_EVIDENCE_REVIEW_REQUIRED'); }
+    if ($total===0) { return $result('BASELINE_REQUIRED'); }
+    $prev=[];$last=0;$gain=0;$n=0;$capital=0;$cached=[];$baseline='FIRST_SAMPLE_NOT_AUTHORIZED_BOOTSTRAP';
+    foreach ($population as $data) { $capital+=$data['identity'][3]; }
+    while ($n<$total) {
+        $page=PaperEquityEvidences($db,$owner,$quote,$last,100);
+        if ($page===[]) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
+        $marks=acts_funded_equity_marks($db,$page,$population);
+        foreach ($page as $row) {
+            $sample=acts_funded_equity_verify($db,$owner,$quote,$row,$population,$marks,$cached);
+            if ($sample===null||$sample['bucket']<=$last||$n>=$total) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
+            foreach ($prev as $pair=>$prefix) {
+                if (!isset($sample['prefixes'][$pair])||$sample['prefixes'][$pair]<$prefix) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
+            }
+            if ($n===0&&array_sum($sample['prefixes'])>0) { $baseline='FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED'; }
+            $prev=$sample['prefixes'];$last=$sample['bucket'];$gain=max($gain,$sample['equity']-$sample['principal']);$n++;
+        }
+    }
+    if ($n!==$total||$capital+$gain>1000000000000) { return $result('HISTORICAL_EVIDENCE_REVIEW_REQUIRED',$n); }
+    return $result('RECORDED_SAMPLES_VERIFIED',$n,$capital,$capital+$gain,$baseline);
 }

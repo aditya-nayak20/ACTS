@@ -26,6 +26,7 @@ try {
             header('Location: paper-drawdown.php?quote='.$quote,true,303);exit;
         }
         $notice=$_SESSION['acts_drawdown_notice']??null;unset($_SESSION['acts_drawdown_notice']);
+        mysqli_query($db,'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         mysqli_begin_transaction($db,MYSQLI_TRANS_START_READ_ONLY|MYSQLI_TRANS_START_WITH_CONSISTENT_SNAPSHOT);
         $owner=$_SESSION['acts_user_id'];$rule=acts_paper_rule_current($db,$owner,$quote);
         $rows=PaperEquitySnapshots($db,$owner,$quote);
@@ -55,6 +56,6 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <h2>Immutable funding evidence (monitoring only)</h2><p><?=$esc($funded['state'])?></p>
 <p>Verified samples: <?=$funded['verified_samples']?>. Current recorded principal: <?=$funded['current_principal_minor']===null?'Review required':$amount($funded['current_principal_minor'])?>.
 Principal-adjusted sampled peak: <?=$funded['adjusted_sampled_peak_minor']===null?'Not verified':$amount($funded['adjusted_sampled_peak_minor'])?> <?=$esc($quote)?>.
-No automatic entry guard is enabled. Missing earlier evidence or legacy wallets require review.</p>
+Baseline status: <?=$esc($funded['baseline_state'])?>. No automatic entry guard is enabled. Missing earlier evidence or legacy wallets require review.</p>
 <p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>

@@ -153,6 +153,7 @@ jobs:
           php tests/paper_wallet_health.php
           php tests/priced_funding_setting.php --db
           php tests/paper_funded_equity.php --db
+          php tests/paper_funded_equity_history.php
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi
       - name: Refuse a changed historical file
         shell: bash
