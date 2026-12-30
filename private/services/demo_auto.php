@@ -119,8 +119,17 @@ function acts_demo_auto_tick($db,array $session,int $id,?callable $marketFixture
             (int)$current['max_daily_attempts']!==(int)$plan['max_daily_attempts']||
             acts_live_cmp(acts_live_mul($q,$p),(string)$currentVersion['cap_minor'].str_repeat('0',14))>0) { return $deny('PLAN_CHANGED'); }
         $client='acts-demo-'.substr(hash('sha256',"$provider:$owner:$id:$candle"),0,24);
-        return acts_demo_gateway($db,$session,$provider,'submit',['client_id'=>$client,'symbol'=>$symbol,'side'=>$signal['side'],
-            'quantity'=>$plan['quantity'],'limit_price'=>$price],$orderFixture);
+        $entryRecheck=static function()use($db,$session,$id,$owner,$provider,$symbol,$plan,$version,$currentVersion,$candle,$q,$p,$fixtureNow):bool{
+            $latest=DemoAutoPlan($db,$id);$v=acts_demo_auto_version($db,$session,(int)$plan['strategy_id']);
+            $now=$fixtureNow??(int)floor(microtime(true)*1000);
+            return $latest!==null&&(int)$latest['user']===$owner&&(int)$latest['status']===1&&$latest['provider']===$provider&&$latest['symbol']===$symbol&&
+                (int)$latest['strategy_id']===(int)$plan['strategy_id']&&$latest['quantity']===$plan['quantity']&&
+                (int)$latest['max_daily_attempts']===(int)$plan['max_daily_attempts']&&(int)$latest['last_candle_ms']===$candle&&
+                $v!==null&&$v===$currentVersion&&$v===$version&&$now>=$candle+60000&&$now-$candle-60000<=120000&&
+                acts_live_cmp(acts_live_mul($q,$p),(string)$v['cap_minor'].str_repeat('0',14))<=0;
+        };
+        return acts_demo_gateway($db,$session,$provider,'submit' ,['client_id'=>$client,'symbol'=>$symbol,'side'=>$signal['side'],
+            'quantity'=>$plan['quantity'],'limit_price'=>$price],$orderFixture,$entryRecheck);
     } catch(Throwable $e) { return $deny('AUTO_REVIEW_REQUIRED'); }
     finally { try{if($providerLock!==null){mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$providerLock]);}mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}catch(Throwable $ignored){} }
 }

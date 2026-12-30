@@ -23,7 +23,7 @@ function acts_demo_account_observation_fresh(int $started,int $now):bool
     // exchange's last balance mutation. No cached account response used.
     return $started>=0&&$now>=$started&&$now-$started<=15000000000;
 }
-function acts_demo_gateway($db,array $session,string $provider,string $action,array $intent=[],?callable $fixture=null): array
+function acts_demo_gateway($db,array $session,string $provider,string $action,array $intent=[],?callable $fixture=null,?callable $entryRecheck=null): array
 {
     $owner=$session['acts_user_id']??0;
     $env=getenv('ACTS_ENV');
@@ -106,14 +106,37 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 return acts_demo_result('PROFILE_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
             }
             unset($current);
+            $instrument=null;
+            if($buy){
+                require_once __DIR__.'/demo_instrument.php';
+                $instrument=acts_demo_instrument_refresh_locked($db,$owner,$provider,$intent['symbol'],$credentials,$fixture);
+                if($instrument===null){return acts_demo_result('INSTRUMENT_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
+                $match=acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent);
+                if($match!=='INSTRUMENT_BASIC_FILTERS_MATCH'){return acts_demo_result($match,true,$client)+['submit_attempted'=>false];}
+                // Hold all existing admission checks through the public read.
+                $after=acts_api_credentials($provider);
+                if($after===null||!hash_equals($credentials['key'],$after['key'])||!hash_equals($credentials['secret'],$after['secret'])||
+                    (int)(RiskControl($db,'paper_entries')['status']??0)!==1){
+                    return acts_demo_result('PROFILE_CHANGED_OR_STOPPED',true,$client)+['submit_attempted'=>false];
+                }
+                unset($after);
+            }
             if($buy&&!acts_demo_account_observation_fresh($started,hrtime(true))){
                 return acts_demo_result('ACCOUNT_OBSERVATION_STALE',true,$client)+['submit_attempted'=>false];
             }
+            if($buy){
+                $currentRules=acts_paper_rule_current($db,$owner,'USDT');
+                $currentCap=$currentRules===null?0:min(10000,$currentRules['pair_exposure_minor'],$currentRules['account_exposure_minor']);
+                if($currentCap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$currentCap.str_repeat('0',14))>0||
+                    ($entryRecheck!==null&&!$entryRecheck())){return acts_demo_result('ENTRY_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
+            }
             // Reserve client identity before any submit. A crash leaves UNKNOWN; status only.
-            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
+            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
             $row=DemoExchangeOrder($db,$owner,$provider,$client);
             if ($row===null||(int)(RiskControl($db,'paper_entries')['status']??0)!==1||
-                ($buy&&!acts_demo_account_observation_fresh($started,hrtime(true)))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
+                ($buy&&(!acts_demo_account_observation_fresh($started,hrtime(true))||($entryRecheck!==null&&!$entryRecheck())||
+                    (int)$row['instrument_evidence_id']!==(int)$instrument['id']||!hash_equals($instrument['evidence_sha256'],$row['instrument_evidence_sha256']??'')||
+                    acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent)!=='INSTRUMENT_BASIC_FILTERS_MATCH'))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
             try { $ack=acts_demo_ack($provider,$send($provider,'submit',$intent,$credentials),$intent); }
             catch (Throwable $e) { $ack=null; }
             if ($ack===null||!DemoExchangeOrderUpdate($db,$row,['state'=>'ACKNOWLEDGED','exchange_id'=>$ack])) {

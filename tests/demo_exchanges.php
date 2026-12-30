@@ -4,6 +4,8 @@ if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='act
 require __DIR__.'/../private/services/demo_reconciliation_queue.php';
 require __DIR__.'/../private/services/demo_wallet_reconciliation.php';
 require_once __DIR__.'/../private/models/user.php';
+require_once __DIR__.'/../private/services/demo_instrument.php';
+require_once __DIR__.'/demo_instrument_fixture.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -72,11 +74,14 @@ try {
             $walletCalls===$before,'Immutable baseline overwritten.');
         demo_expect(acts_demo_wallet_reconcile($db,$admin,$provider,'check','',$walletFixture)['state']==='MATCHED_OBSERVED_BALANCES','Opening balance did not match.');
     }
-    $calls=[];$timeout=false;$current='open';
-    $fixture=static function(string $provider,string $action,array $intent,array $keys)use(&$calls,&$timeout,&$current,$walletFixture):array {
+    $calls=[];$timeout=false;$current='open';$instrumentMode='good';
+    $fixture=static function(string $provider,string $action,array $intent,array $keys)use(&$calls,&$timeout,&$current,$walletFixture,&$instrumentMode):array {
         $calls[]=[$provider,$action];
         if ($action==='account') { return $walletFixture($provider,$action,$intent,$keys); }
-        elseif ($action==='submit') {
+        elseif ($action==='instrument') {
+            demo_expect($keys===[],'Public metadata request contained credentials.');
+            return demo_instrument_fixture($provider,$intent['symbol'],$instrumentMode);
+        } elseif ($action==='submit') {
             if ($timeout) { return ['status'=>0,'body'=>'']; }
             $data=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>123,'clientOrderId'=>$intent['client_id']]:
                 ['retCode'=>0,'result'=>['orderId'=>'bybit-demo-123','orderLinkId'=>$intent['client_id']]];
@@ -135,10 +140,53 @@ try {
         demo_expect(acts_api_profile_change($db,$admin,$provider,'enable'),'Restore isolated demo profile.');
     }
     echo "PASS: missing or foreign owner baseline, legacy digest, encumbered/mismatched funds, exact zero-remainder quote and concurrent profile changes cannot admit demo BUY.\n";
+    // A verified old receipt exists, but failure to refresh must not reuse it.
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
+        $saved=demo_instrument_fixture($provider,$intent['symbol'],'good');$at=time();
+        demo_expect(DemoInstrumentEvidenceNew($db,$owner,$provider,$intent['symbol'],$digest,$at,$saved['body'],
+            acts_demo_instrument_hash($owner,$provider,$intent['symbol'],$digest,$at,$saved['body'])),'Prior instrument evidence fixture failed.');
+        $old=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
+        $before=count($calls);
+        $instrumentMode='unavailable';$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+        demo_expect($r['state']==='INSTRUMENT_REVIEW_REQUIRED'&&!$r['submit_attempted']&&count($calls)===$before+2&&
+            DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null&&DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest)===$old,
+            'Prior good evidence reused on failed refresh.');
+        $instrumentMode='wrong_symbol';$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+        demo_expect($r['state']==='INSTRUMENT_REVIEW_REQUIRED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Wrong instrument admitted.');
+        $instrumentMode='good';$off=array_replace($intent,['quantity'=>'0.00101']);
+        $r=acts_demo_gateway($db,$admin,$provider,'submit',$off,$fixture);
+        demo_expect($r['state']==='QUANTITY_INCREMENT'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Off-step quantity submitted.');
+        $off=array_replace($intent,['limit_price'=>'50000.001']);
+        $r=acts_demo_gateway($db,$admin,$provider,'submit',$off,$fixture);
+        demo_expect($r['state']==='PRICE_INCREMENT'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Off-tick price submitted.');
+        $off=array_replace($intent,['quantity'=>'0.0001']);
+        $r=acts_demo_gateway($db,$admin,$provider,'submit',$off,$fixture);
+        demo_expect($r['state']==='NOTIONAL_RANGE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Below min notional submitted.');
+        $instrumentMode='tight_max';$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+        demo_expect($r['state']==='NOTIONAL_RANGE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Changed max notional ignored.');
+        $instrumentMode='good';
+        $stop=static function(string $p,string $a,array $i,array $k)use($fixture,$db,$owner):array{
+            $response=$fixture($p,$a,$i,$k);
+            if($a==='instrument'){demo_expect(RiskControlStat($db,0,$owner,1),'Fixture could not set stop.');}
+            return $response;
+        };
+        $r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$stop);
+        demo_expect($r['state']==='PROFILE_CHANGED_OR_STOPPED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Stop during metadata read allowed BUY.');
+        demo_expect(RiskControlStat($db,1,$owner,0),'Restore fixture stop.');
+
+    }
     demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='ACKNOWLEDGED_CHECK_STATUS','Binance demo submit fixture failed.');
     $before=count($calls);demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='DUPLICATE_CLIENT_ID'&&count($calls)===$before,'Duplicate submission.');
     demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','status',$bin,$fixture)['state']==='OPEN','Binance demo status failed.');
     $timeout=true;demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$byb,$fixture)['state']==='REVIEW_REQUIRED','Timeout was assumed accepted.');
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
+        $row=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);$e=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
+        demo_expect((int)$row['instrument_evidence_id']===(int)$e['id']&&$row['instrument_evidence_sha256']===$e['evidence_sha256']&&
+            acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_BASIC_FILTERS_MATCH','Journal lost exact instrument evidence.');
+    }
+    echo "PASS: manual BUY requires new exact sandbox instrument evidence; failed refresh, wrong symbol, off-step, off-tick, min notional denied, admitted journal bound.\n";
     $before=count($calls);$other=array_replace($byb,['client_id'=>'acts-demo-'.str_repeat('3',24)]);
     demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$other,$fixture)['state']==='UNRESOLVED_DEMO_ORDER'&&count($calls)===$before,'Ambiguous order permitted another submit.');
     $timeout=false;demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','status',$byb,$fixture)['state']==='OPEN','Bybit status recovery failed.');

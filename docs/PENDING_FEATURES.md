@@ -129,3 +129,18 @@ Source protocols: https://developers.binance.com/docs/binance-spot-api-docs/filt
 and https://bybit-exchange.github.io/docs/v5/market/instrument and
 https://bybit-exchange.github.io/docs/v5/demo . Actual local GET, migration,
 order admission integration and 10–15 day demo pilot remain pending.
+
+Demo BUY instrument admission (069): both manual and auto common gateway
+require a newly fetched, saved, owner/key/symbol-bound receipt under the
+provider lock; no fallback on unavailable or invalid refresh. Exact quantity
+step/range, price tick/range and currently published notional bounds checked
+before journal and rechecked before submit. Journal stores exact receipt ID
+and hash; legacy rows unchanged. Existing matched free quote, account freshness,
+stop and owner controls remain; auto rechecks approved strategy/plan/candle
+after reads. Status/cancel and SELL unchanged. Fixture-only tests cover invalid
+refresh despite a prior valid receipt, wrong symbol, off-step/tick, min/max
+notional changes, stop during metadata read, and successful manual/auto
+receipt-bound journal. Still pending: exchange-relative price bands/reference
+price, dynamic fee rate/currency and account-specific filters, protective demo
+exits/SL/TP, real local authorized demo account and 10–15 day pilot. No actual
+exchange requests/order execution or live activation during CI.

@@ -1234,3 +1234,15 @@ receipt. It uses the selected saved plan and current v2 baseline, no static
 pair/filters, never sends an order, and is NOT an execution readiness claim.
 Freshness, exact basic filter validation, and both provider fixture tests
 precede future BUY-gate integration. Live OFF.
+
+Migration 069: the common sandbox BUY gateway (manual and automatic) now
+always refreshes the fixed public instrument endpoint and verifies the exact
+new owner/key/symbol receipt, rejects failed refresh without cached fallback,
+and checks the requested price tick, quantity step/range and published
+notional bounds before journal creation. Journal links the new evidence ID
+and hash; pre-submit recheck validates same receipt plus existing account
+freshness, brakes, and automatic plan/strategy/candle. Previous historical
+orders retain NULL links; status, cancellation and SELL paths unchanged.
+This is not full exchange acceptance: dynamic reference price bands,
+account-specific filters and fee asset/rate allowance remain pending; no
+actual demo credentials, local pilot or live activation verified.

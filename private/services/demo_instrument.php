@@ -128,3 +128,42 @@ function acts_demo_instrument_capture($db,array $session,int $planId,?callable $
     }catch(Throwable $e){return $result('INSTRUMENT_REVIEW_REQUIRED');}
     finally{mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
 }
+
+// Common BUY path. Caller must hold the named provider lock. Refresh always;
+// a previously valid receipt is never used as fallback after a failed read.
+function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,string $symbol,array $keys,?callable $fixture=null):?array
+{
+    $env=getenv('ACTS_ENV');
+    if($owner<=0||acts_demo_instrument_url($provider,$symbol)===null||!in_array($env,['local','test'],true)||
+        ($env==='test')!==($fixture!==null)||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'){return null;}
+    $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+    $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
+    $owned=mysqli_fetch_row(mysqli_execute_query($db,'SELECT IS_USED_LOCK(?)=CONNECTION_ID()',[$lock]))[0];
+    if((int)$owned!==1){return null;}
+    $digest=hash('sha256',$provider.':'.$keys['key']);
+    $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+    if($baseline===null||acts_demo_wallet_baseline_data($baseline,true)===null||!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)){return null;}
+    $started=hrtime(true);$observed=time();
+    // No credentials pass to the public transport, including synthetic fixtures.
+    $reply=$fixture===null?acts_demo_instrument_read($provider,$symbol):$fixture($provider,'instrument',['symbol'=>$symbol],[]);
+    $f=acts_demo_instrument_filters($provider,$symbol,$reply);
+    $current=acts_api_credentials($provider);
+    if($f===null||time()<$observed||time()-$observed>10||hrtime(true)-$started>10000000000||
+        $current===null||!hash_equals($keys['key'],$current['key'])||!hash_equals($keys['secret'],$current['secret'])){return null;}
+    $before=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
+    $body=$reply['body'];$sha=acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$observed,$body);
+    if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$observed,$body,$sha)){return null;}
+    $id=(int)mysqli_insert_id($db);
+    $row=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
+    if($row===null||(int)$row['id']!==$id||$id<=(int)($before['id']??0)||!hash_equals($sha,$row['evidence_sha256'])||
+        acts_demo_instrument_verified($row,$owner,$provider,$symbol,$digest,time())===null){return null;}
+    return $row;
+}
+function acts_demo_instrument_admission($db,array $expected,int $owner,string $provider,string $symbol,string $digest,array $intent):string
+{
+    $latest=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
+    if($latest===null||(int)$latest['id']!==(int)$expected['id']||
+        !hash_equals($expected['evidence_sha256'],$latest['evidence_sha256'])){return 'INSTRUMENT_REVIEW_REQUIRED';}
+    $f=acts_demo_instrument_verified($latest,$owner,$provider,$symbol,$digest,time());
+    return $f===null?'INSTRUMENT_REVIEW_REQUIRED':acts_demo_instrument_match($f,$intent['quantity']??null,$intent['limit_price']??null);
+}
