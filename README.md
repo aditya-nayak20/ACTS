@@ -949,12 +949,31 @@ A new independently funded wallet adds its actual principal to the adjusted
 sampled high-water capital; prior sampled gains are preserved. It does not
 reset history or invent missing samples. Previous preview-only samples and
 legacy/fixed-fixture balances are not promoted to attested evidence. Missing,
-changed or non-monotonic evidence remains review-required; beyond 2,000
-evidence samples, 50 wallets or 5,000 fills the bounded verifier requests
-review instead of silently discarding older history.
+changed or non-monotonic evidence remains review-required; the verifier requests review above 50 wallets or 5,000 fills instead of silently discarding older history. The historical samples are now read in indexed 100-sample pages across the entire recorded history (no 2,000-sample cutoff).
 
 Open Paper Drawdown for the owner-scoped monitoring result. The stronger
 sampled peak is advisory, not a continuous maximum or a proven pre-trade
 baseline. Guard readiness remains false; no order, exit or cancel path is
 changed by this increment. Full bootstrap and all-history efficient
 verification/enforcement remain pending. No Live Trading or real orders.
+
+
+### All-history funded equity verification (monitoring-only)
+
+The funding evidence verifier reads every saved proof in order with indexed
+keyset pages of 100 rows, retaining the historic principal-adjusted peak
+from the very first recorded sample. It uses batch historical candle queries
+and transaction-local verified fill-prefix reuse; it never skips early
+evidence or accepts incomplete pages. A repeatable-read snapshot is used
+for UI verification. No database schema or historic rows are changed.
+
+A genuinely untouched owner/quote is reported as `PRISTINE_SCOPE_UNFUNDED`
+only after checking all wallet, funding, fill, order, and sample history for
+that scope (including the fixed fixture history for INR). This is not an
+authorized bootstrap and creates no wallet. Any earlier records without
+an active attested population are review-required. A first proof containing
+previous fills is explicitly labeled `FILLS_BEFORE_FIRST_SAMPLE_REVIEW_REQUIRED`.
+An all-recorded-samples peak does not prove unsampled market history or
+authorize a trade; `guard_ready` stays false. Efficient pre-trade
+authorization/bootstrap, legacy reconciliation and buy-only enforcement
+remain pending. Existing exit/cancel and paper risk behavior are unchanged.
