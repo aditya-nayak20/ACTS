@@ -81,6 +81,66 @@ function acts_demo_instrument_match(array $f,mixed $qty,mixed $price):string
     if(acts_live_cmp($n,acts_live_q16($f['notional_min']))<0||($f['notional_max']!==null&&acts_live_cmp($n,acts_live_q16($f['notional_max']))>0)){return 'NOTIONAL_RANGE';}
     return 'INSTRUMENT_BASIC_FILTERS_MATCH';
 }
+// Exchange-provided current BUY limits: Binance intersects all advertised
+// percent filters against its non-null reference price, Bybit supplies buyLmt.
+// Do not substitute a candle close, latest price, SELL limit or guessed average.
+function acts_demo_band_bounds(string $provider,string $symbol,string $metadata,array $reply,int $nowMs):?array
+{
+    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||
+        !is_string($reply['body']??null)||$nowMs<1000000000000){return null;}
+    try{$r=acts_spot_lossless_json($reply['body'],65536,10000);}catch(Throwable $e){return null;}
+    if(!$r instanceof stdClass){return null;}
+    if($provider==='binance_testnet'){
+        if(($r->symbol??null)!==$symbol||isset($r->code)){return null;}
+        $reference=acts_demo_instrument_decimal($r->referencePrice??null);
+        $ts=$r->timestamp??null;
+        if($reference===null||acts_live_u($reference)==='0'){return null;}
+        // Revalidate identity and every basic filter before using the percent filters.
+        if(acts_demo_instrument_filters($provider,$symbol,['status'=>200,'body'=>$metadata])===null){return null;}
+        try{$m=acts_spot_lossless_json($metadata,65536,10000);}catch(Throwable $e){return null;}
+        $low=null;$high=null;
+        foreach($m->symbols[0]->filters as $row){
+            if(!in_array($row->filterType,['PERCENT_PRICE','PERCENT_PRICE_BY_SIDE'],true)){continue;}
+            $a=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierDown??null):($row->bidMultiplierDown??null));
+            $b=acts_demo_instrument_decimal($row->filterType==='PERCENT_PRICE'?($row->multiplierUp??null):($row->bidMultiplierUp??null));
+            if($a===null||$b===null||acts_live_u($a)==='0'||acts_live_cmp($a,$b)>0){return null;}
+            $lo=acts_live_mul($reference,$a);$hi=acts_live_mul($reference,$b);
+            if($low===null||acts_live_cmp($lo,$low)>0){$low=$lo;}
+            if($high===null||acts_live_cmp($hi,$high)<0){$high=$hi;}
+        }
+        if($low===null||$high===null||acts_live_cmp($low,$high)>0){return null;}
+    }else{
+        if(($r->retCode??null)!=='0'||!($r->result??null) instanceof stdClass||($r->result->symbol??null)!==$symbol){return null;}
+        $ts=$r->result->ts??null;$limit=acts_demo_instrument_decimal($r->result->buyLmt??null);
+        $sell=acts_demo_instrument_decimal($r->result->sellLmt??null);
+        if($limit===null||$sell===null||acts_live_u($limit)==='0'||acts_live_u($sell)==='0'){return null;}
+        // sellLmt is a SELL floor, not a BUY floor. Only enforce published BUY ceiling.
+        $low=null;$high=acts_live_q16($limit);
+    }
+    if(!is_string($ts)||!preg_match('/\A[1-9][0-9]{12}\z/',$ts)||(int)$ts>$nowMs||$nowMs-(int)$ts>10000){return null;}
+    return ['source_ms'=>(int)$ts,'low'=>$low,'high'=>$high];
+}
+function acts_demo_band_match(array $bounds,mixed $price):string
+{
+    $p=acts_live_contract_quantity($price);
+    if($p===null||acts_live_u($p)==='0'){return 'INVALID_INPUT';}
+    $u=acts_live_q16($p);
+    return ($bounds['low']!==null&&acts_live_cmp($u,$bounds['low'])<0)||acts_live_cmp($u,$bounds['high'])>0?
+        'PRICE_BAND_RANGE':'INSTRUMENT_AND_PRICE_BANDS_MATCH';
+}
+function acts_demo_instrument_band_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body,int $bandObserved,string $bandBody):string
+{
+    return hash('sha256',json_encode(['demo_instrument_v2',$owner,$provider,$symbol,$digest,$observed,hash('sha256',$body),$bandObserved,hash('sha256',$bandBody)],JSON_THROW_ON_ERROR));
+}
+function acts_demo_instrument_band_verified(array $row,int $nowMs):?array
+{
+    $body=$row['band_response_body']??null;$at=$row['band_observed_ms']??null;
+    if(!is_string($body)||$at===null||(int)$at<1000000000000||(int)$at>$nowMs||$nowMs-(int)$at>10000||
+        (int)$at<(int)$row['observed_at']*1000){return null;}
+    // Gateway time window and source time are independently bounded.
+    $f=acts_demo_band_bounds($row['provider'],$row['symbol'],$row['response_body'],['status'=>200,'body'=>$body],$nowMs);
+    return $f===null||$f['source_ms']>(int)$at?null:$f;
+}
 function acts_demo_instrument_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body):string
 {
     return hash('sha256',json_encode(['demo_instrument_v1',$owner,$provider,$symbol,$digest,$observed,hash('sha256',$body)],JSON_THROW_ON_ERROR));
@@ -90,8 +150,12 @@ function acts_demo_instrument_verified(?array $row,int $owner,string $provider,s
     if($row===null||(int)$row['user']!==$owner||(int)$row['by']!==$owner||(int)$row['status']!==1||
         $row['provider']!==$provider||$row['symbol']!==$symbol||$row['key_digest']!==$digest){return null;}
     $t=(int)$row['observed_at'];$body=$row['response_body'];
-    if($t>$now||$now-$t>60||$t<1000000000||!is_string($body)||
-        !hash_equals($row['evidence_sha256'],acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$t,$body))){return null;}
+    if($t>$now||$now-$t>60||$t<1000000000||!is_string($body)){return null;}
+    $band=$row['band_response_body']??null;$at=$row['band_observed_ms']??null;
+    if(($band===null)!==($at===null)||($band!==null&&!is_string($band))){return null;}
+    $sha=$band===null?acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$t,$body):
+        acts_demo_instrument_band_hash($owner,$provider,$symbol,$digest,$t,$body,(int)$at,$band);
+    if(!hash_equals($row['evidence_sha256'],$sha)){return null;}
     return acts_demo_instrument_filters($provider,$symbol,['status'=>200,'body'=>$body]);
 }
 // Explicit read-only preview/capture for enabled owner plan. No order admission or trade.
@@ -150,13 +214,21 @@ function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,str
     $current=acts_api_credentials($provider);
     if($f===null||time()<$observed||time()-$observed>10||hrtime(true)-$started>10000000000||
         $current===null||!hash_equals($keys['key'],$current['key'])||!hash_equals($keys['secret'],$current['secret'])){return null;}
+    $body=$reply['body'];
+    $band=$fixture===null?acts_demo_instrument_read($provider,$symbol,true):$fixture($provider,'price_band',['symbol'=>$symbol],[]);
+    $bandAt=(int)floor(microtime(true)*1000);
+    $bounds=acts_demo_band_bounds($provider,$symbol,$body,$band,$bandAt);
+    $after=acts_api_credentials($provider);
+    if($bounds===null||hrtime(true)-$started>15000000000||$after===null||
+        !hash_equals($keys['key'],$after['key'])||!hash_equals($keys['secret'],$after['secret'])){return null;}
     $before=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
-    $body=$reply['body'];$sha=acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$observed,$body);
-    if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$observed,$body,$sha)){return null;}
+    $sha=acts_demo_instrument_band_hash($owner,$provider,$symbol,$digest,$observed,$body,$bandAt,$band['body']);
+    if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$observed,$body,$sha,$bandAt,$band['body'])){return null;}
     $id=(int)mysqli_insert_id($db);
     $row=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
     if($row===null||(int)$row['id']!==$id||$id<=(int)($before['id']??0)||!hash_equals($sha,$row['evidence_sha256'])||
-        acts_demo_instrument_verified($row,$owner,$provider,$symbol,$digest,time())===null){return null;}
+        acts_demo_instrument_verified($row,$owner,$provider,$symbol,$digest,time())===null||
+        acts_demo_instrument_band_verified($row,(int)floor(microtime(true)*1000))===null){return null;}
     return $row;
 }
 function acts_demo_instrument_admission($db,array $expected,int $owner,string $provider,string $symbol,string $digest,array $intent):string
@@ -165,5 +237,9 @@ function acts_demo_instrument_admission($db,array $expected,int $owner,string $p
     if($latest===null||(int)$latest['id']!==(int)$expected['id']||
         !hash_equals($expected['evidence_sha256'],$latest['evidence_sha256'])){return 'INSTRUMENT_REVIEW_REQUIRED';}
     $f=acts_demo_instrument_verified($latest,$owner,$provider,$symbol,$digest,time());
-    return $f===null?'INSTRUMENT_REVIEW_REQUIRED':acts_demo_instrument_match($f,$intent['quantity']??null,$intent['limit_price']??null);
+    if($f===null){return 'INSTRUMENT_REVIEW_REQUIRED';}
+    $bounds=acts_demo_instrument_band_verified($latest,(int)floor(microtime(true)*1000));
+    if($bounds===null){return 'PRICE_BAND_REVIEW_REQUIRED';}
+    $basic=acts_demo_instrument_match($f,$intent['quantity']??null,$intent['limit_price']??null);
+    return $basic!=='INSTRUMENT_BASIC_FILTERS_MATCH'?$basic:acts_demo_band_match($bounds,$intent['limit_price']??null);
 }

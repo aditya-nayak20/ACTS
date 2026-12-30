@@ -6,6 +6,7 @@ require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
 require_once __DIR__.'/../private/services/demo_instrument.php';
+require_once __DIR__.'/demo_instrument_fixture.php';
 function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
 $db=acts_app_db();
 $owner=UserNew($db,['email'=>'demo-auto-fixture@example.invalid','display_name'=>'Demo auto fixture','role'=>'admin',
@@ -75,17 +76,7 @@ try {
     // Fixture-only public metadata evidence, never a real exchange call.
     $instrumentCalls=0;
     $instrument=static function(string $provider,string $symbol)use(&$instrumentCalls):array{
-        $instrumentCalls++;
-        $r=$provider==='binance_testnet'?['symbols'=>[['symbol'=>$symbol,'baseAsset'=>substr($symbol,0,-4),'quoteAsset'=>'USDT',
-            'status'=>'TRADING','isSpotTradingAllowed'=>true,'orderTypes'=>['LIMIT'],'filters'=>[
-                ['filterType'=>'PRICE_FILTER','minPrice'=>'0.01000000','maxPrice'=>'1000000.00000000','tickSize'=>'0.01000000'],
-                ['filterType'=>'LOT_SIZE','minQty'=>'0.00010000','maxQty'=>'10.00000000','stepSize'=>'0.00010000'],
-                ['filterType'=>'MIN_NOTIONAL','minNotional'=>'5.00000000'],
-                ['filterType'=>'NOTIONAL','minNotional'=>'10.00000000','maxNotional'=>'500.00000000']]]]]:
-            ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$symbol,'baseCoin'=>substr($symbol,0,-4),'quoteCoin'=>'USDT',
-                'status'=>'Trading','lotSizeFilter'=>['basePrecision'=>'0.0001','minOrderQty'=>'0.0001','maxLimitOrderQty'=>'10',
-                    'minOrderAmt'=>'10','maxOrderAmt'=>'500'],'priceFilter'=>['tickSize'=>'0.01']]]]];
-        return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
+        $instrumentCalls++;return demo_instrument_fixture($provider,$symbol,'good');
     };
     foreach($plans as $provider=>$plan){
         $id=(int)$plan['id'];$before=$instrumentCalls;
@@ -127,6 +118,7 @@ try {
         $calls[]=[$provider,$action];
         if ($action==='account') { return $accountFixture($provider); }
         elseif ($action==='instrument') { auto_demo_expect($keys===[],'Public auto metadata got credentials.');return $instrument($provider,$intent['symbol']); }
+        elseif ($action==='price_band') { auto_demo_expect($keys===[],'Public auto price band got credentials.');return demo_price_band_fixture($provider,$intent['symbol']); }
         elseif ($action==='submit') { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id']]:
             ['retCode'=>0,'result'=>['orderId'=>'demo-auto-42','orderLinkId'=>$intent['client_id']]]; }
         else { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id'],'origQty'=>$intent['quantity'],'price'=>$intent['limit_price'],
@@ -141,7 +133,7 @@ try {
         $id=(int)$plan['id'];
         $invalid=static fn():array=>['status'=>200,'body'=>'[]'];
         auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$invalid,$order,$now)['state']==='MARKET_UNVERIFIED','Invalid feed accepted.');
-        $failInstrument=static fn(string $p,string $a,array $i,array $k):array=>$a==='instrument'?['status'=>503,'body'=>'']:$order($p,$a,$i,$k);
+        $failInstrument=static fn(string $p,string $a,array $i,array $k):array=>$a==='price_band'?['status'=>503,'body'=>'']:$order($p,$a,$i,$k);
         $now-=60000;
         $denied=acts_demo_auto_tick_logged($db,$session,$id,$market,$failInstrument,$now);
         $now+=60000;
@@ -151,7 +143,7 @@ try {
         auto_demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS' &&!$r['live'],'Automatic demo submit failed.');
         $j=DemoExchangeOrder($db,$owner,$provider,$r['client_id']);
         $e=DemoInstrumentEvidence($db,$owner,$provider,$plan['symbol'],hash('sha256',$provider.':'.$creds['key']));
-        auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256'],'Auto order not bound to exact instrument evidence.');
+        auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256']&&$e['band_response_body']!==null,'Auto order not bound to exact instrument and band evidence.');
         $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed.');
         $before=count($calls);

@@ -9,11 +9,27 @@ function demo_instrument_fixture(string $provider,string $symbol,string $mode):a
         'status'=>'TRADING','isSpotTradingAllowed'=>true,'orderTypes'=>['LIMIT'],'filters'=>[
             ['filterType'=>'PRICE_FILTER','minPrice'=>'0.01','maxPrice'=>'1000000','tickSize'=>'0.01'],
             ['filterType'=>'LOT_SIZE','minQty'=>'0.0001','maxQty'=>'10','stepSize'=>'0.0001'],
-            ['filterType'=>'NOTIONAL','minNotional'=>'10','maxNotional'=>'500']]]]]:
+            ['filterType'=>'NOTIONAL','minNotional'=>'10','maxNotional'=>'500'],
+            ['filterType'=>'PERCENT_PRICE','multiplierDown'=>'0.8','multiplierUp'=>'1.2','avgPriceMins'=>5],
+            ['filterType'=>'PERCENT_PRICE_BY_SIDE','bidMultiplierDown'=>'0.9','bidMultiplierUp'=>'1.1','askMultiplierDown'=>'0.1','askMultiplierUp'=>'10','avgPriceMins'=>5]]]]]:
         ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$symbol,'baseCoin'=>substr($symbol,0,-4),'quoteCoin'=>'USDT',
             'status'=>'Trading','lotSizeFilter'=>['basePrecision'=>'0.0001','minOrderQty'=>'0.0001','maxLimitOrderQty'=>'10',
                 'minOrderAmt'=>'10','maxOrderAmt'=>'500'],'priceFilter'=>['tickSize'=>'0.01']]]]];
     $body=json_encode($r,JSON_THROW_ON_ERROR);
     if($mode==='tight_max'){$body=str_replace('"500"','"40"',$body);}
     return ['status'=>200,'body'=>$body];
+}
+
+function demo_price_band_fixture(string $provider,string $symbol,string $mode='good'):array
+{
+    if($mode==='band_unavailable'){return ['status'=>503,'body'=>''];}
+    $ts=(int)floor(microtime(true)*1000);
+    if($mode==='band_stale'){$ts-=11000;}
+    if($mode==='band_future'){$ts+=11000;}
+    if($mode==='band_wrong_symbol'){$symbol='WRONGUSDT';}
+    $p=$mode==='band_low'?'40000':'50000';
+    $r=$provider==='binance_testnet'?['symbol'=>$symbol,'referencePrice'=>$mode==='band_null'?null:$p,'timestamp'=>$ts]:
+        ['retCode'=>0,'result'=>['symbol'=>$symbol,'buyLmt'=>$mode==='band_null'?null:($mode==='band_low'?'40000':'55000'),
+            'sellLmt'=>'45000','ts'=>(string)$ts]];
+    return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
 }

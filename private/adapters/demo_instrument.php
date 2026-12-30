@@ -8,9 +8,15 @@ function acts_demo_instrument_url(string $provider,string $symbol):?string
         'https://api-demo.bybit.com/v5/market/instruments-info?'.http_build_query(['category'=>'spot','symbol'=>$symbol]);
 }
 // Credential-free fixed sandbox GET. No direct mainnet or trading endpoint.
-function acts_demo_instrument_read(string $provider,string $symbol):array
+function acts_demo_band_url(string $provider,string $symbol):?string
 {
-    $url=acts_demo_instrument_url($provider,$symbol);
+    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)){return null;}
+    return $provider==='binance_testnet'?'https://testnet.binance.vision/api/v3/referencePrice?'.http_build_query(['symbol'=>$symbol]):
+        'https://api-demo.bybit.com/v5/market/price-limit?'.http_build_query(['category'=>'spot','symbol'=>$symbol]);
+}
+function acts_demo_instrument_read(string $provider,string $symbol,bool $band=false):array
+{
+    $url=$band?acts_demo_band_url($provider,$symbol):acts_demo_instrument_url($provider,$symbol);
     if(PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='local'||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'||$url===null||!extension_loaded('curl')){return ['status'=>0,'body'=>''];}
     $h=curl_init($url);$body='';
     if($h===false){return ['status'=>0,'body'=>''];}

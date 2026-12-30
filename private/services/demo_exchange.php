@@ -112,7 +112,7 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 $instrument=acts_demo_instrument_refresh_locked($db,$owner,$provider,$intent['symbol'],$credentials,$fixture);
                 if($instrument===null){return acts_demo_result('INSTRUMENT_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
                 $match=acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent);
-                if($match!=='INSTRUMENT_BASIC_FILTERS_MATCH'){return acts_demo_result($match,true,$client)+['submit_attempted'=>false];}
+                if($match!=='INSTRUMENT_AND_PRICE_BANDS_MATCH'){return acts_demo_result($match,true,$client)+['submit_attempted'=>false];}
                 // Hold all existing admission checks through the public read.
                 $after=acts_api_credentials($provider);
                 if($after===null||!hash_equals($credentials['key'],$after['key'])||!hash_equals($credentials['secret'],$after['secret'])||
@@ -136,7 +136,7 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
             if ($row===null||(int)(RiskControl($db,'paper_entries')['status']??0)!==1||
                 ($buy&&(!acts_demo_account_observation_fresh($started,hrtime(true))||($entryRecheck!==null&&!$entryRecheck())||
                     (int)$row['instrument_evidence_id']!==(int)$instrument['id']||!hash_equals($instrument['evidence_sha256'],$row['instrument_evidence_sha256']??'')||
-                    acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent)!=='INSTRUMENT_BASIC_FILTERS_MATCH'))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
+                    acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent)!=='INSTRUMENT_AND_PRICE_BANDS_MATCH'))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
             try { $ack=acts_demo_ack($provider,$send($provider,'submit',$intent,$credentials),$intent); }
             catch (Throwable $e) { $ack=null; }
             if ($ack===null||!DemoExchangeOrderUpdate($db,$row,['state'=>'ACKNOWLEDGED','exchange_id'=>$ack])) {

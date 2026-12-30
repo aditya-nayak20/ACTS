@@ -1246,3 +1246,22 @@ orders retain NULL links; status, cancellation and SELL paths unchanged.
 This is not full exchange acceptance: dynamic reference price bands,
 account-specific filters and fee asset/rate allowance remain pending; no
 actual demo credentials, local pilot or live activation verified.
+
+Migration 070: automatic and manual sandbox BUY also require fresh dynamic
+relative-price evidence. Binance Spot Testnet uses its published
+`/api/v3/referencePrice` with the intersection of advertised PERCENT_PRICE
+and BUY-side PERCENT_PRICE_BY_SIDE bounds. Bybit Demo spot uses
+`/v5/market/price-limit` buyLmt as the BUY ceiling (sellLmt is not a BUY floor).
+Missing/null/unsupported reference, invalid or stale/future exchange
+timestamp, wrong symbol or unavailable response fail closed, not a candle
+substitution or cached band. The v2 receipt binds both exact public bodies
+and observation time to the existing owner/key/symbol journal evidence;
+historical v1 preview/BUY receipts remain readable without retrofits and
+cannot satisfy new BUY admission. No real exchange call/order in tests.
+Official protocols:
+https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api/market-data-endpoints ,
+https://developers.binance.com/docs/binance-spot-api-docs/filters ,
+https://bybit-exchange.github.io/docs/v5/market/order-price-limit .
+Actual remote account acceptance, exact fallback for explicitly absent
+Binance reference, dynamic fee/account filters and protective demo exits
+remain pending. Live OFF.

@@ -144,3 +144,21 @@ receipt-bound journal. Still pending: exchange-relative price bands/reference
 price, dynamic fee rate/currency and account-specific filters, protective demo
 exits/SL/TP, real local authorized demo account and 10–15 day pilot. No actual
 exchange requests/order execution or live activation during CI.
+
+Demo BUY price-band evidence (070): before common manual/automatic sandbox
+BUY, fresh reference-price/price-limit public response must agree with the
+same fixed sandbox symbol and timestamp (10-second source window; future
+denied). Binance non-null reference multiplied exactly by intersection
+of published percent and bid-specific multipliers; Bybit spot buyLmt
+ceiling, no invented BUY floor. Unsupported/missing/null/stale or malformed
+source denies, with no cached or candle fallback. New v2 hash binds the raw
+instrument and band evidence plus observation time to journal link; prior
+v1 receipts remain unchanged/readable for diagnostics only. Fixture-only
+tests exercise source failures, better/worse dynamic bounds, stale/future,
+tamper, owner/symbol scope, both actual manual/auto gateway flows. Existing
+SELL/status/cancel unchanged. Official Binance Testnet reference and Bybit
+market price-limit documents in README. Pending: explicitly absent Binance
+reference official fallback only if exact window can be verified; genuine
+account-specific fee/rate/currency and filters, protective demo SL/TP/exit
+quantity, local demo acceptance/10–15 day pilot. No real remote requests,
+orders, or live activation.

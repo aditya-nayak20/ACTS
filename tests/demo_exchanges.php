@@ -81,6 +81,9 @@ try {
         elseif ($action==='instrument') {
             demo_expect($keys===[],'Public metadata request contained credentials.');
             return demo_instrument_fixture($provider,$intent['symbol'],$instrumentMode);
+        } elseif ($action==='price_band') {
+            demo_expect($keys===[],'Public price band request contained credentials.');
+            return demo_price_band_fixture($provider,$intent['symbol'],$instrumentMode);
         } elseif ($action==='submit') {
             if ($timeout) { return ['status'=>0,'body'=>'']; }
             $data=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>123,'clientOrderId'=>$intent['client_id']]:
@@ -174,6 +177,23 @@ try {
         $r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$stop);
         demo_expect($r['state']==='PROFILE_CHANGED_OR_STOPPED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Stop during metadata read allowed BUY.');
         demo_expect(RiskControlStat($db,1,$owner,0),'Restore fixture stop.');
+        // A fresh v2 row was stored on an earlier bounded candidate. Never
+        // reuse its bands on transport error, stale/future, wrong or null source.
+        $previous=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
+        demo_expect($previous['band_response_body']!==null,'Prior v2 band missing.');
+        foreach(['band_unavailable','band_stale','band_future','band_wrong_symbol','band_null'] as $bad){
+            $instrumentMode=$bad;$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+            demo_expect($r['state']==='INSTRUMENT_REVIEW_REQUIRED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null&&
+                DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest)===$previous,'Invalid fresh price source allowed v2 fallback: '.$bad);
+        }
+        $instrumentMode='band_low';$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+        demo_expect($r['state']==='PRICE_BAND_RANGE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Dynamic BUY ceiling exceeded.');
+        $instrumentMode='good';
+        if($provider==='binance_testnet'){
+            $r=acts_demo_gateway($db,$admin,$provider,'submit',array_replace($intent,['limit_price'=>'44000']),$fixture);
+            demo_expect($r['state']==='PRICE_BAND_RANGE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Binance intersected BUY lower bound ignored.');
+        }
+
 
     }
     demo_expect(acts_demo_gateway($db,$admin,'binance_testnet','submit',$bin,$fixture)['state']==='ACKNOWLEDGED_CHECK_STATUS','Binance demo submit fixture failed.');
@@ -184,8 +204,15 @@ try {
         $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
         $row=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);$e=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
         demo_expect((int)$row['instrument_evidence_id']===(int)$e['id']&&$row['instrument_evidence_sha256']===$e['evidence_sha256']&&
-            acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_BASIC_FILTERS_MATCH','Journal lost exact instrument evidence.');
+            acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_AND_PRICE_BANDS_MATCH','Journal lost exact instrument evidence.');
+        demo_expect(acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms'])!==null&&
+            acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms']+10001)===null&&
+            acts_demo_instrument_verified(array_replace($e,['band_response_body'=>'{}']),$owner,$provider,$intent['symbol'],$digest,time())===null&&
+            acts_demo_instrument_verified(array_replace($e,['band_observed_ms'=>(int)$e['band_observed_ms']-1]),$owner,$provider,$intent['symbol'],$digest,time())===null,
+            'Band source time or tamper check failed.');
     }
+    echo "PASS: dynamic Binance reference/Bybit BUY bounds, invalid source rejection, v2 binding and no fallback.
+";
     echo "PASS: manual BUY requires new exact sandbox instrument evidence; failed refresh, wrong symbol, off-step, off-tick, min notional denied, admitted journal bound.\n";
     $before=count($calls);$other=array_replace($byb,['client_id'=>'acts-demo-'.str_repeat('3',24)]);
     demo_expect(acts_demo_gateway($db,$admin,'bybit_demo','submit',$other,$fixture)['state']==='UNRESOLVED_DEMO_ORDER'&&count($calls)===$before,'Ambiguous order permitted another submit.');
