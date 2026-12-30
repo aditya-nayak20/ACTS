@@ -52,9 +52,22 @@ function acts_demo_wallet_hash(string $provider,string $digest,int $cutoff,array
     ksort($balances,SORT_STRING);
     return hash('sha256',json_encode([$provider,$digest,$cutoff,(object)$balances],JSON_THROW_ON_ERROR));
 }
-function acts_demo_wallet_baseline_data(array $row):?array
+/* New captures bind the owner and immutable cutoff to the credential-key
+ * digest. Older v1 receipts remain review/read-only; no automatic rewrite. */
+function acts_demo_wallet_owner_hash(int $owner,string $provider,string $digest,int $cutoff,array $balances):string
 {
-    if(!is_string($row['balances']??null)||strlen($row['balances'])>65536){return null;}
+    ksort($balances,SORT_STRING);
+    return hash('sha256',json_encode(['demo-wallet-owner-v2',$owner,$provider,$digest,$cutoff,(object)$balances],JSON_THROW_ON_ERROR));
+}
+function acts_demo_wallet_baseline_data(array $row,bool $requireOwnerBound=false):?array
+{
+    if(!is_string($row['balances']??null)||strlen($row['balances'])>65536||
+        !is_string($row['provider']??null)||!acts_demo_provider($row['provider'])||
+        !is_string($row['key_digest']??null)||!preg_match('/\A[a-f0-9]{64}\z/',$row['key_digest'])||
+        !is_string($row['evidence_sha256']??null)||!preg_match('/\A[a-f0-9]{64}\z/',$row['evidence_sha256'])||
+        (int)($row['user']??0)<1||(int)($row['by']??0)!==(int)$row['user']||
+        (int)($row['status']??0)!==1||(int)($row['created_at']??0)<1||(int)($row['modified_at']??0)!==(int)$row['created_at']||
+        (int)($row['cutoff_order_id']??-1)<0){return null;}
     try{$b=json_decode($row['balances'],true,8,JSON_THROW_ON_ERROR);}catch(Throwable $e){return null;}
     if(!is_array($b)||count($b)>500){return null;}
     foreach($b as $asset=>$v){
@@ -62,8 +75,53 @@ function acts_demo_wallet_baseline_data(array $row):?array
         if(!acts_demo_wallet_asset($asset)||$n===null||acts_live_u($n)==='0'||acts_demo_fill_decimal($n,8)!==$v){return null;}
     }
     ksort($b,SORT_STRING);
-    return hash_equals($row['evidence_sha256'],acts_demo_wallet_hash($row['provider'],$row['key_digest'],(int)$row['cutoff_order_id'],$b))?$b:null;
+    $owner=(int)$row['user'];$cutoff=(int)$row['cutoff_order_id'];
+    if($cutoff===0&&hash_equals($row['evidence_sha256'],acts_demo_wallet_owner_hash($owner,$row['provider'],$row['key_digest'],$cutoff,$b))){return $b;}
+    // Legacy v1 baseline was not owner-bound. Never use it to admit a BUY.
+    return !$requireOwnerBound&&hash_equals($row['evidence_sha256'],acts_demo_wallet_hash($row['provider'],$row['key_digest'],$cutoff,$b))?$b:null;
 }
+
+/* Provider named lock serializes captures and submissions across owners.
+ * A key generation with any other owner's present or historical record is
+ * review-required, even if inactive. Never disclose that owner's identity. */
+function acts_demo_wallet_scope_exclusive($db,int $owner,string $provider,string $digest):bool
+{
+    if($owner<1||!acts_demo_provider($provider)||!preg_match('/\A[a-f0-9]{64}\z/',$digest)){return false;}
+    foreach(['app_demo_wallet_baseline','app_demo_exchange_order'] as $table){
+        $r=mysqli_fetch_row(mysqli_execute_query($db,"SELECT EXISTS(SELECT 1 FROM $table WHERE provider=? AND key_digest=? AND user<>?)",[$provider,$digest,$owner]));
+        if((int)($r[0]??1)!==0){return false;}
+    }
+    return true;
+}
+function acts_demo_wallet_history($db,int $owner,string $provider,string $digest,array $baseline,bool $requireOwnerBound=false):array
+{
+    $deny=static fn(string $state):array=>['state'=>$state,'expected'=>null,'checked_orders'=>0];
+    if((int)($baseline['user']??0)!==$owner||($baseline['provider']??null)!==$provider||($baseline['key_digest']??null)!==$digest||
+        ($opening=acts_demo_wallet_baseline_data($baseline,$requireOwnerBound))===null){return $deny('BASELINE_REVIEW_REQUIRED');}
+    $rows=mysqli_fetch_all(mysqli_execute_query($db,'SELECT o.id,o.symbol,o.side,o.state,o.status,o.quantity,o.limit_price,o.filled_quantity,
+        r.filled_quantity AS matched_quantity,r.quote_total,r.fill_count,
+        CASE WHEN OCTET_LENGTH(r.fee_totals)<=4096 THEN r.fee_totals ELSE NULL END AS fee_totals,
+        CASE WHEN OCTET_LENGTH(r.fill_evidence)<=32768 THEN r.fill_evidence ELSE NULL END AS fill_evidence,r.evidence_sha256
+        FROM app_demo_exchange_order o LEFT JOIN app_demo_fill_reconciliation r ON r.order_id=o.id AND r.user=o.user AND r.provider=o.provider AND r.client_id=o.client_id AND r.status=1
+        WHERE o.user=? AND o.provider=? AND o.key_digest=? AND o.id>? ORDER BY o.id LIMIT 501',[$owner,$provider,$digest,(int)$baseline['cutoff_order_id']]),MYSQLI_ASSOC);
+    if(count($rows)>500){return $deny('HISTORY_LIMIT_REVIEW_REQUIRED');}
+    foreach($rows as $row){
+        if((int)$row['status']!==1||$row['state']!=='TERMINAL'){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+        $qty=acts_demo_fill_units($row['quantity']);$filled=acts_demo_fill_units($row['filled_quantity']);
+        $limit=acts_demo_fill_units($row['limit_price']);
+        if($qty===null||$filled===null||$limit===null||acts_live_cmp($filled,$qty)>0){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+        try{$fills=json_decode($row['fill_evidence']??'',true,16,JSON_THROW_ON_ERROR);}catch(Throwable $e){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+        if(!is_array($fills)){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+        foreach($fills as $f){
+            $p=acts_demo_fill_units($f['price']??null);
+            if($p===null||($row['side']==='buy'?acts_live_cmp($p,$limit)>0:acts_live_cmp($p,$limit)<0)){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+        }
+    }
+    $expected=acts_demo_wallet_expected($opening,$rows);
+    return $expected===null?$deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED'):
+        ['state'=>'EXPECTED_BALANCES_VERIFIED','expected'=>$expected,'checked_orders'=>count($rows)];
+}
+
 // Opening snapshot + exact matched quantity and fee deltas across all assets.
 // Uses chronological local order identity, rejects missing/inconsistent evidence,
 // and tracks third-asset fees in native units, without exchange-rate guesses.
@@ -115,42 +173,38 @@ function acts_demo_wallet_reconcile($db,array $session,string $provider,string $
     if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return $deny('BUSY');}
     try{
         $keys=acts_api_credentials($provider);if($keys===null){return $deny('DEMO_PROFILE_NOT_CONFIGURED');}
-        $digest=hash('sha256',$provider.':'.$keys['key']);$baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+        $digest=hash('sha256',$provider.':'.$keys['key']);
+        if(!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)){return $deny('ACCOUNT_SCOPE_REVIEW_REQUIRED');}
+        $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
         if($action==='baseline'&&$baseline!==null){return $deny('BASELINE_ALREADY_EXISTS');}
         if($action==='check'&&$baseline===null){return $deny('OPENING_BASELINE_REQUIRED');}
         // Check all owned current-generation journals; cannot capture/check mid-order.
         $open=(int)mysqli_fetch_row(mysqli_execute_query($db,"SELECT COUNT(*) FROM app_demo_exchange_order WHERE user=? AND provider=? AND key_digest=? AND status=1 AND state<>'TERMINAL'",[$owner,$provider,$digest]))[0];
         if($open!==0){return $deny('UNRESOLVED_ORDER_REVIEW_REQUIRED');}
-        $cutoff=$action==='baseline'?(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COALESCE(MAX(id),0) FROM app_demo_exchange_order WHERE user=? AND provider=? AND key_digest=? AND status=1',[$owner,$provider,$digest]))[0]:(int)$baseline['cutoff_order_id'];
+        $cutoff=$action==='baseline'?(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COALESCE(MAX(id),0) FROM app_demo_exchange_order WHERE user=? AND provider=? AND key_digest=?',[$owner,$provider,$digest]))[0]:(int)$baseline['cutoff_order_id'];
         if($action==='baseline'){
-            // Capture a new starting point only while all earlier matching-account history is complete.
-            $missing=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_exchange_order o WHERE o.user=? AND o.provider=? AND o.key_digest=? AND o.status=1 AND NOT EXISTS(SELECT 1 FROM app_demo_fill_reconciliation r WHERE r.order_id=o.id AND r.user=o.user AND r.provider=o.provider AND r.client_id=o.client_id AND r.status=1)',[$owner,$provider,$digest]))[0];
-            if($missing!==0){return $deny('UNVERIFIED_PRIOR_FILLS');}
+            // New owner-bound receipt only before this credential generation
+            // has any local activity. Do not attach a new opening to history.
+            if($cutoff!==0){return $deny('EXISTING_HISTORY_REVIEW_REQUIRED');}
             $expected=null;
         }else{
-            $opening=acts_demo_wallet_baseline_data($baseline);if($opening===null){return $deny('BASELINE_REVIEW_REQUIRED');}
-            $rows=mysqli_fetch_all(mysqli_execute_query($db,'SELECT o.id,o.symbol,o.side,o.state,o.filled_quantity,
-                r.filled_quantity AS matched_quantity,r.quote_total,r.fill_count,
-                CASE WHEN OCTET_LENGTH(r.fee_totals)<=4096 THEN r.fee_totals ELSE NULL END AS fee_totals,
-                CASE WHEN OCTET_LENGTH(r.fill_evidence)<=32768 THEN r.fill_evidence ELSE NULL END AS fill_evidence,r.evidence_sha256
-                FROM app_demo_exchange_order o LEFT JOIN app_demo_fill_reconciliation r ON r.order_id=o.id AND r.user=o.user AND r.provider=o.provider AND r.client_id=o.client_id AND r.status=1
-                WHERE o.user=? AND o.provider=? AND o.key_digest=? AND o.status=1 AND o.id>? ORDER BY o.id LIMIT 501',[$owner,$provider,$digest,$cutoff]),MYSQLI_ASSOC);
-            if(count($rows)>500){return $deny('HISTORY_LIMIT_REVIEW_REQUIRED');}
-            $expected=acts_demo_wallet_expected($opening,$rows);if($expected===null){return $deny('FILL_OR_BALANCE_EVIDENCE_REVIEW_REQUIRED');}
+            $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline);
+            if($history['state']!=='EXPECTED_BALANCES_VERIFIED'){return $deny($history['state']);}
+            $expected=$history['expected'];
         }
         // Only the fixed signed read-only demo account endpoint. The internal provider lock
         // serializes ACTS operations, not independent exchange-side changes or resets.
         $observed=acts_demo_wallet_snapshot($provider,($fixture??'acts_demo_http')($provider,'account',[],$keys));
         if($observed===null){return $deny('ACCOUNT_SNAPSHOT_REVIEW_REQUIRED');}
         $current=acts_api_credentials($provider);
-        if($current===null||!hash_equals($digest,hash('sha256',$provider.':'.$current['key']))){return $deny('PROFILE_CHANGED_REVIEW_REQUIRED');}
+        if($current===null||!hash_equals($keys['key'],$current['key'])||!hash_equals($keys['secret'],$current['secret'])){return $deny('PROFILE_CHANGED_REVIEW_REQUIRED');}
         if($action==='baseline'){
-            if(!DemoWalletBaselineNew($db,$owner,$provider,$digest,$cutoff,$observed,acts_demo_wallet_hash($provider,$digest,$cutoff,$observed))){return $deny('BASELINE_REVIEW_REQUIRED');}
+            if(!DemoWalletBaselineNew($db,$owner,$provider,$digest,$cutoff,$observed,acts_demo_wallet_owner_hash($owner,$provider,$digest,$cutoff,$observed))){return $deny('BASELINE_REVIEW_REQUIRED');}
             return $deny('OPENING_BASELINE_CAPTURED')+['asset_count'=>count($observed),'cutoff_order_id'=>$cutoff];
         }
         $diff=acts_demo_wallet_compare($expected,$observed);
         return $deny($diff===[]?'MATCHED_OBSERVED_BALANCES':'BALANCE_MISMATCH_REVIEW_REQUIRED')+
-            ['checked_orders'=>count($rows),'asset_count'=>count(array_unique(array_merge(array_keys($expected),array_keys($observed)))),'differences'=>$diff,
+            ['checked_orders'=>$history['checked_orders'],'owner_bound'=>acts_demo_wallet_baseline_data($baseline,true)!==null,'asset_count'=>count(array_unique(array_merge(array_keys($expected),array_keys($observed)))),'differences'=>$diff,
             'account_activity_fully_verified'=>false];
     }catch(Throwable $e){return $deny('REVIEW_REQUIRED');}
     finally{try{mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}catch(Throwable $ignored){}}

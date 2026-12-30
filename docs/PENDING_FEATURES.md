@@ -103,3 +103,14 @@ cache). Pending: real local migration/backup verification, operator
 deliberate enable and real-market paper soak; large-history latency and
 durable suffix integrity remain separate. Prioritize remaining demo
 exchange test execution readiness independently; Live OFF.
+
+Demo BUY gateway now requires owner-bound v2 opening receipt on a pristine
+credential generation, exclusive owner history, complete post-baseline
+fill/fee reconstruction, a fresh matched unencumbered spot account response,
+and exact verified free-USDT notional with positive remainder. No v1
+retrofit or static balance; existing status/cancel unaffected. Profile
+changes serialized with the provider lock. Dynamic exchange instrument
+filters/precision, fee-rate buffer/fee-currency validation, actual remote
+sandbox account identity, protective demo exit quantity/SL/TP, and 10–15 day
+local demo pilot remain pending. No real request/order or Live activation
+by the fixture tests.

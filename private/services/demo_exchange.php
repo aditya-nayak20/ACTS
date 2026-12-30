@@ -5,6 +5,7 @@ require_once __DIR__.'/../models/demo_exchange_order.php';
 require_once __DIR__.'/api_profile.php';
 require_once __DIR__.'/paper_risk_rules.php';
 require_once __DIR__.'/live_fixture_risk.php';
+require_once __DIR__.'/demo_wallet_reconciliation.php';
 
 function acts_demo_result(string $state,bool $requested=false,?string $client=null): array
 {
@@ -16,6 +17,12 @@ function acts_demo_account_verified(string $provider,array $reply): bool
     if ($r===null) { return false; }
     if ($provider==='binance_testnet') { return ($r['canTrade']??null)===true&&is_array($r['balances']??null)&&array_is_list($r['balances']); }
     return is_array($r['list']??null)&&count($r['list'])===1&&($r['list'][0]['accountType']??null)==='UNIFIED'&&is_array($r['list'][0]['coin']??null);
+}
+function acts_demo_account_observation_fresh(int $started,int $now):bool
+{
+    // Bound this synchronous read-to-submit attempt, not the age of an
+    // exchange's last balance mutation. No cached account response used.
+    return $started>=0&&$now>=$started&&$now-$started<=15000000000;
 }
 function acts_demo_gateway($db,array $session,string $provider,string $action,array $intent=[],?callable $fixture=null): array
 {
@@ -43,6 +50,13 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
     if ((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1) { return acts_demo_result('BUSY'); }
     $attempted=false;
     try {
+        // Credentials were initially loaded before the provider lock. A
+        // concurrent local edit may have completed first; never use stale keys.
+        $fresh=acts_api_credentials($provider);
+        if($fresh===null||!hash_equals($credentials['key'],$fresh['key'])||!hash_equals($credentials['secret'],$fresh['secret'])){
+            return acts_demo_result('PROFILE_CHANGED_REVIEW_REQUIRED',false,$client);
+        }
+        unset($fresh);
         $row=DemoExchangeOrder($db,$owner,$provider,$client);
         if ($action==='submit') {
             if ($row!==null) { return acts_demo_result('DUPLICATE_CLIENT_ID',false,$client); }
@@ -55,18 +69,57 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
             if ($cap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$cap.str_repeat('0',14))>0) { return acts_demo_result('DEMO_ORDER_LIMIT',false,$client); }
             $pending=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_exchange_order WHERE provider=? AND status=1 AND state<>\'TERMINAL\'',[$provider]))[0];
             if ($pending>0) { return acts_demo_result('UNRESOLVED_DEMO_ORDER',false,$client); }
-            $attempted=true;
-            if (!acts_demo_account_verified($provider,$send($provider,'account',[],$credentials))) { return acts_demo_result('DEMO_ACCOUNT_UNVERIFIED',true,$client); }
+            if(!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)){
+                return acts_demo_result('ACCOUNT_SCOPE_REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false];
+            }
+            $buy=$intent['side']==='buy';$expected=null;
+            if($buy){
+                // No remote call on missing, legacy, corrupt or foreign
+                // opening evidence. Require all subsequent fills reconciled.
+                $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+                if($baseline===null){return acts_demo_result('OPENING_BASELINE_REQUIRED',false,$client)+['submit_attempted'=>false];}
+                $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline,true);
+                if($history['state']!=='EXPECTED_BALANCES_VERIFIED'){
+                    return acts_demo_result($history['state'],false,$client)+['submit_attempted'=>false];
+                }
+                $expected=$history['expected'];
+            }
+            $started=hrtime(true);$attempted=true;
+            $account=$send($provider,'account',[],$credentials);
+            if (!acts_demo_account_verified($provider,$account)) { return acts_demo_result('DEMO_ACCOUNT_UNVERIFIED',true,$client)+['submit_attempted'=>false]; }
+            if($buy){
+                $observed=acts_demo_wallet_snapshot($provider,$account);
+                if($observed===null){return acts_demo_result('ACCOUNT_SNAPSHOT_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
+                if(acts_demo_wallet_compare($expected,$observed)!==[]){
+                    return acts_demo_result('BALANCE_MISMATCH_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
+                }
+                // Exact free USDT from the current matched account, not a
+                // synthetic wallet amount. Require positive remainder; fee
+                // assets/rates and instrument filters need separate checks.
+                $free=acts_demo_fill_units($observed['USDT']??'0');
+                if($free===null||acts_live_cmp(acts_live_mul($q,$p),acts_live_q16($free))>=0){
+                    return acts_demo_result('INSUFFICIENT_VERIFIED_DEMO_QUOTE',true,$client)+['submit_attempted'=>false];
+                }
+            }
+            $current=acts_api_credentials($provider);
+            if($current===null||!hash_equals($credentials['key'],$current['key'])||!hash_equals($credentials['secret'],$current['secret'])){
+                return acts_demo_result('PROFILE_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];
+            }
+            unset($current);
+            if($buy&&!acts_demo_account_observation_fresh($started,hrtime(true))){
+                return acts_demo_result('ACCOUNT_OBSERVATION_STALE',true,$client)+['submit_attempted'=>false];
+            }
             // Reserve client identity before any submit. A crash leaves UNKNOWN; status only.
             if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
             $row=DemoExchangeOrder($db,$owner,$provider,$client);
-            if ($row===null||(int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return acts_demo_result('REVIEW_REQUIRED',false,$client); }
+            if ($row===null||(int)(RiskControl($db,'paper_entries')['status']??0)!==1||
+                ($buy&&!acts_demo_account_observation_fresh($started,hrtime(true)))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
             try { $ack=acts_demo_ack($provider,$send($provider,'submit',$intent,$credentials),$intent); }
             catch (Throwable $e) { $ack=null; }
             if ($ack===null||!DemoExchangeOrderUpdate($db,$row,['state'=>'ACKNOWLEDGED','exchange_id'=>$ack])) {
-                return acts_demo_result('REVIEW_REQUIRED',true,$client);
+                return acts_demo_result('REVIEW_REQUIRED',true,$client)+['submit_attempted'=>true];
             }
-            return acts_demo_result('ACKNOWLEDGED_CHECK_STATUS',true,$client);
+            return acts_demo_result('ACKNOWLEDGED_CHECK_STATUS',true,$client)+['submit_attempted'=>true];
         }
         if ($row===null||!hash_equals($row['key_digest'],$digest)) { return acts_demo_result('INTENT_OR_PROFILE_MISMATCH',false,$client); }
         if ($row['state']==='TERMINAL') { return acts_demo_result('TERMINAL',false,$client)+['exchange_state'=>$row['exchange_state']]; }

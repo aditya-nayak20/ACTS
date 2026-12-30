@@ -18,7 +18,7 @@ $now=1800000000000;
 try {
     $strategy=acts_strategy_create_version($db,$session,'USDT','Demo auto momentum fixture','100.00',true,'momentum','0.00');
     auto_demo_expect($strategy>0&&acts_strategy_action($db,$session,'approve',$strategy)&&acts_strategy_action($db,$session,'enable',$strategy,'100.00'),'Demo strategy approval failed.');
-    $creds=['key'=>'fixture-key-demo','secret'=>'fixture-secret-demo'];
+    $creds=['key'=>'fixture-key-demo-auto','secret'=>'fixture-secret-demo-auto'];
     foreach (['bybit_demo','binance_testnet'] as $provider) {
         auto_demo_expect(acts_api_profile_change($db,$session,$provider,'save',$creds)&&acts_api_profile_change($db,$session,$provider,'enable'),'Profile failed.');
         $f=['provider'=>$provider,'symbol'=>'BTCUSDT','strategy_id'=>$strategy,'quantity'=>'0.001','max_daily_attempts'=>1];
@@ -60,6 +60,17 @@ try {
     auto_demo_expect(!str_contains(json_encode($ready),$creds['key'])&&!str_contains(json_encode($ready),$creds['secret'])&&
         !str_contains(json_encode($ready),hash('sha256','binance_testnet:'.$creds['key'])),'Readiness leaked private profile evidence.');
     auto_demo_expect(acts_demo_readiness($db,['acts_user_id'=>$owner+1000000])===null,'Unauthorized readiness access accepted.');
+    // Distinct fictional credential generation from manual gateway fixtures;
+    // capture actual fixture account baseline explicitly before auto submit.
+    $accountFixture=static function(string $provider):array {
+        $data=$provider==='binance_testnet'?['accountType'=>'SPOT','canTrade'=>true,'balances'=>[['asset'=>'USDT','free'=>'100','locked'=>'0']]]:
+            ['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>[['coin'=>'USDT','walletBalance'=>'100','equity'=>'100','locked'=>'0',
+                'spotBorrow'=>'0','borrowAmount'=>'0','accruedInterest'=>'0','totalOrderIM'=>'0','totalPositionIM'=>'0','totalPositionMM'=>'0','unrealisedPnl'=>'0','bonus'=>'0','spotHedgingQty'=>'0']]]]]];
+        return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+    };
+    foreach(['binance_testnet','bybit_demo'] as $provider){
+        auto_demo_expect(acts_demo_wallet_reconcile($db,$session,$provider,'baseline','CAPTURE DEMO OPENING',$accountFixture)['state']==='OPENING_BASELINE_CAPTURED','Auto owner baseline fixture failed.');
+    }
     $calls=[];$price=['49800.00','49900.00','50000.00'];
     $market=static function(string $provider,string $symbol)use(&$now,&$price):array {
         $bars=[];
@@ -70,9 +81,9 @@ try {
         $data=$provider==='bybit_demo'?['retCode'=>0,'result'=>['category'=>'spot','symbol'=>$symbol,'list'=>array_reverse($bars)]]:$bars;
         return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
     };
-    $order=static function(string $provider,string $action,array $intent,array $keys)use(&$calls):array {
+    $order=static function(string $provider,string $action,array $intent,array $keys)use(&$calls,$accountFixture):array {
         $calls[]=[$provider,$action];
-        if ($action==='account') { $d=$provider==='binance_testnet'?['canTrade'=>true,'balances'=>[]]:['retCode'=>0,'result'=>['list'=>[['accountType'=>'UNIFIED','coin'=>[]]]]]; }
+        if ($action==='account') { return $accountFixture($provider); }
         elseif ($action==='submit') { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id']]:
             ['retCode'=>0,'result'=>['orderId'=>'demo-auto-42','orderLinkId'=>$intent['client_id']]]; }
         else { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id'],'origQty'=>$intent['quantity'],'price'=>$intent['limit_price'],
