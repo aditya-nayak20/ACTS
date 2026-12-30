@@ -249,6 +249,8 @@ grep -Fq 'Live Trading OFF' "$work/live"
 grep -Fq '<button type="button" disabled' "$work/live"
 grep -Fq 'Locked: this build cannot place real-money orders.' "$work/live"
 grep -Fq 'Emergency Stop (paper)' "$work/live"
+grep -Fq 'Demo evidence (read only)' "$work/live"
+grep -Fq 'fixture only not live evidence' "$work/live"
 grep -Fq 'fixture only not live evidence' "$work/live"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=pause_paper "$live")" == 403 ]]
 live_csrf="$(sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' "$work/live" | head -1)"

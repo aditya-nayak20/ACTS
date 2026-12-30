@@ -1,6 +1,6 @@
 # ACTS — Pending Feature List
 
-Last review: 30 Dec 2026, 16:12 IST. Main branch. Live Trading remains OFF.
+Last review: 30 Dec 2026, 16:30 IST. Main branch. Live Trading remains OFF.
 
 | Order | Feature | Current evidence | Next completion condition |
 |---|---|---|---|
@@ -9,7 +9,7 @@ Last review: 30 Dec 2026, 16:12 IST. Main branch. Live Trading remains OFF.
 | 3 | Paper automation local acceptance | Code and previous CI synthetic timeline tested; real local acceptance pending. | Backup/restore, local verified data, approved strategy, scheduler, auto buys/sells only on valid signals, balance/fees/orders/reconciliation and protective exits, documented actual test. |
 | 4 | External demo account setup | Binance Spot Testnet/Bybit Demo adapters and read-only readiness implemented; actual accounts unverified. | Local sandbox keys, account permissions, dynamic data/filters, opening wallet baseline; no real money. |
 | 5 | Demo order lifecycle and pilot | Some code and fixture tests exist; actual virtual fills and sustained pilot unverified. | Verify sandbox-only automatic/manual orders and exact fills, fees, wallet/position reconciliation, risk caps, protective exits, recovery and audit; 10–15 day logged pilot. |
-| 6 | Live safety preparation | Locked read-only diagnostics/fixture review exist; real live release is not implemented/authorized. | Independent paper/demo safety results, full risk/reconciliation and secure readiness review; no live activation or real-money order execution. |
+| 6 | Live safety preparation | Locked read-only diagnostics/fixture review exist; new per-provider dynamic demo pilot coverage, unresolved-order and fill/P&L evidence panel added. Real live release not implemented/authorized. | Independent paper/demo safety results, full risk/reconciliation and secure readiness review; no live activation or real-money order execution. |
 
 ## Drawdown enforcement design requirements (before changing execution)
 
@@ -22,7 +22,11 @@ Last review: 30 Dec 2026, 16:12 IST. Main branch. Live Trading remains OFF.
 ## Dynamic data follow-up
 
 - Fixed-price DEMO writes restricted to isolated test DB; normal local route retains read-only legacy history and points to market-priced paper trading. Actual dynamic market values must come from verified provider data, never invented prices.
-- Market worker and chart defaults now read saved active plans, open holdings and pending orders from DB, with optional explicit operator pair supplements; empty/over-capacity settings fail closed. Owner-scoped chart selection never defaults to another user. CI and local verification pending. Still pending: configurable virtual opening capital with immutable funding provenance; drawdown settlement integration must account for legacy records without silently erasing historical risk.
+- Market worker and chart defaults now read saved active plans, open holdings and pending orders from DB, with optional explicit operator pair supplements; empty/over-capacity settings fail closed. Owner-scoped chart selection never defaults to another user. Actual MySQL 8.0/8.4 foundation and Windows preflight CI PASS (52733491962, 52733492019); local verification pending. Still pending: configurable virtual opening capital with immutable funding provenance; drawdown settlement integration must account for legacy records without silently erasing historical risk.
 
 ## Standing development rules
 Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dummy trading prices at runtime, no paid dependencies/Ollama/AI self-learning. Preserve approved strategy and Risk Manager; do not force orders. Test fixtures are separate. Never touch existing local data without verified backup and authorized setup. Continue highest unblocked task one by one; if PC unavailable, complete cloud coding/testing and mark local acceptance honestly pending.
+
+## Live readiness demo evidence (read-only)
+
+The locked Live Trading page now shows the signed-in admin's saved enabled demo plans, exact DB-backed per-provider journal coverage over the previous 15 complete UTC days, longest continuous run, unresolved orders, missing terminal fill records and integrity of saved P&L evidence. No hardcoded traded pair, dummy balance, API credential loading or exchange requests. Even complete 10-day stored coverage and reconciled disposals require a separate review: current remote account identity, scheduler uptime, external activity, balance/fees, strategy revision provenance and actual paper/demo acceptance are not established by this local history. Test mode remains explicitly fixture-only, Live OFF and no order transport.

@@ -5,6 +5,7 @@ require_once __DIR__.'/paper_pilot_report.php';
 require_once __DIR__.'/system_audit.php';
 require_once __DIR__.'/live_risk_plan.php';
 require_once __DIR__.'/live_journal_review.php';
+require_once __DIR__.'/live_demo_evidence.php';
 
 /* Evidence is advisory only. No state, query, environment or fixture unlocks live execution. */
 function acts_live_pilot_window(array $days): array
@@ -35,8 +36,12 @@ function acts_live_readiness($db,array $session): ?array
     if (getenv('ACTS_ENV')==='test') { $pilotState='fixture_only_not_live_evidence'; }
     $drafts=null;try{$drafts=acts_live_risk_plan_view($db,$session);}catch(Throwable $e){}
     $journal=null;try{$journal=acts_live_journal_review($db,$session);}catch(Throwable $e){}
+    $demo=null;
+    if ($setup['mysql']&&$setup['migrations']['state']==='verified') {
+        try {$demo=acts_live_demo_evidence($db,$session);}catch(Throwable $e){}
+    }
     return ['mode'=>'OFF','execution_allowed'=>false,'can_enable'=>false,'pilot_window'=>$pilot,
-        'journal_review'=>$journal,'paper_state'=>$setup['paper'],'can_pause_paper'=>acts_can($db,$session,'risk.control'),
+        'journal_review'=>$journal,'demo_evidence'=>$demo,'paper_state'=>$setup['paper'],'can_pause_paper'=>acts_can($db,$session,'risk.control'),
         'checks'=>[
             'php_database'=>$setup['php']&&$setup['mysql']?'verified':'not_verified',
             'migrations'=>$setup['migrations']['state'],
@@ -45,6 +50,7 @@ function acts_live_readiness($db,array $session): ?array
             'automatic_feed_pauses'=>$setup['paused_pairs']===null?'not_verified':($setup['paused_pairs']===0?'no_latched_pauses':'review_required'),
             'cycle_recovery'=>$recovery,
             'paper_pilot'=>$pilotState,
+            'demo_pilot_and_reconciliation'=>$demo['state']??'not_verified',
             'exchange_credentials_and_ip'=>'not_verified',
             'live_risk_drafts'=>$drafts===null?'not_verified':(count(array_filter($drafts))===2?'drafts_saved_not_active':'drafts_incomplete'),
             'live_order_safety'=>'offline_fixtures_only',

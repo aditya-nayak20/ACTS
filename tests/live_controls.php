@@ -25,6 +25,19 @@ try {
         'Environment override unlocked live or synthetic evidence accepted.');
     controls_expect(acts_live_readiness($db,$user)===null&&acts_live_dashboard_stop_paper($db,$user)['state']==='denied','User gained admin action.');
     controls_expect(acts_live_journal_review($db,$user)===null,'Journal review leaked to non-admin.');
+    controls_expect(acts_live_demo_evidence($db,$user)===null,'Demo evidence leaked to non-admin.');
+    $demo=$status['demo_evidence'];
+    controls_expect($demo!==null&&$demo['state']==='fixture_only_not_live_evidence'&&$demo['external_requests']===0&&
+        !$demo['execution_allowed']&&!$demo['live']&&count($demo['providers'])===2&&
+        $status['checks']['demo_pilot_and_reconciliation']==='fixture_only_not_live_evidence','Demo fixture could be treated as live evidence.');
+    foreach($demo['providers'] as $provider){
+        $expected=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_auto_plan WHERE user=? AND provider=? AND status=1',[$admin['acts_user_id'],$provider['provider']]))[0];
+        controls_expect($provider['enabled_plans']===$expected&&!$provider['execution_allowed']&&$provider['state']==='fixture_only_not_live_evidence','Wrong dynamic owner/plan scope.');
+        foreach($provider['plans'] as $plan){
+            $row=DemoAutoPlan($db,$plan['plan_id']);
+            controls_expect((int)$row['user']===$admin['acts_user_id']&&$row['provider']===$provider['provider']&&$row['symbol']===$plan['symbol'],'Other owner or static pair used.');
+        }
+    }
     $before=acts_live_journal_review($db,$admin);
     $intent=['client_order_id'=>'acts-'.bin2hex(random_bytes(16)),'market'=>'BTCUSDT','side'=>'buy','total_quantity'=>'1.25','price_per_unit'=>'100.00'];
     $created=acts_live_journal_stage($db,$admin['acts_user_id'],$intent);
