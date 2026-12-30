@@ -1365,3 +1365,23 @@ existing account/position/bid/fee evidence. V1 observations remain readable
 historical previews but never pass required-v2 validation. No submit,
 authorization or fill guarantee; account-specific filters, idempotent
 explicit enable and trigger/order lifecycle remain pending. Live OFF.
+
+Migrations 075–077: local per-owner/provider/key-generation/symbol
+protective reservation control defaults OFF (missing/rotated profile).
+Every profile save/enable/disable monotonically advances generation; even
+same-key disable/enable revokes previous consent. Explicit local ON with
+verified protected inventory authorizes planning reservations ONLY:
+`php scripts/demo-protection-control.php OWNER_ID PROVIDER SYMBOL on "ENABLE DEMO PROTECTION RESERVATIONS"`.
+Use `show` or `off` instead of ON to inspect or revoke. A new read-only
+observation v3 captured after consent binds profile ID/revision/sealed
+identity; V1/V2 remain readable but cannot reserve. `reserve OBSERVATION_ID`
+creates one append-only RESERVED_NOT_AUTHORIZED record in a transaction
+under provider lock, only on current verified SL/TP, never HOLD/stale/
+foreign/tampered/current-position mismatch. Stable claim binds oldest
+lot plus full history, so repeated observations/trigger/consent/revision
+cannot duplicate unchanged-lot reservations. No demo exchange journal
+row or real submit is created. The reserved client ID is blocked in
+ordinary manual submit; unrelated manual risk-reducing SELL, status and
+cancel remain unaffected. Reservations are not order authorization;
+future executor must revalidate current evidence, explicit execution
+enable and stable journal lifecycle. No scheduler or live activation yet.

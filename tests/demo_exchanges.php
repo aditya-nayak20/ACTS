@@ -8,6 +8,7 @@ require_once __DIR__.'/../private/services/demo_instrument.php';
 require_once __DIR__.'/demo_instrument_fixture.php';
 require_once __DIR__.'/../private/services/demo_protection.php';
 require_once __DIR__.'/../private/services/demo_exit_observation.php';
+require_once __DIR__.'/../private/services/demo_protection_control.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -421,7 +422,7 @@ try {
                 DemoExitObservation($db,$otherAdmin['acts_user_id'],(int)$row['id'])===null&&
                 !DemoExitObservationUpdate($db,(int)$row['id'],[])&&!DemoExitObservationStat($db,(int)$row['id'],0),'Exit proof freshness/hash/owner or immutability failed.');
             $data=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);
-            demo_expect($data['version']==='demo_exit_observation_v2'&&$r['allocated_cost']===acts_demo_fill_decimal(acts_demo_pnl_div(acts_live_mul('4961000000','90000'),'99900'),8),
+            demo_expect($data['version']==='demo_exit_observation_v3'&&$r['allocated_cost']===acts_demo_fill_decimal(acts_demo_pnl_div(acts_live_mul('4961000000','90000'),'99900'),8),
                 'Proportional rounded oldest-lot cost mismatch.');
             // Preserve old v1 interpretation as read-only evidence; it cannot
             // satisfy new version-specific validation.
@@ -446,7 +447,78 @@ try {
                 'Dynamic depth/notional/tick rounded candidate invalid: '.$mode);
         }
         demo_expect(count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior+6,'Exit observation durable record count mismatch.');
+        // Explicit current-generation control is OFF by default. Neither a
+        // valid observation nor any prior legacy receipt authorizes an order.
+        $last=$r['observation_id'];
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','show')['state']==='RESERVATIONS_OFF'&&
+            acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$last)['state']==='RESERVATIONS_OFF'&&
+            acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','YES')['state']==='CONFIRMATION_REQUIRED'&&
+            acts_demo_protection_control($db,$otherAdmin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED',
+            'Default OFF, confirmation or owner scope bypassed.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON','Explicit control ON failed.');
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$last)['state']==='OBSERVATION_GENERATION_OR_CONTROL_REVIEW_REQUIRED','Observation from before opt-in used.');
+        usleep(3000);$exitMode='hold';$hold=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$hold['observation_id'])['state']==='NO_PROTECTIVE_TRIGGER','HOLD reserved.');
+        $exitMode='sl';$trigger=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $proof=DemoExitObservation($db,$owner,$trigger['observation_id']);
+        // Stale and foreign profile generation evidence cannot reserve.
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=? WHERE id=?',['{}',$proof['id']]);
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$proof['id'])['state']==='OBSERVATION_REVIEW_REQUIRED','Tampered observation reserved.');
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=? WHERE id=?',[$proof['evidence_body'],$proof['id']]);
+        $old=json_decode($proof['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        foreach(['account_ms','metadata_ms','fee_ms','band_ms','book_ms'] as $f){$old[$f]-=20000;}
+        $oldBody=json_encode($old,JSON_THROW_ON_ERROR);
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=?,evidence_sha256=?,observed_ms=? WHERE id=?',
+            [$oldBody,hash('sha256',$oldBody),$old['book_ms'],$proof['id']]);
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$proof['id'])['state']==='OBSERVATION_REVIEW_REQUIRED','Stale valid-hash observation reserved.');
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=?,evidence_sha256=?,observed_ms=? WHERE id=?',
+            [$proof['evidence_body'],$proof['evidence_sha256'],$proof['observed_ms'],$proof['id']]);
+        $scope=acts_demo_protection_scope($db,$provider);$ctrl=DemoProtectionControl($db,$owner,$provider,'BTCUSDT',$scope);
+        mysqli_execute_query($db,'UPDATE app_demo_protection_control SET evidence_body=? WHERE id=?',['{}',$ctrl['id']]);
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$proof['id'])['state']==='CONTROL_EVIDENCE_REVIEW_REQUIRED','Tampered opt-in reserved.');
+        mysqli_execute_query($db,'UPDATE app_demo_protection_control SET evidence_body=? WHERE id=?',[$ctrl['evidence_body'],$ctrl['id']]);
+        $lock='acts_demo_'.substr(hash('sha256',(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0].':'.$provider),0,40);
+        demo_expect((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]===1,'Test provider lock failed.');
+        $otherDb=acts_app_db();
+        try{demo_expect(acts_demo_protection_reserve($otherDb,$admin,$provider,'BTCUSDT',$proof['id'])['state']==='BUSY','Concurrent reservation bypassed provider lock.');}
+        finally{mysqli_close($otherDb);mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
+        // No actual order even when global order enable is ON; reservation
+        // only has a stable future client ID and no exchange order journal.
+        $beforeOrders=count(DemoExchangeOrders($db,$owner,$provider));
+        $reserved=acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$proof['id']);
+        demo_expect($reserved['state']==='RESERVED_NOT_AUTHORIZED'&&!$reserved['execution_allowed']&&!$reserved['live']&&
+            count(DemoExchangeOrders($db,$owner,$provider))===$beforeOrders&&count(DemoProtectionReservations($db,$owner,$provider,'BTCUSDT'))===1,
+            'Reservation was not durable/non-executable.');
+        $manual=array_replace($intent,['client_id'=>$reserved['client_id'],'side'=>'sell','quantity'=>$reserved['quantity'],'limit_price'=>$reserved['limit_price']]);
+        $before=count($calls);
+        demo_expect(acts_demo_gateway($db,$admin,$provider,'submit',$manual,$fixture)['state']==='PROTECTIVE_RESERVATION_NOT_AUTHORIZED'&&count($calls)===$before,'Reservation smuggled through manual submit.');
+        $dupe=acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$proof['id']);
+        demo_expect($dupe['state']==='ALREADY_RESERVED_REVIEW_REQUIRED'&&$dupe['reservation_id']===$reserved['reservation_id'],'Same observation created second reservation.');
+        $exitMode='tp';$new=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$new['observation_id'])['state']==='ALREADY_RESERVED_REVIEW_REQUIRED'&&
+            count(DemoProtectionReservations($db,$owner,$provider,'BTCUSDT'))===1,'New observation/trigger duplicated unchanged lot claim.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','off')['state']==='RESERVATIONS_OFF'&&
+            acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$new['observation_id'])['state']==='RESERVATIONS_OFF','OFF not enforced.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON','Re-enable failed.');
+        $priorScope=acts_demo_protection_scope($db,$provider);
+        // Disable/enable same key in same second invalidates old consent and observation.
+        demo_expect(acts_api_profile_change($db,$admin,$provider,'disable')&&
+            acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','show')['state']==='PROFILE_DISABLED_PROTECTION_OFF'&&
+            acts_api_profile_change($db,$admin,$provider,'enable'),'Same-key disable/enable fixture failed.');
+        $afterScope=acts_demo_protection_scope($db,$provider);
+        demo_expect($afterScope['profile_revision']>$priorScope['profile_revision']&&$afterScope['key_digest']===$priorScope['key_digest']&&
+            acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','show')['state']==='RESERVATIONS_OFF'&&
+            acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$new['observation_id'])['state']==='RESERVATIONS_OFF','Same-key generation reused ON.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON'&&
+            acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$new['observation_id'])['state']==='OBSERVATION_GENERATION_OR_CONTROL_REVIEW_REQUIRED','New consent reused old observation.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','off')['state']==='RESERVATIONS_OFF','Fixture opt-out failed.');
+        demo_expect(!DemoProtectionControlUpdate($db,(int)$ctrl['id'],[])&&!DemoProtectionControlStat($db,(int)$ctrl['id'],0)&&
+            !DemoProtectionReservationUpdate($db,$reserved['reservation_id'],[])&&!DemoProtectionReservationStat($db,$reserved['reservation_id'],0),
+            'Append-only control/reservation mutation allowed.');
+
     }
+    echo "PASS: default OFF explicit profile-generation opt-in, stale/HOLD/foreign/tamper, unique unchanged-lot reservation, no journal or manual submit bypass, same-key rotation and opt-out.
+";
     echo "PASS: both sandbox SELL metadata and SELL-side bands, dynamic depth/notional limits, tick/step floor, proportional oldest FIFO lot cost, residual dust, fresh v2 evidence and v1 historical compatibility.\n";
     // A second BUY with all terminal fees and actual remaining fixture
     // wallet matched is allowed. Roll back only this extra test journal.

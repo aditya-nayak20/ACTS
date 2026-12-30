@@ -117,7 +117,7 @@ function acts_demo_exit_observation_verify(?array $row,int $owner,string $provid
         !is_string($row['evidence_body']??null)||strlen($row['evidence_body'])>524288||
         !hash_equals($row['evidence_sha256'],hash('sha256',$row['evidence_body']))){return null;}
     try{$x=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);}catch(Throwable $e){return null;}
-    $v2=($x['version']??null)==='demo_exit_observation_v2';
+    $v2=in_array($x['version']??null,['demo_exit_observation_v2','demo_exit_observation_v3'],true);
     if(($requireV2&&!$v2)||(!$v2&&($x['version']??null)!=='demo_exit_observation_v1')||($x['owner']??null)!==$owner||($x['provider']??null)!==$provider||
         ($x['symbol']??null)!==$symbol||($x['key_digest']??null)!==$digest||
         !is_string($x['opening_sha256']??null)||!is_string($x['history_sha256']??null)||
@@ -156,7 +156,8 @@ function acts_demo_exit_observe($db,array $session,string $provider,string $symb
     $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
     if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return $deny('BUSY');}
     try{
-        $keys=acts_api_credentials($provider);if($keys===null){return $deny('DEMO_PROFILE_NOT_CONFIGURED');}
+        $profile=ApiProfile($db,$provider);
+        $keys=acts_api_credentials($provider);if($keys===null||$profile===null||(int)$profile['status']!==1){return $deny('DEMO_PROFILE_NOT_CONFIGURED');}
         $digest=hash('sha256',$provider.':'.$keys['key']);
         $position=acts_demo_protection_positions($db,$session,$provider,$symbol);
         if($position['state']!=='PROTECTION_LOTS_VERIFIED'){return $deny($position['state']);}
@@ -183,13 +184,14 @@ function acts_demo_exit_observe($db,array $session,string $provider,string $symb
         $bookAt=(int)floor(microtime(true)*1000);$best=acts_demo_exit_book($provider,$symbol,$book,$bookAt);
         if($best===null){return $deny('BOOK_REVIEW_REQUIRED');}
         $after=acts_api_credentials($provider);
-        if($after===null||!hash_equals($keys['key'],$after['key'])||!hash_equals($keys['secret'],$after['secret'])||
+        if($after===null||ApiProfile($db,$provider)!==$profile||!hash_equals($keys['key'],$after['key'])||!hash_equals($keys['secret'],$after['secret'])||
             !acts_demo_account_observation_fresh($started,hrtime(true))||$bookAt-$feeAt>10000||$bookAt-$bandAt>10000||
             acts_demo_protection_positions($db,$session,$provider,$symbol)!==$position||
             DemoWalletBaseline($db,$owner,$provider,$digest)!==$b){return $deny('EXIT_EVIDENCE_CHANGED_REVIEW_REQUIRED');}
         $v=acts_demo_exit_candidate($lot,$best,$rate,$bal,$symbol,$filters,$bounds);
         if(!in_array($v['state'],['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD','HOLD_THRESHOLD_NOT_REACHED'],true)){return $v;}
-        $body=json_encode(['version'=>'demo_exit_observation_v2','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,'key_digest'=>$digest,
+        $body=json_encode(['version'=>'demo_exit_observation_v3','profile_id'=>(int)$profile['id'],'profile_revision'=>(int)$profile['profile_revision'],
+            'profile_seal_sha256'=>hash('sha256',$profile['encrypted_credentials']),'owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,'key_digest'=>$digest,
             'opening_sha256'=>$position['opening_sha256'],'history_sha256'=>$position['history_sha256'],'lot'=>$lot,'balances'=>$bal,
             'account_ms'=>$accountAt,'metadata_ms'=>$metaAt,'fee_ms'=>$feeAt,'band_ms'=>$bandAt,'book_ms'=>$bookAt,
             'metadata_body'=>$metadata['body'],'band_body'=>$band['body'],'fee_body'=>$fee['body'],'book_body'=>$book['body'],'valuation'=>$v],JSON_THROW_ON_ERROR);

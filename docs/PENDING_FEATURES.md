@@ -249,3 +249,22 @@ journal under same provider lock, state/status/cancel/reconciliation and
 scheduler lifecycle, account-specific exchange filters/actual fee currency,
 trailing high-water, actual local demo/10–15 day pilot. No real calls,
 orders, credentials, local PC or live enabling in CI.
+
+Protective reservation prerequisite (075–077): monotonic provider
+profile revision (save/enable/disable even same key) and append-only
+owner/provider/key/profile-generation/symbol control, default OFF,
+explicit ON only with currently verified protected inventory. New v3
+observation binds exact profile identity and must be after current ON.
+Provider-lock/transaction reserve verifies fresh SL/TP and current
+opening/history/oldest lot/matched balance, refuses HOLD/stale/foreign/
+rotated/tampered/legacy evidence. Unique stable claim per unchanged
+oldest lot+history and unique observation/client ID; durable
+RESERVED_NOT_AUTHORIZED only, no orders, and reserved client ID cannot
+enter ordinary manual submit. OFF/control revision does not remove
+historical reservations or imply automatic retries. Existing manual
+risk-reducing SELL/status/cancel preserved. Pending: explicit separate
+execution authorization, fresh trigger+current account revalidation,
+one-time reservation consumption and same-client status-only unknown/
+partial/cancel/reconciliation, scheduler and recovery/expiry policy,
+durable trailing high-water, actual local demo access/pilot. No real
+endpoint requests, orders, credentials, PC or Live activation.

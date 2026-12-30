@@ -59,6 +59,11 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
         $row=DemoExchangeOrder($db,$owner,$provider,$client);
         if ($action==='submit') {
             if ($row!==null) { return acts_demo_result('DUPLICATE_CLIENT_ID',false,$client); }
+            // Prepared protective reservations are not authorized order
+            // intents and cannot be smuggled through the manual gateway.
+            if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_protection_reservation WHERE provider=? AND client_id=?',[$provider,$client]))[0]!==0){
+                return acts_demo_result('PROTECTIVE_RESERVATION_NOT_AUTHORIZED',false,$client)+['submit_attempted'=>false];
+            }
             $buy=($intent['side']??null)==='buy';
             if (getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||($buy&&(int)(RiskControl($db,'paper_entries')['status']??0)!==1)) { return acts_demo_result('DEMO_STOPPED',false,$client); }
             // Validate before network or durable reservation; demo spot USDT only with a conservative max order size.
