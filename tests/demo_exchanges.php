@@ -27,6 +27,10 @@ try {
     $p=json_decode($r['body'],true,16,JSON_THROW_ON_ERROR);
     demo_expect($r['url']==='https://api-demo.bybit.com/v5/order/create'&&$p['category']==='spot'&&$p['isLeverage']===0&&$p['orderType']==='Limit'&&
         in_array('X-BAPI-SIGN: '.hash_hmac('sha256','1800000000000'.$credentials['key'].'5000'.$r['body'],$credentials['secret']),$r['headers'],true),'Bybit demo request incorrect.');
+    $r=acts_demo_request('binance_testnet','fee',['symbol'=>'BTCUSDT'],$credentials,1800000000000);
+    demo_expect(str_starts_with($r['url'],'https://testnet.binance.vision/api/v3/account/commission?symbol=BTCUSDT&')&&$r['method']==='GET'&&$r['body']==='','Binance signed fee route incorrect.');
+    $r=acts_demo_request('bybit_demo','fee',['symbol'=>'BTCUSDT'],$credentials,1800000000000);
+    demo_expect($r['url']==='https://api-demo.bybit.com/v5/account/fee-rate?category=spot&symbol=BTCUSDT'&&$r['method']==='GET'&&$r['body']==='','Bybit signed fee route incorrect.');
     foreach (['binance_testnet','bybit_demo'] as $provider) {
         demo_expect(acts_api_profile_change($db,$admin,$provider,'save',$credentials)&&acts_api_profile_change($db,$admin,$provider,'enable'),'Demo profile failed.');
     }
@@ -81,6 +85,9 @@ try {
         elseif ($action==='instrument') {
             demo_expect($keys===[],'Public metadata request contained credentials.');
             return demo_instrument_fixture($provider,$intent['symbol'],$instrumentMode);
+        } elseif ($action==='fee') {
+            demo_expect($keys!==[],'Signed fee request missing credentials.');
+            return demo_fee_fixture($provider,$intent['symbol'],$instrumentMode);
         } elseif ($action==='price_band') {
             demo_expect($keys===[],'Public price band request contained credentials.');
             return demo_price_band_fixture($provider,$intent['symbol'],$instrumentMode);
@@ -186,6 +193,16 @@ try {
             demo_expect($r['state']==='INSTRUMENT_REVIEW_REQUIRED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null&&
                 DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest)===$previous,'Invalid fresh price source allowed v2 fallback: '.$bad);
         }
+        $modes=['fee_unavailable','fee_wrong_symbol','fee_negative','fee_missing'];
+        $modes[]=$provider==='binance_testnet'?'fee_discount':'fee_stale';
+        foreach($modes as $bad){
+            $instrumentMode=$bad;$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
+            demo_expect($r['state']==='FEE_REVIEW_REQUIRED'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null&&
+                DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest)===$previous,'Bad signed fee response permitted BUY or old fallback: '.$bad);
+        }
+        // Notional alone fits 100 USDT; dynamic whole-fee reserve does not.
+        $instrumentMode='fee_high';$r=acts_demo_gateway($db,$admin,$provider,'submit',array_replace($intent,['quantity'=>'0.0019']),$fixture);
+        demo_expect($r['state']==='INSUFFICIENT_FEE_ADJUSTED_QUOTE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Fee-adjusted budget overrun admitted.');
         $instrumentMode='band_low';$r=acts_demo_gateway($db,$admin,$provider,'submit',$intent,$fixture);
         demo_expect($r['state']==='PRICE_BAND_RANGE'&&!$r['submit_attempted']&&DemoExchangeOrder($db,$owner,$provider,$intent['client_id'])===null,'Dynamic BUY ceiling exceeded.');
         $instrumentMode='good';
@@ -204,13 +221,22 @@ try {
         $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
         $row=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);$e=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
         demo_expect((int)$row['instrument_evidence_id']===(int)$e['id']&&$row['instrument_evidence_sha256']===$e['evidence_sha256']&&
-            acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_AND_PRICE_BANDS_MATCH','Journal lost exact instrument evidence.');
+            acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_PRICE_FEE_MATCH','Journal lost exact instrument evidence.');
         demo_expect(acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms'])!==null&&
             acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms']+10001)===null&&
             acts_demo_instrument_verified(array_replace($e,['band_response_body'=>'{}']),$owner,$provider,$intent['symbol'],$digest,time())===null&&
             acts_demo_instrument_verified(array_replace($e,['band_observed_ms'=>(int)$e['band_observed_ms']-1]),$owner,$provider,$intent['symbol'],$digest,time())===null,
             'Band source time or tamper check failed.');
+        $fee=acts_demo_instrument_fee_verified($e,(int)$e['fee_observed_ms']);
+        demo_expect($fee!==null&&$fee['expected_fee_asset']==='BTC'&&$fee['reserve_asset']==='USDT'&&
+            $fee['rate_units']===($provider==='binance_testnet'?'160000':'100000')&&
+            acts_demo_instrument_fee_verified($e,(int)$e['fee_observed_ms']+10001)===null&&
+            acts_demo_instrument_verified(array_replace($e,['fee_response_body'=>'{}']),$owner,$provider,$intent['symbol'],$digest,time())===null&&
+            acts_demo_instrument_verified(array_replace($e,['verified_free_quote_units'=>'1']),$owner,$provider,$intent['symbol'],$digest,time())===null,
+            'Signed fee source, amount, currency or quote evidence binding failed.');
     }
+    echo "PASS: both signed dynamic fee sources, undiscounted full rate, exact reserve, missing/negative/discount/stale response denial, receipt binding.
+";
     echo "PASS: dynamic Binance reference/Bybit BUY bounds, invalid source rejection, v2 binding and no fallback.
 ";
     echo "PASS: manual BUY requires new exact sandbox instrument evidence; failed refresh, wrong symbol, off-step, off-tick, min notional denied, admitted journal bound.\n";

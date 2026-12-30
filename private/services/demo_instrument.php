@@ -5,6 +5,7 @@ require_once __DIR__.'/live_spot_filter.php';
 require_once __DIR__.'/demo_wallet_reconciliation.php';
 require_once __DIR__.'/../models/demo_instrument_evidence.php';
 require_once __DIR__.'/../models/demo_auto_plan.php';
+require_once __DIR__.'/demo_fee.php';
 
 // Exact fixed-scale strings; recognize trailing zeros, never truncate significant digits.
 function acts_demo_instrument_decimal(mixed $v):?string
@@ -141,6 +142,21 @@ function acts_demo_instrument_band_verified(array $row,int $nowMs):?array
     $f=acts_demo_band_bounds($row['provider'],$row['symbol'],$row['response_body'],['status'=>200,'body'=>$body],$nowMs);
     return $f===null||$f['source_ms']>(int)$at?null:$f;
 }
+function acts_demo_instrument_fee_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body,int $bandObserved,string $bandBody,int $feeObserved,string $feeBody,string $free):string
+{
+    return hash('sha256',json_encode(['demo_instrument_v3',acts_demo_instrument_band_hash($owner,$provider,$symbol,$digest,$observed,$body,$bandObserved,$bandBody),
+        $feeObserved,hash('sha256',$feeBody),$free],JSON_THROW_ON_ERROR));
+}
+function acts_demo_instrument_fee_verified(array $row,int $nowMs):?array
+{
+    $fee=$row['fee_response_body']??null;$at=$row['fee_observed_ms']??null;$free=$row['verified_free_quote_units']??null;
+    if(!is_string($fee)||$at===null||!is_string($free)||!preg_match('/\A[0-9]{1,24}\z/',$free)||
+        (int)$at<(int)$row['observed_at']*1000||(int)$at>$nowMs||$nowMs-(int)$at>10000){return null;}
+    // Fee request is made before price-band read, so require the fee response to precede that observation.
+    if((int)$at>(int)$row['band_observed_ms']){return null;}
+    $reply=['status'=>200,'body'=>$fee];
+    return acts_demo_fee_rate($row['provider'],$row['symbol'],$reply,(int)$at)===null?null:acts_demo_fee_rate($row['provider'],$row['symbol'],$reply,$nowMs);
+}
 function acts_demo_instrument_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body):string
 {
     return hash('sha256',json_encode(['demo_instrument_v1',$owner,$provider,$symbol,$digest,$observed,hash('sha256',$body)],JSON_THROW_ON_ERROR));
@@ -155,6 +171,11 @@ function acts_demo_instrument_verified(?array $row,int $owner,string $provider,s
     if(($band===null)!==($at===null)||($band!==null&&!is_string($band))){return null;}
     $sha=$band===null?acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$t,$body):
         acts_demo_instrument_band_hash($owner,$provider,$symbol,$digest,$t,$body,(int)$at,$band);
+    $fee=$row['fee_response_body']??null;$feeAt=$row['fee_observed_ms']??null;$free=$row['verified_free_quote_units']??null;
+    if($fee!==null||$feeAt!==null||$free!==null){
+        if($band===null||!is_string($fee)||$feeAt===null||!is_string($free)||!preg_match('/\A[0-9]{1,24}\z/',$free)){return null;}
+        $sha=acts_demo_instrument_fee_hash($owner,$provider,$symbol,$digest,$t,$body,(int)$at,$band,(int)$feeAt,$fee,$free);
+    }
     if(!hash_equals($row['evidence_sha256'],$sha)){return null;}
     return acts_demo_instrument_filters($provider,$symbol,['status'=>200,'body'=>$body]);
 }
@@ -195,10 +216,11 @@ function acts_demo_instrument_capture($db,array $session,int $planId,?callable $
 
 // Common BUY path. Caller must hold the named provider lock. Refresh always;
 // a previously valid receipt is never used as fallback after a failed read.
-function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,string $symbol,array $keys,?callable $fixture=null):?array
+function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,string $symbol,array $keys,string $free,?callable $fixture=null,?string &$failure=null):?array
 {
+    $failure='INSTRUMENT_REVIEW_REQUIRED';
     $env=getenv('ACTS_ENV');
-    if($owner<=0||acts_demo_instrument_url($provider,$symbol)===null||!in_array($env,['local','test'],true)||
+    if(!preg_match('/\A[0-9]{1,24}\z/',$free)||$owner<=0||acts_demo_instrument_url($provider,$symbol)===null||!in_array($env,['local','test'],true)||
         ($env==='test')!==($fixture!==null)||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'){return null;}
     $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
     $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
@@ -215,6 +237,11 @@ function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,str
     if($f===null||time()<$observed||time()-$observed>10||hrtime(true)-$started>10000000000||
         $current===null||!hash_equals($keys['key'],$current['key'])||!hash_equals($keys['secret'],$current['secret'])){return null;}
     $body=$reply['body'];
+    // Signed read only. Account-specific rates cannot be substituted from public tiers.
+    $fee=$fixture===null?acts_demo_http($provider,'fee',['symbol'=>$symbol],$keys):$fixture($provider,'fee',['symbol'=>$symbol],$keys);
+    $feeAt=(int)floor(microtime(true)*1000);
+    $feeRate=acts_demo_fee_rate($provider,$symbol,$fee,$feeAt);
+    if($feeRate===null||hrtime(true)-$started>15000000000){$failure='FEE_REVIEW_REQUIRED';return null;}
     $band=$fixture===null?acts_demo_instrument_read($provider,$symbol,true):$fixture($provider,'price_band',['symbol'=>$symbol],[]);
     $bandAt=(int)floor(microtime(true)*1000);
     $bounds=acts_demo_band_bounds($provider,$symbol,$body,$band,$bandAt);
@@ -222,13 +249,14 @@ function acts_demo_instrument_refresh_locked($db,int $owner,string $provider,str
     if($bounds===null||hrtime(true)-$started>15000000000||$after===null||
         !hash_equals($keys['key'],$after['key'])||!hash_equals($keys['secret'],$after['secret'])){return null;}
     $before=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
-    $sha=acts_demo_instrument_band_hash($owner,$provider,$symbol,$digest,$observed,$body,$bandAt,$band['body']);
-    if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$observed,$body,$sha,$bandAt,$band['body'])){return null;}
+    $sha=acts_demo_instrument_fee_hash($owner,$provider,$symbol,$digest,$observed,$body,$bandAt,$band['body'],$feeAt,$fee['body'],$free);
+    if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$observed,$body,$sha,$bandAt,$band['body'],$feeAt,$fee['body'],$free)){return null;}
     $id=(int)mysqli_insert_id($db);
     $row=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
     if($row===null||(int)$row['id']!==$id||$id<=(int)($before['id']??0)||!hash_equals($sha,$row['evidence_sha256'])||
         acts_demo_instrument_verified($row,$owner,$provider,$symbol,$digest,time())===null||
-        acts_demo_instrument_band_verified($row,(int)floor(microtime(true)*1000))===null){return null;}
+        acts_demo_instrument_band_verified($row,(int)floor(microtime(true)*1000))===null||
+        acts_demo_instrument_fee_verified($row,(int)floor(microtime(true)*1000))===null){return null;}
     return $row;
 }
 function acts_demo_instrument_admission($db,array $expected,int $owner,string $provider,string $symbol,string $digest,array $intent):string
@@ -241,5 +269,11 @@ function acts_demo_instrument_admission($db,array $expected,int $owner,string $p
     $bounds=acts_demo_instrument_band_verified($latest,(int)floor(microtime(true)*1000));
     if($bounds===null){return 'PRICE_BAND_REVIEW_REQUIRED';}
     $basic=acts_demo_instrument_match($f,$intent['quantity']??null,$intent['limit_price']??null);
-    return $basic!=='INSTRUMENT_BASIC_FILTERS_MATCH'?$basic:acts_demo_band_match($bounds,$intent['limit_price']??null);
+    if($basic!=='INSTRUMENT_BASIC_FILTERS_MATCH'){return $basic;}
+    $match=acts_demo_band_match($bounds,$intent['limit_price']??null);
+    if($match!=='INSTRUMENT_AND_PRICE_BANDS_MATCH'){return $match;}
+    $fee=acts_demo_instrument_fee_verified($latest,(int)floor(microtime(true)*1000));
+    if($fee===null){return 'FEE_REVIEW_REQUIRED';}
+    $reserve=acts_demo_fee_reserve($fee,$intent['quantity']??null,$intent['limit_price']??null,$latest['verified_free_quote_units']);
+    return $reserve===null?'FEE_REVIEW_REQUIRED':($reserve['within_free']?'INSTRUMENT_PRICE_FEE_MATCH':'INSUFFICIENT_FEE_ADJUSTED_QUOTE');
 }

@@ -118,6 +118,7 @@ try {
         $calls[]=[$provider,$action];
         if ($action==='account') { return $accountFixture($provider); }
         elseif ($action==='instrument') { auto_demo_expect($keys===[],'Public auto metadata got credentials.');return $instrument($provider,$intent['symbol']); }
+        elseif ($action==='fee') { auto_demo_expect($keys!==[],'Signed fee missing credentials.');return demo_fee_fixture($provider,$intent['symbol']); }
         elseif ($action==='price_band') { auto_demo_expect($keys===[],'Public auto price band got credentials.');return demo_price_band_fixture($provider,$intent['symbol']); }
         elseif ($action==='submit') { $d=$provider==='binance_testnet'?['symbol'=>$intent['symbol'],'orderId'=>42,'clientOrderId'=>$intent['client_id']]:
             ['retCode'=>0,'result'=>['orderId'=>'demo-auto-42','orderLinkId'=>$intent['client_id']]]; }
@@ -133,17 +134,17 @@ try {
         $id=(int)$plan['id'];
         $invalid=static fn():array=>['status'=>200,'body'=>'[]'];
         auto_demo_expect(acts_demo_auto_tick_logged($db,$session,$id,$invalid,$order,$now)['state']==='MARKET_UNVERIFIED','Invalid feed accepted.');
-        $failInstrument=static fn(string $p,string $a,array $i,array $k):array=>$a==='price_band'?['status'=>503,'body'=>'']:$order($p,$a,$i,$k);
+        $failInstrument=static fn(string $p,string $a,array $i,array $k):array=>$a==='fee'?['status'=>503,'body'=>'']:$order($p,$a,$i,$k);
         $now-=60000;
         $denied=acts_demo_auto_tick_logged($db,$session,$id,$market,$failInstrument,$now);
         $now+=60000;
-        auto_demo_expect($denied['state']==='INSTRUMENT_REVIEW_REQUIRED'&&!$denied['submit_attempted']&&
+        auto_demo_expect($denied['state']==='FEE_REVIEW_REQUIRED'&&!$denied['submit_attempted']&&
             DemoExchangeOrder($db,$owner,$provider,$denied['client_id'])===null,'Auto BUY bypassed failed metadata refresh.');
         $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS' &&!$r['live'],'Automatic demo submit failed.');
         $j=DemoExchangeOrder($db,$owner,$provider,$r['client_id']);
         $e=DemoInstrumentEvidence($db,$owner,$provider,$plan['symbol'],hash('sha256',$provider.':'.$creds['key']));
-        auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256']&&$e['band_response_body']!==null,'Auto order not bound to exact instrument and band evidence.');
+        auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256']&&$e['band_response_body']!==null&&$e['fee_response_body']!==null,'Auto order not bound to exact instrument, band and fee evidence.');
         $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed.');
         $before=count($calls);

@@ -8,11 +8,12 @@ function acts_demo_client_id(mixed $v): bool { return is_string($v)&&preg_match(
 
 function acts_demo_request(string $provider,string $action,array $identity,array $credentials,int $now): array
 {
-    if (!acts_demo_provider($provider)||!in_array($action,['account','submit','status','cancel','fills'],true)||
+    if (!acts_demo_provider($provider)||!in_array($action,['account','submit','status','cancel','fills','fee'],true)||
         !is_string($credentials['key']??null)||preg_match('/\A[A-Za-z0-9_-]{8,256}\z/',$credentials['key'])!==1||
         !is_string($credentials['secret']??null)||preg_match('/\A[!-~]{8,512}\z/',$credentials['secret'])!==1||
         $now<1000000000000||$now>9999999999999) { throw new InvalidArgumentException('Invalid sandbox request.'); }
-    if ($action!=='account'&&(!acts_demo_symbol($identity['symbol']??null)||!acts_demo_client_id($identity['client_id']??null))) {
+    if ($action==='fee'&&!acts_demo_symbol($identity['symbol']??null)) { throw new InvalidArgumentException('Invalid fee symbol.'); }
+    if (!in_array($action,['account','fee'],true)&&(!acts_demo_symbol($identity['symbol']??null)||!acts_demo_client_id($identity['client_id']??null))) {
         throw new InvalidArgumentException('Invalid demo intent identity.');
     }
     if ($action==='fills'&&(!is_string($identity['exchange_id']??null)||preg_match('/\A[A-Za-z0-9_-]{1,64}\z/',$identity['exchange_id'])!==1||
@@ -27,9 +28,10 @@ function acts_demo_request(string $provider,string $action,array $identity,array
     if ($provider==='binance_testnet') {
         $base='https://testnet.binance.vision';
         $method=match($action){'submit'=>'POST','cancel'=>'DELETE',default=>'GET'};
-        $path=match($action){'account'=>'/api/v3/account','fills'=>'/api/v3/myTrades',default=>'/api/v3/order'};
+        $path=match($action){'account'=>'/api/v3/account','fee'=>'/api/v3/account/commission','fills'=>'/api/v3/myTrades',default=>'/api/v3/order'};
         $params=match($action) {
             'account'=>[],
+            'fee'=>['symbol'=>$identity['symbol']],
             'fills'=>['symbol'=>$identity['symbol'],'orderId'=>$identity['exchange_id'],'limit'=>1000],
             'submit'=>['symbol'=>$identity['symbol'],'side'=>strtoupper($identity['side']),'type'=>'LIMIT','timeInForce'=>'GTC',
                 'quantity'=>$identity['quantity'],'price'=>$identity['limit_price'],'newClientOrderId'=>$identity['client_id'],'newOrderRespType'=>'ACK'],
@@ -44,9 +46,10 @@ function acts_demo_request(string $provider,string $action,array $identity,array
     }
     $base='https://api-demo.bybit.com';
     $method=in_array($action,['submit','cancel'],true)?'POST':'GET';
-    $path=match($action){'account'=>'/v5/account/wallet-balance','submit'=>'/v5/order/create','cancel'=>'/v5/order/cancel','status'=>'/v5/order/realtime','fills'=>'/v5/execution/list'};
+    $path=match($action){'account'=>'/v5/account/wallet-balance','fee'=>'/v5/account/fee-rate','submit'=>'/v5/order/create','cancel'=>'/v5/order/cancel','status'=>'/v5/order/realtime','fills'=>'/v5/execution/list'};
     $params=match($action){
         'account'=>['accountType'=>'UNIFIED'],
+        'fee'=>['category'=>'spot','symbol'=>$identity['symbol']],
         'fills'=>['category'=>'spot','symbol'=>$identity['symbol'],'orderId'=>$identity['exchange_id'],'limit'=>100],
         'submit'=>['category'=>'spot','symbol'=>$identity['symbol'],'side'=>ucfirst($identity['side']),'orderType'=>'Limit',
             'qty'=>$identity['quantity'],'price'=>$identity['limit_price'],'timeInForce'=>'GTC','orderLinkId'=>$identity['client_id'],'isLeverage'=>0,'orderFilter'=>'Order'],

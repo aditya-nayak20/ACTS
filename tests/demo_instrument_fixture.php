@@ -33,3 +33,23 @@ function demo_price_band_fixture(string $provider,string $symbol,string $mode='g
             'sellLmt'=>'45000','ts'=>(string)$ts]];
     return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
 }
+
+function demo_fee_fixture(string $provider,string $symbol,string $mode='good'):array
+{
+    if($mode==='fee_unavailable'){return ['status'=>503,'body'=>''];}
+    if($mode==='fee_wrong_symbol'){$symbol='WRONGUSDT';}
+    $rate=$mode==='fee_high'?'0.06':($mode==='fee_negative'?'-0.001':'0.001');
+    if($provider==='binance_testnet'){
+        $r=['symbol'=>$symbol,'standardCommission'=>['maker'=>'0.0005','taker'=>$rate,'buyer'=>'0.0002','seller'=>'0.0003'],
+            'specialCommission'=>['maker'=>'0','taker'=>'0.0001','buyer'=>'0.0001','seller'=>'0'],
+            'taxCommission'=>['maker'=>'0','taker'=>'0.0001','buyer'=>'0.0001','seller'=>'0'],
+            'discount'=>['enabledForAccount'=>$mode==='fee_discount','enabledForSymbol'=>true,'discountAsset'=>'BNB','discount'=>'0.25']];
+        if($mode==='fee_missing'){unset($r['taxCommission']['buyer']);}
+    }else{
+        $ts=(int)floor(microtime(true)*1000);
+        if($mode==='fee_stale'){$ts-=11000;}
+        $r=['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$symbol,'makerFeeRate'=>'0.0005','takerFeeRate'=>$rate]]],'time'=>$ts];
+        if($mode==='fee_missing'){unset($r['result']['list'][0]['takerFeeRate']);}
+    }
+    return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
+}

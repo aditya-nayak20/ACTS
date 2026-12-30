@@ -1265,3 +1265,27 @@ https://bybit-exchange.github.io/docs/v5/market/order-price-limit .
 Actual remote account acceptance, exact fallback for explicitly absent
 Binance reference, dynamic fee/account filters and protective demo exits
 remain pending. Live OFF.
+
+Migration 071: every sandbox BUY now requests current account-specific signed
+fee information on the fixed sandbox host. Binance Spot Testnet
+`/api/v3/account/commission`: full sum of standard, special and tax maker/
+taker plus BUY components; choose larger maker/taker total. If an active
+discount could change the fee currency, deny rather than assume BNB or a
+discount. Bybit Demo attempts documented spot `/v5/account/fee-rate`; the
+general endpoint is documented, but it is not explicitly listed in the Demo
+supported-account API list. An unsupported/error response therefore denies
+BUY, with no production endpoint/fixed fee fallback. Real demo availability
+has not been tested. Normal BUY expects acquired-base fee; actual currency
+must still be obtained from fills. A conservative USDT equivalent of the full
+fee, plus notional, is rounded up to 8-decimal units against freshly matched
+free USDT, and net acquired base must remain positive. This is a conservative
+estimate, not a guarantee of exchange rounding on multiple partial fills.
+The v3 owner/key/symbol receipt hashes both instrument/band responses, fee
+response and observed free quote; older receipts remain unchanged and cannot
+admit new BUY. Existing status/cancel/SELL and Live OFF unchanged. Test
+transport is synthetic only, no remote account or order.
+Sources: https://developers.binance.com/docs/binance-spot-api-docs/testnet/rest-api ,
+https://developers.binance.com/docs/binance-spot-api-docs/faqs/commission_faq ,
+https://bybit-exchange.github.io/docs/v5/account/fee-rate ,
+https://bybit-exchange.github.io/docs/v5/demo ,
+https://www.bybit.com/en/help-center/article/Bybit-Spot-Fees-Explained .

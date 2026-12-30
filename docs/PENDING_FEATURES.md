@@ -162,3 +162,20 @@ reference official fallback only if exact window can be verified; genuine
 account-specific fee/rate/currency and filters, protective demo SL/TP/exit
 quantity, local demo acceptance/10–15 day pilot. No real remote requests,
 orders, or live activation.
+
+Demo BUY fee evidence (071): authenticated per-symbol provider fee response
+on fixed sandbox host, no public tier, static rate or discount assumptions.
+Binance full maker/taker+BUY standard/special/tax maximum; active
+discount ambiguity blocks. Bybit spot fee-rate endpoint requires exact
+fresh category/symbol/account response; official demo list does not explicitly
+list this endpoint, so actual supported account acceptance remains a blocker
+and unsupported response fails closed. V3 receipt binds raw fee response,
+observation and matched free-USDT units to prior instrument/band source hash.
+Full fee quote-equivalent and notional rounded up at 8 decimals; positive net
+base and quote remainder required. Actual charged fee asset/rate comes from
+fill record, not preflight assumption. Conservative reserve is not a
+guarantee for exchange per-fill rounding. Pending: local authorized sandbox
+fee endpoint acceptance, account-specific order/asset filters, exact Binance
+absent-reference fallback only if independently verified, protective demo
+exit quantities/SL/TP, 10–15 day local pilot. No real request/order, credentials,
+PC changes or live enabling by CI.
