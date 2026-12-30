@@ -839,4 +839,31 @@ points over at most 1,000 comparable samples, rounded up. Fewer than two
 samples or zero peak is insufficient evidence. Observed drawdown is not
 continuous, does not include unobserved losses/spreads/exit fees, and is not
 real-account data. The configured cap is a monitoring preview, not an entry
-gate; automatic snapshot scheduling and enforcement remain pending.
+gate; automatic snapshot scheduling is optional below; entry enforcement remains pending.
+
+
+### Automatic sampled equity monitor (local paper only)
+
+Run `php scripts/paper-equity-monitor.php --owner LOCAL_OWNER_ID` on the
+authorized local demo database. Replace the owner ID with the local account
+whose virtual wallets are to be monitored. This CLI-only operation reads the
+owner's current database wallet population and existing verified candle history,
+checks permissions, serializes overlapping monitor runs and records at most one
+immutable equity observation per quote and minute. No fixed pair list or fake
+price is substituted. No new wallet, order, exchange request or risk-setting
+change occurs, even while entries are paused. A missing/stale candle, missing
+wallet, invalid ledger, insufficient samples or breached monitoring cap is
+reported as review required (exit 2); unknown values remain null. Existing
+historical samples are not continuous equity or authorization to trade.
+
+On Windows preview a one-minute task with
+`./scripts/install-paper-equity-monitor.ps1 -OwnerId LOCAL_OWNER_ID -PhpPath 'E:\xampp\php\php.exe' -Hours 240`.
+The preview does not create or start anything. After verifying actual local
+database and market worker, explicit `-Register` registers a limited, interactive
+owner-scoped task. The task targets second 35 of each minute; if the market
+worker has not saved the exact latest closed candle in that minute, capture
+fails closed rather than using an older value. Keep the PC awake and verify
+Task Scheduler and Paper Dashboard → Equity and Drawdown. A registered task
+does not prove uptime, current samples or actual risk enforcement. This is
+monitoring only; the max drawdown entry gate requires a separate safety change.
+No live trading.

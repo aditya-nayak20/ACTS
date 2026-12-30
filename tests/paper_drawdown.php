@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require __DIR__.'/../private/services/paper_drawdown.php';
+require __DIR__.'/../private/services/paper_equity_monitor.php';
 require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/models/user.php';
 require __DIR__.'/../private/services/strategy.php';
@@ -24,6 +24,12 @@ dd_expect(acts_paper_equity_price('100000.000000000000000000')===100000000000 &&
     acts_paper_equity_price('0.000000000000000000')===null &&
     acts_paper_equity_price('10.123456000000000001')===null,
     'Stored decimal scale must be normalized losslessly, not rounded.');
+dd_expect(acts_paper_equity_monitor_quotes([['pair'=>'I-DDTEST_INR'],['pair'=>'B-BTC_USDT']],false)===['INR','USDT']&&
+    acts_paper_equity_monitor_quotes([],true)===['INR']&&acts_paper_equity_monitor_quotes([],false)===[]&&
+    acts_paper_equity_monitor_quotes([['pair'=>'INVALID']],true)===null&&
+    acts_paper_equity_monitor_quotes([['pair'=>'I-DDTEST_INR'],['pair'=>'I-DDTEST_INR']],false)===null&&
+    acts_paper_equity_monitor_quotes(array_fill(0,51,['pair'=>'I-DDTEST_INR']),false)===null,
+    'Monitor quote discovery must be wallet-backed, bounded and duplicate-safe.');
 if (($argv[1]??'')!=='--db') { echo "PASS: sampled drawdown, arithmetic, wallet population and threshold preview.\n";exit; }
 if (PHP_SAPI!=='cli'||getenv('ACTS_ENV')!=='test'||getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 $db=acts_app_db();
@@ -40,6 +46,13 @@ dd_expect(acts_paper_capture_equity($db,$session,'INR',$now)['state']==='CAPTURE
 dd_expect(RiskControlStat($db,1,$admin,0)&&acts_paper_simulate($db,$session,$strategy,'buy',1,bin2hex(random_bytes(16)))['filled'],
     'Fixed paper buy failed.');
 dd_expect(acts_paper_capture_equity($db,$session,'INR',$now+60000)['state']==='CAPTURED','Second capture failed.');
+$monitor=acts_paper_equity_monitor($db,$owner,$now+60000);
+dd_expect($monitor['state']==='RECORDED'&&count($monitor['quotes'])===1&&$monitor['quotes'][0]['quote']==='INR'&&
+    $monitor['quotes'][0]['capture']==='ALREADY_CAPTURED'&&$monitor['quotes'][0]['current_bps']===1&&
+    $monitor['live']===false&&$monitor['execution_allowed']===false&&
+    acts_paper_equity_monitor($db,PHP_INT_MAX,$now+60000)['state']==='DENIED'&&
+    count(PaperEquitySnapshots($db,$owner,'INR'))===2&&PaperEquitySnapshots($db,$owner,'USDT')===[],
+    'Owner monitor, deduplication, and quote isolation failed.');
 $report=acts_paper_sampled_drawdown(PaperEquitySnapshots($db,$owner,'INR'),1000);
 dd_expect($report['samples']===2&&$report['current_bps']===1&&$report['max_bps']===1,'Fixed fee drawdown missing.');
 // A newly funded priced wallet changes the comparison population.
@@ -51,7 +64,10 @@ dd_expect(acts_priced_paper_buy($db,$session,$strategy,$pair,1,bin2hex(random_by
 dd_expect(acts_paper_capture_equity($db,$session,'INR',$at)['state']==='REVIEW_REQUIRED'&&
     count(PaperEquitySnapshots($db,$owner,'INR'))===2,'Missing candle created unverified equity.');
 $bar=acts_history_bar($pair,'1m',['open_time_ms'=>$at-60000,'open'=>$price,'high'=>$price,'low'=>$price,'close'=>$price,'volume'=>'1'],$at);
-dd_expect($bar!==null&&CandleHistoryNew($db,$bar)&&acts_paper_capture_equity($db,$session,'INR',$at)['state']==='CAPTURED',
+dd_expect(acts_paper_equity_monitor($db,$owner,$at)['state']==='REVIEW_REQUIRED'&&
+    count(PaperEquitySnapshots($db,$owner,'INR'))===2,'Missing candle monitor must not record zero or authorize a trade.');
+dd_expect($bar!==null&&CandleHistoryNew($db,$bar)&&
+    ($new=acts_paper_equity_monitor($db,$owner,$at))['state']==='REVIEW_REQUIRED'&&$new['quotes'][0]['capture']==='CAPTURED',
     'Verified priced equity not stored.');
 $rows=PaperEquitySnapshots($db,$owner,'INR');
 dd_expect(count($rows)===3&&acts_paper_sampled_drawdown($rows,1000)['samples']===1&&

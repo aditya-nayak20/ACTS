@@ -51,6 +51,7 @@ jobs:
           php tests/master_trading_rules.php
           php tests/paper_position_plan.php
           php tests/paper_drawdown.php
+          status=0; php scripts/paper-equity-monitor.php --owner 0 || status=$?; test "$status" -eq 64
           php tests/demo_chart.php
           php tests/coindcx_account_probe.php
           php tests/coindcx_order_status_probe.php

@@ -39,7 +39,7 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paper Drawdown · ACTS</title><link rel="stylesheet" href="status.css"></head>
 <body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>Sampled Paper Equity and Drawdown</h1>
 <nav><a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper-risk-settings.php">Drawdown settings</a></nav>
-<p>Recorded local paper equity uses reconciled wallets and last fully closed minute prices for every held pair. No stale-price fallback. Each capture is explicit and at most one per minute per quote. A new wallet population begins a separate comparable series.</p>
+<p>Recorded local paper equity uses reconciled wallets and last fully closed minute prices for every held pair. No stale-price fallback. Captures are at most one per minute per quote. Optional local background monitoring uses the same checked snapshot service. A new wallet population begins a separate comparable series.</p>
 <p>These are sampled historical points, not continuous equity, real account data or a guaranteed maximum drawdown. This threshold is monitoring only; it does not authorize or block trading yet.</p>
 <p><a href="paper-drawdown.php?quote=INR">INR</a> · <a href="paper-drawdown.php?quote=USDT">USDT</a></p>
 <form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>"><button type="submit" name="action" value="capture">Capture verified <?=$esc($quote)?> equity</button></form>
@@ -51,4 +51,5 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <dt>Monitoring cap (%)</dt><dd><?=$rule===null?'Not verified':$amount($report['limit_bps'])?></dd>
 <dt>Latest sample cap reached</dt><dd><?=$report['limit_reached']===null?'Not verified':($report['limit_reached']?'Yes':'No')?></dd></dl>
 <?php if ($report['truncated']): ?><p>Only the latest 1,000 comparable samples are included.</p><?php endif; ?>
+<p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>
