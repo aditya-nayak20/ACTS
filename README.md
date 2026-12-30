@@ -1194,3 +1194,35 @@ every source sample and checkpoint still needs verification each actual
 BUY. No persisted shortcut, caller-provided evidence or cross-transaction
 cache is accepted. This is an accelerated isolated DB test, not a
 real-market timing, continuous intraminute drawdown or return claim.
+
+### Owner-bound demo BUY account admission
+
+New sandbox opening baselines use an owner-bound v2 digest covering the
+provider, credential-key digest, owner, zero pre-activity cutoff and actual
+observed balances. This does not change the previous table schema or
+rewrite old v1 receipts. Legacy v1 balances remain readable for review,
+but cannot authorize a new demo BUY. No new baseline can be captured for
+a key generation with earlier orders, or where another owner's current
+or historical baseline/order exists. Key digest does not prove exchange
+account identity across different keys or external account activity.
+
+Before either manual or automatic sandbox BUY submits, the common gateway
+holds the provider lock and requires the owner's bound opening receipt,
+complete matched subsequent terminal fills and native-asset fees, and a
+fresh signed account response for the same active credentials. The current
+unencumbered spot wallet must match all reconstructed balances exactly.
+Order notional uses exact decimal arithmetic and must be strictly less
+than verified free USDT, leaving positive remainder. The observation
+window is bounded to 15 seconds from the synchronous account-read start;
+profile rotation/disable shares the provider lock and credentials are
+rechecked before journaling. On failure there is no new submission; account
+reads and actual submit attempts are distinguished. Status/cancel remain
+independent, and the balance/history BUY gate is not imposed on existing
+SELLs. New submissions using another owner's known account scope are
+denied, including SELLs. No live endpoint/order is enabled.
+
+This does not yet validate dynamic exchange instrument filters, actual fee
+rates/fee-currency buffer, or held-quantity/strategy-specific protective
+demo exits. Sandbox account identity, remote fills and sustained pilot
+still need separate local verification with actual authorized demo account
+credentials. CI uses fictional keys and injected responses only.

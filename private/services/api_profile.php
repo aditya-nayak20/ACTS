@@ -71,13 +71,23 @@ function acts_api_profile_change($db,array $session,string $provider,string $act
 {
     if (!acts_can($db,$session,'admin.status.view') || !in_array($provider,['openrouter','coindcx','bybit_demo','binance_testnet'],true) ||
         acts_api_source()!=='database') { return false; }
-    $actor=$session['acts_user_id'];
-    $row=ApiProfile($db,$provider);
-    if ($action==='save') {
-        $f=['actor'=>$actor,'provider'=>$provider,'sealed'=>acts_api_seal($provider,$data)];
-        return $row===null ? ApiProfileNew($db,$f) : ApiProfileUpdate($db,$f);
+    $actor=$session['acts_user_id'];$lock=null;
+    // Serialize demo key rotation/disable with the same provider lock used
+    // by admission and sandbox transport; no key values are logged.
+    if(in_array($provider,['binance_testnet','bybit_demo'],true)){
+        $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+        $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
+        if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return false;}
     }
-    if ($row===null || !in_array($action,['enable','disable'],true) || (int)$row['status']===100) { return false; }
-    if ($action==='enable') { acts_api_unseal($provider,$row['encrypted_credentials']); }
-    return ApiProfileStat($db,$provider,$action==='enable'?1:0,$actor,$row['encrypted_credentials']);
+    try{
+        if(!acts_can($db,$session,'admin.status.view')){return false;}
+        $row=ApiProfile($db,$provider);
+        if ($action==='save') {
+            $f=['actor'=>$actor,'provider'=>$provider,'sealed'=>acts_api_seal($provider,$data)];
+            return $row===null ? ApiProfileNew($db,$f) : ApiProfileUpdate($db,$f);
+        }
+        if ($row===null || !in_array($action,['enable','disable'],true) || (int)$row['status']===100) { return false; }
+        if ($action==='enable') { acts_api_unseal($provider,$row['encrypted_credentials']); }
+        return ApiProfileStat($db,$provider,$action==='enable'?1:0,$actor,$row['encrypted_credentials']);
+    }finally{if($lock!==null){try{mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}catch(Throwable $e){}}}
 }

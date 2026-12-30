@@ -8,6 +8,7 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
+trap 'printf "HTTP smoke failed at line %s\n" "$LINENO" >&2; if [[ -f "$work/server.log" ]]; then tail -n 20 "$work/server.log" >&2; fi' ERR
 a="$(openssl rand -hex 16)"
 b="$(openssl rand -hex 16)"
 c="$(openssl rand -hex 16)"

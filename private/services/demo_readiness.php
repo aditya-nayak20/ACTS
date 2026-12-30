@@ -35,7 +35,7 @@ function acts_demo_readiness($db,array $session):?array
                 unset($keys);
                 $profileState='PROFILE_DECRYPTED_LOCAL_ONLY';
                 $b=DemoWalletBaseline($db,$owner,$provider,$digest);
-                $baseline=$b!==null&&acts_demo_wallet_baseline_data($b)!==null;
+                $baseline=$b!==null&&acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)&&acts_demo_wallet_baseline_data($b,true)!==null;
             }catch(Throwable $e){$profileState='PROFILE_UNREADABLE';}
         }
         $count=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_auto_plan WHERE user=? AND provider=? AND status=1',[$owner,$provider]))[0];
