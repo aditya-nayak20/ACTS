@@ -1,11 +1,11 @@
 # ACTS — Pending Feature List
 
-Last review: 30 Dec 2026, 15:46 IST. Main branch. Live Trading remains OFF.
+Last review: 30 Dec 2026, 15:48 IST. Main branch. Live Trading remains OFF.
 
 | Order | Feature | Current evidence | Next completion condition |
 |---|---|---|---|
-| 1 | Automatic sampled paper equity monitoring | Code pushed `16af421`; PHP lint/pure checks and MySQL 8.0/8.4 foundation test steps passed, final run status pending. | Windows owner-scoped task preview and local schedule acceptance, actual fresh candle samples and failure states. |
-| 2 | Maximum drawdown entry enforcement | Pending; current cap is monitoring-only. | Durable account-level high-water calculation, validated current equity and fee projection, owner/quote isolation, no silent reset due to new wallet or rolling-window truncation, new buy/reservation/fill blocked on breach or missing evidence; exits/cancel unchanged by new gate. |
+| 1 | Automatic sampled paper equity monitoring | Code pushed `16af421`; PHP lint/pure checks and MySQL 8.0/8.4 foundation CI completed successfully (run 52728662371). | Windows owner-scoped task preview and local schedule acceptance, actual fresh candle samples and failure states. |
+| 2 | Maximum drawdown entry enforcement | Pure conservative drawdown calculation and test foundation added; DB history binding, bootstrap and enforcement still pending. Current cap is monitoring-only. | Durable account-level high-water calculation, validated current equity and fee projection, owner/quote isolation, no silent reset due to new wallet or rolling-window truncation, new buy/reservation/fill blocked on breach or missing evidence; exits/cancel unchanged by new gate. |
 | 3 | Paper automation local acceptance | Code and previous CI synthetic timeline tested; real local acceptance pending. | Backup/restore, local verified data, approved strategy, scheduler, auto buys/sells only on valid signals, balance/fees/orders/reconciliation and protective exits, documented actual test. |
 | 4 | External demo account setup | Binance Spot Testnet/Bybit Demo adapters and read-only readiness implemented; actual accounts unverified. | Local sandbox keys, account permissions, dynamic data/filters, opening wallet baseline; no real money. |
 | 5 | Demo order lifecycle and pilot | Some code and fixture tests exist; actual virtual fills and sustained pilot unverified. | Verify sandbox-only automatic/manual orders and exact fills, fees, wallet/position reconciliation, risk caps, protective exits, recovery and audit; 10–15 day logged pilot. |
