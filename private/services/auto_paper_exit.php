@@ -31,6 +31,6 @@ function acts_auto_exit_candidate($db,int $owner,string $pair,int $close): strin
         FROM app_priced_fill WHERE user=? AND pair=? AND status=4",[$owner,$pair]));
     $held=(int)$r['lots']; $cost=(int)$r['cost'];
     if ($w===null) { return ($held===0 && $cost===0 && (int)$r['cash_delta']===0)?'NO_POSITION':'REVIEW_REQUIRED'; }
-    if ((int)$w['cash_minor']!==$policy['opening']+(int)$r['cash_delta'] || (int)$w['lots']!==$held) { return 'REVIEW_REQUIRED'; }
+    if (($principal=acts_priced_wallet_opening($w))===null||(int)$w['cash_minor']!==$principal+(int)$r['cash_delta'] || (int)$w['lots']!==$held) { return 'REVIEW_REQUIRED'; }
     return acts_auto_exit_threshold($rules,$held,$cost,$close);
 }

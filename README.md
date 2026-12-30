@@ -92,7 +92,7 @@ This verifies one pinned upgrade path with synthetic data only. It is not a prod
 
 ## CoinDCX-priced paper trades (INR and USDT beta)
 
-Open `priced-paper.php` locally with an approved and enabled paper demo strategy and paper checks resumed. Enter an active CoinDCX INR or USDT catalog pair and number of lots (one lot is 0.0001 base asset). The server reads the latest completed 1-minute candle, rejects missing/stale/unsupported prices, and records the candle time and exact close (up to six fractional digits), notional and fictional fee. Cash arithmetic uses integer units of 0.01 INR or 0.01 USDT. A separate balance is created per owner and market on the first valid buy: 10,000 INR or 1,000 USDT. No conversion, shared cash, or cross-currency funding. Existing INR balances are unchanged. The migration seeds a pending USDT strategy; the admin must approve it and each user must opt in and set a USDT order limit. Simulated exposure/daily-loss limits are 5,000/100 INR and 500/20 USDT per market. No balances from the fixed-price DEMO wallet are transferred. Reusing a request key cannot create a second fill.
+Open `priced-paper.php` locally with an approved and enabled paper demo strategy and paper checks resumed. Enter an active CoinDCX INR or USDT catalog pair and number of lots (one lot is 0.0001 base asset). The server reads the latest completed 1-minute candle, rejects missing/stale/unsupported prices, and records the candle time and exact close (up to six fractional digits), notional and fictional fee. Cash arithmetic uses integer units of 0.01 INR or 0.01 USDT. A separate balance is created per owner and market on the first valid buy using DB-backed virtual opening funds (default DB policy: 10,000 INR or 1,000 USDT). No conversion, shared cash, or cross-currency funding. Existing INR balances are unchanged. The migration seeds a pending USDT strategy; the admin must approve it and each user must opt in and set a USDT order limit. Simulated exposure/daily-loss limits are 5,000/100 INR and 500/20 USDT per market. No balances from the fixed-price DEMO wallet are transferred. Reusing a request key cannot create a second fill.
 
 Buy and sell both stay in the fictional wallet. A sell needs enough lots for the same pair and records fee-adjusted realized P&L with weighted-average cost in the matching quote currency. The existing stop, stale-price, order and risk gates continue to apply; a mismatched wallet blocks settlement. This is not an executable quote, exchange match, real wallet, deposit or exchange fill. No order is sent outside ACTS. CoinDCX data is read-only; CI covers settlement with deterministic quote fixtures.
 
@@ -909,7 +909,30 @@ unauthorized scope, orphan fills or receipts and excessive audit history are
 explicitly unverified. Exit 0: recorded and reconciled priced wallets; exit 2:
 review required, including unattested legacy wallets; exit 3: no priced wallets;
 other errors are unavailable/denied. The fixed synthetic legacy ledger is not
-part of this report. Paper opening policy is still unchanged; configurable
-starting capital and population-bound account high-water drawdown enforcement
-remain separate pending features. Nothing here enables or authorizes orders,
+part of this report. The prospective opening policy below changes new wallets only; population-bound account high-water drawdown enforcement remains pending. Nothing here enables or authorizes orders,
 changes risk limits, calls an exchange, or activates Live Trading.
+
+
+### Future-only virtual opening settings (migrations 060–061)
+
+Open My Risk Settings while paper entries are paused. Save a virtual opening
+amount for INR and/or USDT. The owner and quote are bound to the signed-in
+session and same transaction lock as settlement. The system default is stored
+in MySQL; a missing/invalid DB policy blocks a new opening. Existing safe
+currency ceilings (10,000 INR / 1,000 USDT) remain upper bounds, not runtime
+funding values; a valid owner setting may lower the prospective amount.
+No additional funds or receipts are created by changing settings.
+
+For new wallets, settlement, reserved orders, account-wide risk, dashboard,
+wallet reconciliation and automated exit checks use each recorded opening
+principal, not the latest prospective policy. An invalid receipt fails
+closed. Earlier genuinely unattested legacy balances retain their existing
+arithmetic contract for compatibility, are clearly identified as needing
+funding review, and are not treated as verified drawdown principal.
+The separate fixed synthetic fixture keeps its historical funding contract.
+
+The existing pure position planning preview is an explicitly hypothetical
+scenario, not a wallet balance or trade authorization. All existing paper
+risk limits remain in force. No exchange API, real money, live execution or
+drawdown enforcement is enabled. Back up and verify restore before applying
+migrations locally; Windows/local acceptance is pending.

@@ -79,6 +79,7 @@ function acts_dashboard_money(?int $v): string { return $v===null ? 'Review requ
 <h3><?=acts_dashboard_html($w['pair'])?></h3>
 <?php if (!$w['verified']): ?><p class="review">Wallet check failed.</p><?php endif; ?>
 <dl>
+<dt>Recorded virtual opening</dt><dd><?=acts_dashboard_html($w['funding_state']==='LEGACY_UNATTESTED'?'Legacy history — review required':acts_dashboard_money($w['opening_minor']))?></dd>
 <dt>Total cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['cash']))?></dd>
 <dt>Available cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['available_cash']))?></dd>
 <dt>Reserved cash</dt><dd><?=acts_dashboard_html(acts_dashboard_money($w['cash_held']))?></dd>

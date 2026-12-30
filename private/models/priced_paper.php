@@ -6,9 +6,17 @@ require_once __DIR__ . '/../services/priced_funding_identity.php';
 function PricedWallet($db,int $owner,string $pair,bool $lock=false): ?array
 {
     if ($owner<1) { return null; }
-    $r=mysqli_execute_query($db,'SELECT cash_minor,lots FROM app_priced_wallet WHERE user=? AND pair=? AND status=1'
-        . ($lock ? ' FOR UPDATE' : ''),[$owner,$pair]);
-    return mysqli_fetch_assoc($r) ?: null;
+    $r=mysqli_execute_query($db,'SELECT id wallet_id,user,pair,created_at wallet_created_at,cash_minor,lots
+        FROM app_priced_wallet WHERE user=? AND pair=? AND status=1'.($lock?' FOR UPDATE':''),[$owner,$pair]);
+    $wallet=mysqli_fetch_assoc($r);
+    if (!$wallet) { return null; }
+    // Check by wallet identity, not receipt owner, so a mismatched receipt is
+    // detected rather than mistaken for an unattested historical wallet.
+    $receipt=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT wallet_id receipt_wallet_id,user receipt_user,
+        status receipt_status,pair receipt_pair,quote receipt_quote,opening_minor,wallet_created_at receipt_created_at,
+        receipt_sha256 FROM app_priced_wallet_funding WHERE wallet_id=?'.($lock?' FOR UPDATE':''),[$wallet['wallet_id']]));
+    return $wallet+($receipt?:array_fill_keys(['receipt_wallet_id','receipt_user','receipt_status','receipt_pair',
+        'receipt_quote','opening_minor','receipt_created_at','receipt_sha256'],null));
 }
 function PricedWallets($db,array $f): array
 {
@@ -16,12 +24,15 @@ function PricedWallets($db,array $f): array
     if ($owner<1) { return []; }
     if (($f['summary']??false)===true) {
         $active=ACTS_PAPER_ORDER_ACTIVE;
-        $r=mysqli_execute_query($db,"SELECT w.pair,w.cash_minor,w.lots,
+        $r=mysqli_execute_query($db,"SELECT w.id wallet_id,w.user,w.pair,w.created_at wallet_created_at,w.cash_minor,w.lots,
+        r.wallet_id receipt_wallet_id,r.user receipt_user,r.status receipt_status,r.pair receipt_pair,r.quote receipt_quote,
+        r.opening_minor,r.wallet_created_at receipt_created_at,r.receipt_sha256,
             COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.filled_lots,0) filled_lots,
             COALESCE(f.total_fees,0) total_fees,COALESCE(f.realized_pnl,0) realized_pnl,
             COALESCE(o.cash_held,0) cash_held,COALESCE(o.lots_held,0) lots_held,
             COALESCE(o.open_count,0) open_count
             FROM app_priced_wallet w
+            LEFT JOIN app_priced_wallet_funding r ON r.wallet_id=w.id
             LEFT JOIN (
                 SELECT pair,
                     SUM(IF(side='buy',-CAST(notional_minor AS SIGNED)-CAST(fee_minor AS SIGNED),

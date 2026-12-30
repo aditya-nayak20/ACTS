@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
+require_once __DIR__ . '/priced_funding_identity.php';
 require_once __DIR__ . '/paper_reconcile.php';
 require_once __DIR__ . '/paper_risk_rules.php';
 require_once __DIR__ . '/../models/priced_order.php';
@@ -53,11 +54,14 @@ function acts_account_paper_risk($db,int $owner,string $quote): ?array
             SUM(IF(side='sell',remaining_lots,0)) lots_held
         FROM app_priced_order WHERE user=? AND $active AND SUBSTRING_INDEX(pair,'_',-1)=? GROUP BY pair
       )
-      SELECT p.pair,w.cash_minor,w.lots,COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.net_lots,0) net_lots,
+      SELECT w.id wallet_id,w.user,p.pair,w.created_at wallet_created_at,w.cash_minor,w.lots,
+        r.wallet_id receipt_wallet_id,r.user receipt_user,r.status receipt_status,r.pair receipt_pair,r.quote receipt_quote,
+        r.opening_minor,r.wallet_created_at receipt_created_at,r.receipt_sha256,COALESCE(f.cash_delta,0) cash_delta,COALESCE(f.net_lots,0) net_lots,
         COALESCE(f.position_cost,0) position_cost,COALESCE(f.day_loss,0) day_loss,
         COALESCE(f.week_loss,0) week_loss,COALESCE(f.month_loss,0) month_loss,
         COALESCE(h.cash_held,0) cash_held,COALESCE(h.lots_held,0) lots_held
       FROM pairs p LEFT JOIN app_priced_wallet w ON w.user=? AND w.status=1 AND w.pair=p.pair
+      LEFT JOIN app_priced_wallet_funding r ON r.wallet_id=w.id
       LEFT JOIN fills f ON f.pair=p.pair LEFT JOIN holds h ON h.pair=p.pair LIMIT 101",
       [$owner,$quote,$owner,$quote,$owner,$quote,$dates['day'],$dates['end'],$dates['week'],$dates['end'],$dates['month'],$dates['end'],$owner,$quote,$owner,$quote,$owner]);
     $rows=mysqli_fetch_all($r,MYSQLI_ASSOC);
@@ -67,7 +71,7 @@ function acts_account_paper_risk($db,int $owner,string $quote): ?array
         $lots=(int)$row['lots']; $cost=(int)$row['position_cost']; $held=(int)$row['cash_held'];
         $day=(int)$row['day_loss']; $week=(int)$row['week_loss']; $month=(int)$row['month_loss'];
         if (!acts_market_pair_valid($row['pair']) || $row['cash_minor']===null ||
-            (int)$row['cash_minor']!==$policy['opening']+(int)$row['cash_delta'] ||
+            ($principal=acts_priced_wallet_opening($row))===null || (int)$row['cash_minor']!==$principal+(int)$row['cash_delta'] ||
             $lots!==(int)$row['net_lots'] || $cost<0 || $cost>4294967295 ||
             ($lots===0 && $cost!==0) || $held<0 || $held>(int)$row['cash_minor'] ||
             (int)$row['lots_held']>$lots || $day<0 || $day>4294967295 || $week<$day || $week>4294967295 || $month<$day || $month>4294967295) { return null; }

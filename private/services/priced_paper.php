@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/market_data.php';
+require_once __DIR__ . '/priced_funding_setting.php';
 require_once __DIR__ . '/paper_wallet.php';
 require_once __DIR__ . '/../models/priced_paper.php';
 require_once __DIR__ . '/../models/priced_order.php';
@@ -21,7 +22,7 @@ function acts_priced_wallet_snapshot_issues(array $row,array $policy): array
     $cash=(int)$row['cash_minor']; $lots=(int)$row['lots'];
     $heldCash=(int)$row['cash_held']; $heldLots=(int)$row['lots_held'];
     $issues=[];
-    if ($cash!==$policy['opening']+(int)$row['cash_delta']) { $issues[]='CASH_MISMATCH'; }
+    if (($principal=acts_priced_wallet_opening($row))===null||$cash!==$principal+(int)$row['cash_delta']) { $issues[]='CASH_MISMATCH'; }
     if ($lots!==(int)$row['filled_lots']) { $issues[]='HOLDINGS_MISMATCH'; }
     if ($heldCash<0 || $heldCash>$cash || $heldLots<0 || $heldLots>$lots) { $issues[]='RESERVATION_MISMATCH'; }
     return $issues;
@@ -150,7 +151,6 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
     // 1 lot = 0.0001 asset; round cash out up and cash in down to the smallest demo unit (0.01 INR/USDT).
     $amount=intdiv($close*$lots+($buy ? 99999999 : 0),100000000);
     if ($amount<1) { return $deny($quote==='INR' ? 'BELOW_ONE_PAISA' : 'BELOW_ONE_USDT_CENT'); }
-    if ($amount>$policy['opening']) { return $deny('DEMO_CAP'); }
     $fee=intdiv($amount*10+9999,10000); // fictional 10 bps rounded up.
     mysqli_begin_transaction($db);
     try {
@@ -205,7 +205,9 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $w=PricedWallet($db,$owner,$pair,true);
         if ($w===null && !$buy) { mysqli_rollback($db); return $deny('INSUFFICIENT_PAPER_HOLDINGS'); }
         if ($w===null) {
-            PricedWalletNew($db,['owner'=>$owner,'pair'=>$pair,'opening_cash'=>$policy['opening']]);
+            $opening=acts_priced_funding_current($db,$owner,$quote);
+            if ($opening===null) { mysqli_rollback($db);return $deny('PAPER_FUNDING_UNVERIFIED'); }
+            PricedWalletNew($db,['owner'=>$owner,'pair'=>$pair,'opening_cash'=>$opening]);
             $w=PricedWallet($db,$owner,$pair,true);
         }
         $r=mysqli_execute_query($db,"SELECT
@@ -219,11 +221,12 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             FROM app_priced_fill WHERE user=? AND pair=? AND status=4",[$owner,$pair]);
         $book=mysqli_fetch_assoc($r);
         $cost=(int)$book['position_cost'];
-        if ($w===null || (int)$w['cash_minor']!==$policy['opening']+(int)$book['cash_delta'] ||
+        if ($w===null || ($principal=acts_priced_wallet_opening($w))===null || (int)$w['cash_minor']!==$principal+(int)$book['cash_delta'] ||
             (int)$w['lots']!==(int)$book['lots'] || $cost<0 || $cost>4294967295 ||
             ((int)$w['lots']===0 && $cost!==0)) {
             mysqli_rollback($db); return $deny('PRICE_BOOK_MISMATCH');
         }
+        if ($amount>$principal) { mysqli_rollback($db);return $deny('DEMO_CAP'); }
         $cash=(int)$w['cash_minor']; $held=(int)$w['lots'];
         $holds=acts_priced_order_holds($db,$owner,$pair);
         $cashHeld=(int)$holds['cash_held']; $sellHeld=(int)$holds['sell_lots'];

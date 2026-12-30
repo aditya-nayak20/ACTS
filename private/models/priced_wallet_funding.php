@@ -19,7 +19,7 @@ function PricedWalletFundings($db,array $f): array
     return mysqli_fetch_all(mysqli_execute_query($db,"SELECT w.id wallet_id,w.user,w.pair,w.created_at wallet_created_at,
         w.cash_minor,w.lots,r.wallet_id receipt_wallet_id,r.user receipt_user,r.status receipt_status,
         r.pair receipt_pair,r.quote receipt_quote,r.opening_minor,r.wallet_created_at receipt_created_at,r.receipt_sha256
-        FROM app_priced_wallet w LEFT JOIN app_priced_wallet_funding r ON r.wallet_id=w.id AND r.user=w.user
+        FROM app_priced_wallet w LEFT JOIN app_priced_wallet_funding r ON r.wallet_id=w.id
         WHERE w.user=? AND w.status=1 ORDER BY w.pair LIMIT 51",[$owner]),MYSQLI_ASSOC);
 }
 function PricedWalletFundingNew($db,int $owner,int $wallet,string $pair,string $quote,int $amount,int $created,string $sha): bool
