@@ -5,6 +5,7 @@ require __DIR__.'/../private/services/demo_readiness.php';
 require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
+require_once __DIR__.'/../private/services/demo_instrument.php';
 function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
 $db=acts_app_db();
 $owner=UserNew($db,['email'=>'demo-auto-fixture@example.invalid','display_name'=>'Demo auto fixture','role'=>'admin',
@@ -71,6 +72,47 @@ try {
     foreach(['binance_testnet','bybit_demo'] as $provider){
         auto_demo_expect(acts_demo_wallet_reconcile($db,$session,$provider,'baseline','CAPTURE DEMO OPENING',$accountFixture)['state']==='OPENING_BASELINE_CAPTURED','Auto owner baseline fixture failed.');
     }
+    // Fixture-only public metadata evidence, never a real exchange call.
+    $instrumentCalls=0;
+    $instrument=static function(string $provider,string $symbol)use(&$instrumentCalls):array{
+        $instrumentCalls++;
+        $r=$provider==='binance_testnet'?['symbols'=>[['symbol'=>$symbol,'baseAsset'=>substr($symbol,0,-4),'quoteAsset'=>'USDT',
+            'status'=>'TRADING','isSpotTradingAllowed'=>true,'orderTypes'=>['LIMIT'],'filters'=>[
+                ['filterType'=>'PRICE_FILTER','minPrice'=>'0.01000000','maxPrice'=>'1000000.00000000','tickSize'=>'0.01000000'],
+                ['filterType'=>'LOT_SIZE','minQty'=>'0.00010000','maxQty'=>'10.00000000','stepSize'=>'0.00010000'],
+                ['filterType'=>'MIN_NOTIONAL','minNotional'=>'5.00000000'],
+                ['filterType'=>'NOTIONAL','minNotional'=>'10.00000000','maxNotional'=>'500.00000000']]]]]:
+            ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$symbol,'baseCoin'=>substr($symbol,0,-4),'quoteCoin'=>'USDT',
+                'status'=>'Trading','lotSizeFilter'=>['basePrecision'=>'0.0001','minOrderQty'=>'0.0001','maxLimitOrderQty'=>'10',
+                    'minOrderAmt'=>'10','maxOrderAmt'=>'500'],'priceFilter'=>['tickSize'=>'0.01']]]]];
+        return ['status'=>200,'body'=>json_encode($r,JSON_THROW_ON_ERROR)];
+    };
+    foreach($plans as $provider=>$plan){
+        $id=(int)$plan['id'];$before=$instrumentCalls;
+        auto_demo_expect(acts_demo_instrument_capture($db,['acts_user_id'=>$owner+1000000],$id,$instrument)['state']==='DISABLED_OR_DENIED'&&$instrumentCalls===$before,'Foreign access made instrument request.');
+        $r=acts_demo_instrument_capture($db,$session,$id,$instrument);
+        auto_demo_expect($r['state']==='INSTRUMENT_EVIDENCE_SAVED'&&!$r['execution_allowed']&&!$r['live']&&$instrumentCalls===$before+1,'Instrument evidence capture failed.');
+        $digest=hash('sha256',$provider.':'.$creds['key']);$row=DemoInstrumentEvidence($db,$owner,$provider,'BTCUSDT',$digest);
+        $filters=acts_demo_instrument_verified($row,$owner,$provider,'BTCUSDT',$digest,time());
+        auto_demo_expect($filters!==null&&DemoInstrumentEvidence($db,$owner+1000000,$provider,'BTCUSDT',$digest)===null&&
+            acts_demo_instrument_verified($row,$owner+1000000,$provider,'BTCUSDT',$digest,time())===null&&
+            acts_demo_instrument_verified($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_at']+61)===null&&
+            acts_demo_instrument_verified($row,$owner,$provider,'BTCUSDT',$digest,(int)$row['observed_at']-1)===null&&
+            acts_demo_instrument_verified(array_replace($row,['response_body'=>'{}']),$owner,$provider,'BTCUSDT',$digest,time())===null,
+            'Owner/freshness/hash check failed.');
+        foreach([['0.001','50000','INSTRUMENT_BASIC_FILTERS_MATCH'],['0.00015','50000','QUANTITY_INCREMENT'],
+            ['0.001','50000.001','PRICE_INCREMENT'],['0.0001','50000','NOTIONAL_RANGE'],['0.02','50000','NOTIONAL_RANGE'],
+            ['11','1','QUANTITY_RANGE']] as [$q,$p,$state]){
+            auto_demo_expect(acts_demo_instrument_match($filters,$q,$p)===$state,'Unexpected exact instrument preview: '.$state);
+        }
+        auto_demo_expect(acts_demo_instrument_filters($provider,'ETHUSDT',['status'=>200,'body'=>$row['response_body']])===null&&
+            acts_demo_instrument_filters($provider,'BTCUSDT',['status'=>503,'body'=>$row['response_body']])===null&&
+            acts_demo_instrument_filters($provider,'BTCUSDT',['status'=>200,'body'=>str_replace('"0.01','"0.000000001',$row['response_body'])])===null,
+            'Invalid provider response admitted.');
+        auto_demo_expect(!DemoInstrumentEvidenceUpdate($db,(int)$row['id'],[])&&!DemoInstrumentEvidenceStat($db,(int)$row['id'],0),'Evidence mutation allowed.');
+    }
+    auto_demo_expect(acts_demo_instrument_capture($db,$session,(int)$binance['ETHUSDT']['id'],$instrument)['state']==='PLAN_UNAVAILABLE','Disabled plan captured metadata.');
+    echo "PASS: both sandbox instrument receipts, exact filter boundaries, owner isolation, freshness, tamper and disabled-plan checks (read-only preview).\n";
     $calls=[];$price=['49800.00','49900.00','50000.00'];
     $market=static function(string $provider,string $symbol)use(&$now,&$price):array {
         $bars=[];

@@ -1,0 +1,130 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/../adapters/demo_instrument.php';
+require_once __DIR__.'/live_spot_filter.php';
+require_once __DIR__.'/demo_wallet_reconciliation.php';
+require_once __DIR__.'/../models/demo_instrument_evidence.php';
+require_once __DIR__.'/../models/demo_auto_plan.php';
+
+// Exact fixed-scale strings; recognize trailing zeros, never truncate significant digits.
+function acts_demo_instrument_decimal(mixed $v):?string
+{
+    if(!is_string($v)||!preg_match('/\A(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,32})?\z/',$v)){return null;}
+    if(str_contains($v,'.')){$v=rtrim(rtrim($v,'0'),'.');}
+    return acts_live_contract_quantity($v);
+}
+function acts_demo_instrument_filters(string $provider,string $symbol,array $reply):?array
+{
+    if(!acts_demo_provider($provider)||!acts_demo_symbol($symbol)||($reply['status']??null)!==200||!is_string($reply['body']??null)){return null;}
+    try{$r=acts_spot_lossless_json($reply['body'],65536,10000);}catch(Throwable $e){return null;}
+    if(!$r instanceof stdClass){return null;}
+    if($provider==='binance_testnet'){
+        $rows=$r->symbols??null;
+        if(isset($r->code)||!is_array($rows)||count($rows)!==1||!($s=$rows[0]) instanceof stdClass||
+            ($s->symbol??null)!==$symbol||($s->status??null)!=='TRADING'||($s->isSpotTradingAllowed??null)!==true||
+            ($s->baseAsset??null)!==substr($symbol,0,-4)||($s->quoteAsset??null)!=='USDT'||
+            !is_array($s->orderTypes??null)||!in_array('LIMIT',$s->orderTypes,true)||!is_array($s->filters??null)){return null;}
+        $filters=[];
+        foreach($s->filters as $x){
+            if(!$x instanceof stdClass||!is_string($x->filterType??null)||isset($filters[$x->filterType])){return null;}
+            $filters[$x->filterType]=$x;
+        }
+        $p=$filters['PRICE_FILTER']??null;$q=$filters['LOT_SIZE']??null;
+        if($p===null||$q===null||(!isset($filters['MIN_NOTIONAL'])&&!isset($filters['NOTIONAL']))){return null;}
+        $mn=[];foreach(['MIN_NOTIONAL','NOTIONAL'] as $k){if(isset($filters[$k])){$mn[]=$filters[$k]->minNotional??null;}}
+        $raw=['price_step'=>$p->tickSize??null,'price_min'=>$p->minPrice??null,'price_max'=>$p->maxPrice??null,
+            'quantity_step'=>$q->stepSize??null,'quantity_min'=>$q->minQty??null,'quantity_max'=>$q->maxQty??null,
+            'notional_min'=>$mn[0],'notional_max'=>$filters['NOTIONAL']->maxNotional??null];
+        if(count($mn)===2){
+            $a=acts_demo_instrument_decimal($mn[0]);$b=acts_demo_instrument_decimal($mn[1]);
+            if($a===null||$b===null){return null;}$raw['notional_min']=acts_live_cmp($a,$b)>=0?$mn[0]:$mn[1];
+        }
+        if(isset($filters['NOTIONAL'])&&$raw['notional_max']===null){return null;}
+    }else{
+        if(($r->retCode??null)!=='0'||!($r->result??null) instanceof stdClass||($r->result->category??null)!=='spot'||
+            !is_array($rows=$r->result->list??null)||count($rows)!==1||!($s=$rows[0]) instanceof stdClass||
+            ($s->symbol??null)!==$symbol||($s->status??null)!=='Trading'||($s->baseCoin??null)!==substr($symbol,0,-4)||
+            ($s->quoteCoin??null)!=='USDT'||!($s->lotSizeFilter??null) instanceof stdClass||!($s->priceFilter??null) instanceof stdClass){return null;}
+        $q=$s->lotSizeFilter;$p=$s->priceFilter;
+        // Current Bybit spec uses minOrderAmt and maxLimitOrderQty; never substitute market/post-only limit.
+        $raw=['price_step'=>$p->tickSize??null,'price_min'=>null,'price_max'=>null,
+            'quantity_step'=>$q->basePrecision??null,'quantity_min'=>$q->minOrderQty??null,'quantity_max'=>$q->maxLimitOrderQty??null,
+            'notional_min'=>$q->minOrderAmt??null,'notional_max'=>$q->maxOrderAmt??null];
+    }
+    $out=[];
+    foreach($raw as $k=>$v){
+        // Unpublished Bybit price ranges / deprecated caps are not invented.
+        if($v===null&&in_array($k,['price_min','price_max','notional_max','quantity_min'],true)&&
+            ($provider==='bybit_demo'||$k==='notional_max')){$out[$k]=null;continue;}
+        $n=acts_demo_instrument_decimal($v);
+        if($n===null){return null;}
+        if(acts_live_u($n)==='0'){
+            if($provider==='binance_testnet'&&in_array($k,['price_min','price_max'],true)){$out[$k]=null;continue;}
+            return null;
+        }
+        $out[$k]=$n;
+    }
+    foreach(['price','quantity','notional'] as $k){
+        if($out[$k.'_min']!==null&&$out[$k.'_max']!==null&&acts_live_cmp($out[$k.'_min'],$out[$k.'_max'])>0){return null;}
+    }
+    return $out;
+}
+function acts_demo_instrument_match(array $f,mixed $qty,mixed $price):string
+{
+    $q=acts_live_contract_quantity($qty);$p=acts_live_contract_quantity($price);
+    if($q===null||$p===null||acts_live_u($q)==='0'||acts_live_u($p)==='0'){return 'INVALID_INPUT';}
+    foreach(['price'=>$p,'quantity'=>$q] as $k=>$v){
+        if(($f[$k.'_min']!==null&&acts_live_cmp($v,$f[$k.'_min'])<0)||($f[$k.'_max']!==null&&acts_live_cmp($v,$f[$k.'_max'])>0)){return strtoupper($k).'_RANGE';}
+        if(acts_live_spot_mod($v,$f[$k.'_step'])!=='0'){return strtoupper($k).'_INCREMENT';}
+    }
+    $n=acts_live_mul($q,$p);
+    if(acts_live_cmp($n,acts_live_q16($f['notional_min']))<0||($f['notional_max']!==null&&acts_live_cmp($n,acts_live_q16($f['notional_max']))>0)){return 'NOTIONAL_RANGE';}
+    return 'INSTRUMENT_BASIC_FILTERS_MATCH';
+}
+function acts_demo_instrument_hash(int $owner,string $provider,string $symbol,string $digest,int $observed,string $body):string
+{
+    return hash('sha256',json_encode(['demo_instrument_v1',$owner,$provider,$symbol,$digest,$observed,hash('sha256',$body)],JSON_THROW_ON_ERROR));
+}
+function acts_demo_instrument_verified(?array $row,int $owner,string $provider,string $symbol,string $digest,int $now):?array
+{
+    if($row===null||(int)$row['user']!==$owner||(int)$row['by']!==$owner||(int)$row['status']!==1||
+        $row['provider']!==$provider||$row['symbol']!==$symbol||$row['key_digest']!==$digest){return null;}
+    $t=(int)$row['observed_at'];$body=$row['response_body'];
+    if($t>$now||$now-$t>60||$t<1000000000||!is_string($body)||
+        !hash_equals($row['evidence_sha256'],acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$t,$body))){return null;}
+    return acts_demo_instrument_filters($provider,$symbol,['status'=>200,'body'=>$body]);
+}
+// Explicit read-only preview/capture for enabled owner plan. No order admission or trade.
+function acts_demo_instrument_capture($db,array $session,int $planId,?callable $fixture=null):array
+{
+    $owner=$session['acts_user_id']??0;$env=getenv('ACTS_ENV');
+    $result=static fn(string $state,array $extra=[]):array=>['state'=>$state,'execution_allowed'=>false,'live'=>false]+$extra;
+    if(PHP_SAPI!=='cli'||!is_int($owner)||$owner<=0||!acts_can($db,$session,'admin.status.view')||!acts_can($db,$session,'risk.control')||
+        !in_array($env,['local','test'],true)||($env==='test')!==($fixture!==null)||getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'||acts_api_source()!=='database'){return $result('DISABLED_OR_DENIED');}
+    $plan=DemoAutoPlan($db,$planId);
+    if($plan===null||(int)$plan['user']!==$owner||(int)$plan['status']!==1){return $result('PLAN_UNAVAILABLE');}
+    $provider=$plan['provider'];$symbol=$plan['symbol'];
+    if(acts_demo_instrument_url($provider,$symbol)===null){return $result('PLAN_UNAVAILABLE');}
+    $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+    $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
+    if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return $result('BUSY');}
+    try{
+        $keys=acts_api_credentials($provider);if($keys===null){return $result('PROFILE_UNAVAILABLE');}
+        $digest=hash('sha256',$provider.':'.$keys['key']);
+        if(!acts_demo_wallet_scope_exclusive($db,$owner,$provider,$digest)){return $result('ACCOUNT_SCOPE_REVIEW_REQUIRED');}
+        $baseline=DemoWalletBaseline($db,$owner,$provider,$digest);
+        if($baseline===null||acts_demo_wallet_baseline_data($baseline,true)===null){return $result('OPENING_BASELINE_REQUIRED');}
+        $start=time();$reply=($fixture??'acts_demo_instrument_read')($provider,$symbol);
+        $f=acts_demo_instrument_filters($provider,$symbol,$reply);$end=time();
+        $p=DemoAutoPlan($db,$planId);$current=acts_api_credentials($provider);
+        if($f===null||$end<$start||$end-$start>10||$p!==$plan||$current===null||
+            !hash_equals($keys['key'],$current['key'])||!hash_equals($keys['secret'],$current['secret'])){return $result('INSTRUMENT_REVIEW_REQUIRED');}
+        // Record start time conservatively; response is re-parsed and hash-checked on every read.
+        $body=$reply['body'];$sha=acts_demo_instrument_hash($owner,$provider,$symbol,$digest,$start,$body);
+        if(!DemoInstrumentEvidenceNew($db,$owner,$provider,$symbol,$digest,$start,$body,$sha)){return $result('SAVED_EVIDENCE_UNAVAILABLE');}
+        $row=DemoInstrumentEvidence($db,$owner,$provider,$symbol,$digest);
+        $saved=acts_demo_instrument_verified($row,$owner,$provider,$symbol,$digest,time());
+        return $saved===null?$result('SAVED_EVIDENCE_UNAVAILABLE'):$result('INSTRUMENT_EVIDENCE_SAVED',['id'=>(int)$row['id'],'filters'=>$saved]);
+    }catch(Throwable $e){return $result('INSTRUMENT_REVIEW_REQUIRED');}
+    finally{mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
+}

@@ -1226,3 +1226,11 @@ rates/fee-currency buffer, or held-quantity/strategy-specific protective
 demo exits. Sandbox account identity, remote fills and sustained pilot
 still need separate local verification with actual authorized demo account
 credentials. CI uses fictional keys and injected responses only.
+
+Demo instrument metadata (migration 068): local read-only CLI
+`php scripts/demo-instrument.php OWNER_ID ENABLED_PLAN_ID` captures verified
+public sandbox instrument specification to an owner/key-bound append-only
+receipt. It uses the selected saved plan and current v2 baseline, no static
+pair/filters, never sends an order, and is NOT an execution readiness claim.
+Freshness, exact basic filter validation, and both provider fixture tests
+precede future BUY-gate integration. Live OFF.

@@ -114,3 +114,18 @@ filters/precision, fee-rate buffer/fee-currency validation, actual remote
 sandbox account identity, protective demo exit quantity/SL/TP, and 10–15 day
 local demo pilot remain pending. No real request/order or Live activation
 by the fixture tests.
+
+Demo spot instrument evidence (068): read-only CLI capture for an enabled,
+owner-scoped saved plan and v2 opening baseline. Fixed sandbox public GET
+(no credentials on the GET), exact symbol/category/status, decimal steps,
+price/quantity ranges when published, min/max notional when published,
+response body and owner/provider/symbol/key-generation/time hash saved
+append-only, 60-second local freshness and reparse on read. Bybit deprecated
+bounds are optional and never fabricated; current maxLimitOrderQty required.
+Fixture tests cover both providers. This is basic instrument preview only:
+no dynamic percent-price bands/reference price, fees or account-specific
+filters, no submit gate integration yet. Existing gateway behavior unchanged.
+Source protocols: https://developers.binance.com/docs/binance-spot-api-docs/filters
+and https://bybit-exchange.github.io/docs/v5/market/instrument and
+https://bybit-exchange.github.io/docs/v5/demo . Actual local GET, migration,
+order admission integration and 10–15 day demo pilot remain pending.
