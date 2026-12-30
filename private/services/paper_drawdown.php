@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/priced_paper.php';
 require_once __DIR__.'/candle_history.php';
 require_once __DIR__.'/../models/paper_equity_snapshot.php';
+require_once __DIR__.'/paper_funded_equity.php';
 
 function acts_paper_equity_value(int $cash,int $lots,int $price): ?int
 {
@@ -26,13 +27,13 @@ function acts_paper_equity_scope($db,int $owner,string $quote,int $now): ?array
     if ($now<1000000000000||acts_account_paper_risk($db,$owner,$quote)===null) { return null; }
     $rows=PricedWallets($db,['owner'=>$owner,'summary'=>true]);
     if (count($rows)>50) { return null; }
-    $scope=[];$equity=0;$bucket=intdiv($now,60000)*60000;
+    $scope=[];$marks=[];$equity=0;$bucket=intdiv($now,60000)*60000;
     foreach ($rows as $row) {
         $policy=acts_priced_market_policy($row['pair']);
         if ($policy===null) { return null; }
         if ($policy['quote']!==$quote) { continue; }
         if (acts_priced_wallet_snapshot_issues($row,$policy)!==[]) { return null; }
-        $cash=(int)$row['cash_minor'];$lots=(int)$row['lots'];$price=0;
+        $cash=(int)$row['cash_minor'];$lots=(int)$row['lots'];$price=0;$fetched=0;
         if ($lots>0) {
             $bar=CandleHistory($db,$row['pair'],'1m',$bucket-60000);
             if ($bar===null||$bar['source']!=='CoinDCX public'||(int)$bar['fetched_ms']<$bucket||
@@ -41,10 +42,11 @@ function acts_paper_equity_scope($db,int $owner,string $quote,int $now): ?array
                 'open_time_ms'=>(int)$bar['open_time_ms'],'open'=>$bar['open_price'],'high'=>$bar['high_price'],
                 'low'=>$bar['low_price'],'close'=>$bar['close_price'],'volume'=>$bar['volume']],$now);
             if ($checked===null||($price=acts_paper_equity_price($checked['close']))===null) { return null; }
+            $fetched=(int)$bar['fetched_ms'];
         }
         $value=acts_paper_equity_value($cash,$lots,$price);
         if ($value===null) { return null; }
-        $scope[]=$row['pair'];$equity+=$value;
+        $scope[]=$row['pair'];$equity+=$value;$marks[$row['pair']]=['cash'=>$cash,'lots'=>$lots,'price'=>$price,'fetched'=>$fetched];
     }
     if ($quote==='INR' && ($fixed=PaperWallet($db,$owner))!==null) {
         if (!acts_paper_reconcile($db,$owner,$fixed)['matched']) { return null; }
@@ -54,7 +56,7 @@ function acts_paper_equity_scope($db,int $owner,string $quote,int $now): ?array
     }
     if ($scope===[]||$equity>1000000000000||count(array_unique($scope))!==count($scope)) { return null; }
     sort($scope,SORT_STRING);
-    return ['bucket_ms'=>$bucket,'wallet_set'=>hash('sha256',implode('|',$scope)),'wallet_count'=>count($scope),'equity_minor'=>$equity];
+    return ['bucket_ms'=>$bucket,'wallet_set'=>hash('sha256',implode('|',$scope)),'wallet_count'=>count($scope),'equity_minor'=>$equity,'marks'=>$marks];
 }
 
 function acts_paper_capture_equity($db,array $session,string $quote,?int $fixtureNow=null): array
@@ -79,6 +81,14 @@ function acts_paper_capture_equity($db,array $session,string $quote,?int $fixtur
             mysqli_rollback($db);return $result('ALREADY_CAPTURED');
         }
         if (!PaperEquitySnapshotNew($db,$owner,$quote,$scope)) { throw new RuntimeException('Snapshot not saved.'); }
+        // Record a stronger population receipt only where every priced wallet
+        // has an attested opening and exact reconciled history. Never backfill
+        // the old preview series or make the fixed fixture a funded baseline.
+        $population=acts_funded_equity_population($db,$owner,$quote);
+        if ($population!==null&&$population!==[]) {
+            $proof=acts_funded_equity_build($owner,$quote,$scope,$population,$now);
+            if ($proof===null||!PaperEquityEvidenceNew($db,$owner,$quote,$proof)) { throw new RuntimeException('Equity funding evidence unavailable.'); }
+        }
         mysqli_commit($db);return $result('CAPTURED');
     } catch (Throwable $e) { mysqli_rollback($db);return $result('REVIEW_REQUIRED'); }
 }

@@ -30,6 +30,7 @@ try {
         $owner=$_SESSION['acts_user_id'];$rule=acts_paper_rule_current($db,$owner,$quote);
         $rows=PaperEquitySnapshots($db,$owner,$quote);
         $report=acts_paper_sampled_drawdown($rows,$rule['max_drawdown_bps']??0);
+        $funded=acts_funded_equity_report($db,$owner,$quote);
         mysqli_commit($db);
     } finally { mysqli_close($db); }
 } catch (Throwable $e) { http_response_code(503);exit('Drawdown evidence unavailable.'); }
@@ -51,5 +52,9 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <dt>Monitoring cap (%)</dt><dd><?=$rule===null?'Not verified':$amount($report['limit_bps'])?></dd>
 <dt>Latest sample cap reached</dt><dd><?=$report['limit_reached']===null?'Not verified':($report['limit_reached']?'Yes':'No')?></dd></dl>
 <?php if ($report['truncated']): ?><p>Only the latest 1,000 comparable samples are included.</p><?php endif; ?>
+<h2>Immutable funding evidence (monitoring only)</h2><p><?=$esc($funded['state'])?></p>
+<p>Verified samples: <?=$funded['verified_samples']?>. Current recorded principal: <?=$funded['current_principal_minor']===null?'Review required':$amount($funded['current_principal_minor'])?>.
+Principal-adjusted sampled peak: <?=$funded['adjusted_sampled_peak_minor']===null?'Not verified':$amount($funded['adjusted_sampled_peak_minor'])?> <?=$esc($quote)?>.
+No automatic entry guard is enabled. Missing earlier evidence or legacy wallets require review.</p>
 <p>Local scheduled monitoring is separate from trade automation. Check Task Scheduler and the latest recorded timestamp; a failed or late market sync creates no verified sample.</p>
 <p>Missing captures or unobserved intraminute lows can hide larger historical declines. A failed capture does not insert a zero value.</p></main></body></html>

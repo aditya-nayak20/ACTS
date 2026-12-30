@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/../private/services/paper_equity_monitor.php';
 require __DIR__.'/../private/config/db.php';
-require __DIR__.'/../private/models/user.php';
+require_once __DIR__.'/../private/models/user.php';
 require __DIR__.'/../private/services/strategy.php';
 function dd_expect(bool $ok,string $message): void { if (!$ok) { throw new RuntimeException($message); } }
 $now=1800000000000;

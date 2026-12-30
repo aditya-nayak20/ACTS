@@ -936,3 +936,25 @@ scenario, not a wallet balance or trade authorization. All existing paper
 risk limits remain in force. No exchange API, real money, live execution or
 drawdown enforcement is enabled. Back up and verify restore before applying
 migrations locally; Windows/local acceptance is pending.
+
+### Funding-bound paper equity evidence (migration 062)
+
+Each new attested priced-paper equity sample now records a separate immutable
+owner/quote proof in its existing settlement-locked transaction. The evidence
+binds wallet IDs, receipt identities, exact recorded opening principal, saved
+cash and holdings, verified closed candle marks, and historical fill prefix
+digests. Reconciliation checks each prior prefix against current immutable
+wallet membership and verifies historical marks and sample arithmetic.
+A new independently funded wallet adds its actual principal to the adjusted
+sampled high-water capital; prior sampled gains are preserved. It does not
+reset history or invent missing samples. Previous preview-only samples and
+legacy/fixed-fixture balances are not promoted to attested evidence. Missing,
+changed or non-monotonic evidence remains review-required; beyond 2,000
+evidence samples, 50 wallets or 5,000 fills the bounded verifier requests
+review instead of silently discarding older history.
+
+Open Paper Drawdown for the owner-scoped monitoring result. The stronger
+sampled peak is advisory, not a continuous maximum or a proven pre-trade
+baseline. Guard readiness remains false; no order, exit or cancel path is
+changed by this increment. Full bootstrap and all-history efficient
+verification/enforcement remain pending. No Live Trading or real orders.
