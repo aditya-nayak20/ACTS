@@ -4,6 +4,7 @@ require __DIR__.'/../private/config/db.php';
 require __DIR__.'/../private/services/local_session.php';
 require __DIR__.'/../private/services/paper_drawdown.php';
 require_once __DIR__.'/../private/services/paper_drawdown_optin.php';
+require_once __DIR__.'/../private/services/paper_drawdown_entry_gate.php';
 acts_local_session();
 header('Cache-Control: private, no-store');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
@@ -40,6 +41,7 @@ try {
         $funded=acts_funded_equity_report($db,$owner,$quote);
         $optin=acts_drawdown_optin_current($db,$owner,$quote);
         $pristineOptin=acts_drawdown_pristine_optin_current($db,$owner,$quote);
+        $drawdownGate=acts_drawdown_entry_gate_state($db);
         mysqli_commit($db);
     } finally { mysqli_close($db); }
 } catch (Throwable $e) { http_response_code(503);exit('Drawdown evidence unavailable.'); }
@@ -50,7 +52,7 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <body><main><p class="badge">PAPER ONLY · LIVE OFF</p><h1>Sampled Paper Equity and Drawdown</h1>
 <nav><a href="paper-buy-preflight.php">Read-only BUY Preflight</a> · <a href="paper-dashboard.php">Paper dashboard</a> · <a href="paper-risk-settings.php">Drawdown settings</a></nav>
 <p>Recorded local paper equity uses reconciled wallets and last fully closed minute prices for every held pair. No stale-price fallback. Captures are at most one per minute per quote. Optional local background monitoring uses the same checked snapshot service. A new wallet population begins a separate comparable series.</p>
-<p>These are sampled historical points, not continuous equity, real account data or a guaranteed maximum drawdown. This threshold is monitoring only; it does not authorize or block trading yet.</p>
+<p>These are sampled historical points, not continuous equity, real account data or a guaranteed maximum drawdown. The recorded samples are historical evidence. Paper BUY guard: <?=$drawdownGate===1?'ON':($drawdownGate===0?'OFF (monitoring only)':'REVIEW REQUIRED (BUY blocked)')?>. Risk controls and current verified data are checked independently; this report cannot authorize a trade.</p>
 <p><a href="paper-drawdown.php?quote=INR">INR</a> · <a href="paper-drawdown.php?quote=USDT">USDT</a></p>
 <form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>"><button type="submit" name="action" value="capture">Capture verified <?=$esc($quote)?> equity</button></form>
 <?php if (is_string($notice)): ?><p role="status"><?=$esc($notice)?></p><?php endif; ?>
@@ -64,7 +66,7 @@ $amount=static fn(int $v):string=>intdiv($v,100).'.'.str_pad((string)($v%100),2,
 <h2>Immutable funding evidence (monitoring only)</h2><p><?=$esc($funded['state'])?></p>
 <p>Verified samples: <?=$funded['verified_samples']?>. Current recorded principal: <?=$funded['current_principal_minor']===null?'Review required':$amount($funded['current_principal_minor'])?>.
 Principal-adjusted sampled peak: <?=$funded['adjusted_sampled_peak_minor']===null?'Not verified':$amount($funded['adjusted_sampled_peak_minor'])?> <?=$esc($quote)?>.
-Baseline status: <?=$esc($funded['baseline_state'])?>. No automatic entry guard is enabled. Missing earlier evidence or legacy wallets require review.</p>
+Baseline status: <?=$esc($funded['baseline_state'])?>. Missing earlier evidence or legacy wallets require review; if BUY guard is ON, they cannot create new priced BUY entries.</p>
 <?php if ($funded['state']==='PRISTINE_SCOPE_UNFUNDED'&&$funded['baseline_state']==='UNFUNDED_NO_BASELINE'): ?>
 <section><h2>Authorize pristine paper baseline (naya, khaali <?=$esc($quote)?> scope)</h2>
 <p>Paper entries pause karne ke baad hi authorize karein. Sirf empty account history ka immutable record save hoga. Wallet ya balance create nahi hoga, trading ON nahi hogi, aur purane orders ka baseline nahi banega.</p>
@@ -86,7 +88,7 @@ This is not a trading approval or a substitute for current source verification.<
 <label><input type="checkbox" name="confirm_optin" value="1" required> Main verified historical checkpoint ka readiness record authorize karta hoon, trading enable nahi.</label>
 <button type="submit" name="action" value="authorize_optin">Record paper readiness (entries paused)</button></form><?php endif; ?>
 <h2>Pristine pre-entry readiness (paper only)</h2>
-<p><?=$esc($pristineOptin['state'])?>. Naye empty scope ke liye separate readiness record; wallet, balance, equity, peak ya order create nahi hota. Guard OFF.</p>
+<p><?=$esc($pristineOptin['state'])?>. Naye empty scope ke liye separate readiness record; wallet, balance, equity, peak ya order create nahi hota. This declaration does not enable the gate or resume trading.</p>
 <?php if ($pristineOptin['record']!==null): ?><p>Authorized: <?=$esc(gmdate('Y-m-d H:i:s',$pristineOptin['record']['created_at']+19800))?> IST · <?=$esc(gmdate('Y-m-d H:i:s',$pristineOptin['record']['created_at']))?> UTC; cap at authorization: <?=$amount($pristineOptin['record']['cap_bps'])?>% (audit only).</p><?php endif; ?>
 <?php if ($pristineOptin['state']==='PRISTINE_OPTIN_NOT_RECORDED'&&$optin['state']==='OPTIN_NOT_RECORDED'&&$funded['state']==='PRISTINE_SCOPE_UNFUNDED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_UNFUNDED'): ?>
 <form method="post"><input type="hidden" name="csrf" value="<?=$esc($_SESSION['acts_csrf'])?>"><input type="hidden" name="quote" value="<?=$esc($quote)?>">
