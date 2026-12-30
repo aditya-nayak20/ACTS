@@ -83,6 +83,7 @@ function acts_demo_reconcile_fills($db,array $session,string $provider,string $c
         $order=DemoExchangeOrder($db,$owner,$provider,$client);
         if($order===null||!hash_equals($order['key_digest'],hash('sha256',$provider.':'.$keys['key']))||
             $order['state']!=='TERMINAL'||$order['exchange_id']===null){return $deny('TERMINAL_ORDER_REQUIRED');}
+        if(!acts_demo_fixture_journal_transport_allowed($db,$order,$fixture)){return $deny('FIXTURE_JOURNAL_ISOLATED');}
         $e=acts_demo_fill_evidence($provider,$order,($fixture??'acts_demo_http')($provider,'fills',$order,$keys));
         if($e===null){return acts_demo_result('FILL_REVIEW_REQUIRED',true,$client);}
         $prior=DemoFillReconciliation($db,$owner,(int)$order['id']);

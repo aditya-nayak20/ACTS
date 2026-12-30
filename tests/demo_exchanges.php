@@ -10,6 +10,7 @@ require_once __DIR__.'/../private/services/demo_protection.php';
 require_once __DIR__.'/../private/services/demo_exit_observation.php';
 require_once __DIR__.'/../private/services/demo_protection_control.php';
 require_once __DIR__.'/../private/services/demo_protection_consumption.php';
+require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -706,6 +707,95 @@ try {
         $before=$fillCalls;$q=acts_demo_reconciliation_queue($db,$admin,'binance_testnet',$fillFixture);
         demo_expect($q['attempted']===0&&$q['state']==='REVIEW_REQUIRED'&&$fillCalls===$before,'Queue called exchange for wrong credential.');
     } finally {mysqli_rollback($db);}
+    // Independent new protective claim after complete terminal no-fill
+    // manual order history. Existing reserved/abandoned claims never reset.
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);$walletMode='normal';
+        $phase='new';$submitCount=0;$protectiveCalls=[];
+        $transport=static function(string $p,string $action,array $i,array $k)use(&$phase,&$submitCount,&$protectiveCalls,$walletFixture,$exitFixture):array{
+            $protectiveCalls[]=$action;
+            if(in_array($action,['account','instrument','fee','price_band','exit_book'],true)){return $exitFixture($p,$action,$i,$k);}
+            $client=$i['client_id'];$symbol=$i['symbol'];
+            $id=$phase==='new'?'789':'987';
+            if($action==='submit'){
+                $submitCount++;
+                if($phase==='timeout'){return ['status'=>0,'body'=>''];}
+                $d=$p==='binance_testnet'?['symbol'=>$symbol,'orderId'=>$id,'clientOrderId'=>$client]:
+                    ['retCode'=>0,'result'=>['orderId'=>$id,'orderLinkId'=>$client]];
+            }elseif($action==='status'){
+                $done=$phase==='new'?'0':'0.0001';
+                $state=$phase==='partial'?'PARTIALLY_FILLED':'CANCELED';
+                $d=$p==='binance_testnet'?['symbol'=>$symbol,'orderId'=>$id,'clientOrderId'=>$client,'origQty'=>$i['quantity'],'price'=>$i['limit_price'],
+                    'executedQty'=>$done,'type'=>'LIMIT','side'=>'SELL','status'=>$state]:
+                    ['retCode'=>0,'result'=>['category'=>'spot','list'=>[['symbol'=>$symbol,'orderId'=>$id,'orderLinkId'=>$client,'qty'=>$i['quantity'],
+                    'price'=>$i['limit_price'],'cumExecQty'=>$done,'orderType'=>'Limit','side'=>'Sell','orderStatus'=>$phase==='partial'?'PartiallyFilled':($phase==='new'?'Cancelled':'PartiallyFilledCanceled')]]]];
+            }elseif($action==='cancel'){$d=['retCode'=>0];}
+            elseif($action==='fills'){
+                $q='0.0001';$price=$i['limit_price'];$value=acts_demo_fill_decimal(acts_demo_pnl_div(acts_live_mul(acts_demo_fill_units($q),acts_demo_fill_units($price)),'100000000'),8);
+                $fills=$phase==='new'?[]:($p==='binance_testnet'?[['symbol'=>$symbol,'orderId'=>$id,'id'=>'9871','qty'=>$q,'price'=>$price,
+                    'quoteQty'=>$value,'commission'=>'0.001','commissionAsset'=>'USDT','isBuyer'=>false]]:
+                    [['symbol'=>$symbol,'orderId'=>$id,'orderLinkId'=>$client,'side'=>'Sell','orderType'=>'Limit','execType'=>'Trade','execId'=>'9871',
+                    'execQty'=>$q,'execPrice'=>$price,'execValue'=>$value,'execFee'=>'0.001','feeCurrency'=>'USDT']]);
+                $d=$p==='binance_testnet'?$fills:['retCode'=>0,'result'=>['category'=>'spot','nextPageCursor'=>'','list'=>$fills]];
+            }else{throw new RuntimeException('Unexpected fixture transport action');}
+            return ['status'=>200,'body'=>json_encode($d,JSON_THROW_ON_ERROR)];
+        };
+        $manualNew=array_replace($intent,['client_id'=>'acts-demo-'.str_repeat('9',24),'side'=>'sell','quantity'=>'0.0001','limit_price'=>'60000']);
+        demo_expect(acts_demo_gateway($db,$admin,$provider,'submit',$manualNew,$transport)['state']==='ACKNOWLEDGED_CHECK_STATUS'&&
+            acts_demo_gateway($db,$admin,$provider,'status',$manualNew,$transport)['state']==='TERMINAL'&&
+            acts_demo_reconcile_fills($db,$admin,$provider,$manualNew['client_id'],$transport)['state']==='FILL_EVIDENCE_MATCHED',
+            'Fixture new terminal history prerequisite failed.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON'&&
+            acts_demo_execution_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION EXECUTION PREPARATION')['state']==='EXECUTION_PREPARATION_ON',
+            'Fresh protective fixture controls failed.');
+        usleep(3000);$exitMode='sl';$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $res=acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id']);
+        demo_expect($res['state']==='RESERVED_NOT_AUTHORIZED','New history claim denied: '.$res['state']);
+        usleep(3000);$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $rid=$res['reservation_id'];
+        $prep=acts_demo_protection_consume($db,$admin,$provider,'BTCUSDT',$rid,$obs['observation_id']);
+        demo_expect($prep['state']==='CONSUMED_NOT_SUBMITTED','Fresh fixture prep failed: '.$prep['state']);
+        $auth='EXECUTE ONE PROTECTIVE SELL FIXTURE';$before=count($protectiveCalls);
+        demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,'',$transport)['state']==='FIXTURE_CONFIRMATION_REQUIRED'&&
+            acts_demo_protection_fixture_execute($db,$otherAdmin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='RESERVATION_REVIEW_REQUIRED'&&
+            count($protectiveCalls)===$before,'Preparation alone or foreign owner authorized fixture execution.');
+        putenv('ACTS_ENABLE_DEMO_ORDERS=0');
+        demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='DEMO_STOPPED'&&count($protectiveCalls)===$before,'Global OFF bypassed.');
+        putenv('ACTS_ENABLE_DEMO_ORDERS=1');putenv('ACTS_DB_NAME=acts_nonfixture');
+        try{demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='FIXTURE_ONLY_DISABLED'&&count($protectiveCalls)===$before,'Nonfixture DB permitted execution.');}
+        finally{putenv('ACTS_DB_NAME=acts_test');}
+        $exitMode='hold';usleep(3000);
+        demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='FRESH_TRIGGER_OR_CANDIDATE_CHANGED'&&
+            DemoExchangeOrder($db,$owner,$provider,$res['client_id'])===null,'Changed trigger created fixture journal.');
+        $exitMode='sl';$phase=$provider==='binance_testnet'?'timeout':'ack';
+        $before=$submitCount;$result=acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport);
+        demo_expect($result['state']===($phase==='timeout'?'REVIEW_REQUIRED':'ACKNOWLEDGED_CHECK_STATUS')&&$result['submit_attempted']&&!$result['live']&&
+            $submitCount===$before+1,'Protective fixture submission failed: '.$result['state']);
+        $order=DemoExchangeOrder($db,$owner,$provider,$res['client_id']);$cons=DemoProtectionConsumption($db,$owner,$rid);
+        $link=DemoProtectionFixtureSubmit($db,$owner,(int)$cons['id']);
+        demo_expect($order!==null&&$order['state']===($phase==='timeout'?'UNKNOWN':'ACKNOWLEDGED')&&$link!==null&&(int)$link['order_id']===(int)$order['id']&&
+            hash('sha256',$link['evidence_body'])===$link['evidence_sha256']&&!DemoProtectionFixtureSubmitUpdate($db,(int)$link['id'],[])&&!DemoProtectionFixtureSubmitStat($db,(int)$link['id'],0),
+            'Durable fixture journal or immutable link missing.');
+        $before=count($protectiveCalls);
+        demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='JOURNAL_EXISTS_STATUS_ONLY'&&
+            acts_demo_gateway($db,$admin,$provider,'submit',$order,$transport)['state']==='DUPLICATE_CLIENT_ID'&&count($protectiveCalls)===$before,
+            'Unknown/ack fixture order resubmitted.');
+        // Copied fixture journal cannot access local HTTP transport.
+        putenv('ACTS_ENV=local');
+        try{demo_expect(!acts_demo_fixture_journal_transport_allowed($db,$order,null),'Fixture row not isolated from local transport.');}
+        finally{putenv('ACTS_ENV=test');}
+        putenv('ACTS_ENABLE_DEMO_ORDERS=0');
+        $phase='partial';$partial=acts_demo_gateway($db,$admin,$provider,'status',$order,$transport);
+        demo_expect($partial['state']==='OPEN'&&acts_demo_fill_units($partial['filled_quantity'])===acts_demo_fill_units('0.0001')&&
+            acts_demo_gateway($db,$admin,$provider,'cancel',$order,$transport)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Partial fixture status/cancel stopped by order OFF.');
+        $phase='canceled';$terminal=acts_demo_gateway($db,$admin,$provider,'status',$order,$transport);
+        $matched=acts_demo_reconcile_fills($db,$admin,$provider,$res['client_id'],$transport);
+        demo_expect($terminal['state']==='TERMINAL'&&$matched['state']==='FILL_EVIDENCE_MATCHED'&&$matched['fill_count']===1&&
+            $matched['filled_quantity']==='0.00010000'&&acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['open_quantity']==='0.00089900',
+            'Partial canceled fixture fill reconciliation or oldest lot residual failed.');
+        putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+    }
+    echo "PASS: fixture-only explicit one-attempt consent, current trigger revalidation, atomic stable journal link, timeout UNKNOWN and ACK, no retry, partial status/cancel/fill reconciliation, local transport isolation.\n";
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";
 } finally {
     if ((int)RiskControl($db,'paper_entries')['status']===1) { RiskControlStat($db,0,$admin['acts_user_id'],1); }

@@ -285,3 +285,18 @@ local fresh revalidation, stable-client durable order journal and
 status-only unknown/partial/cancel/reconciliation tests. Protective
 scheduler, trailing high-water, real local demo access/pilot and provider
 actual fee/filters remain pending. Live OFF.
+
+Protective isolated fixture execution (080): separate explicit one-attempt
+confirmation (no default/standing submit grant), strictly CLI test env +
+actual acts_test DB and supplied fixture callback; no HTTP fallback, no
+local/production path. Current consumed intent, current controls/profile,
+same exact position/history and fresh v3 account/filter/fee/band/book
+trigger rechecked under provider lock and transaction. Atomic UNKNOWN
+order journal + immutable fixture-only consent/observation link before
+fixture send; timeout/ack use same client ID and never resubmit. Existing
+status/cancel/reconciliation only with fixture for these identities,
+even if database copied. Actual demo execution remains unavailable: next
+explicit operator authorization design, actual verified provider access,
+unknown/partial reconciliation and scheduler integration, trailing
+high-water and 10–15 day local pilot. No exchange API orders, user keys,
+PC, or Live activation in fixture CI.

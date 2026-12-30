@@ -23,6 +23,15 @@ function acts_demo_account_observation_fresh(int $started,int $now):bool
     // exchange's last balance mutation. No cached account response used.
     return $started>=0&&$now>=$started&&$now-$started<=15000000000;
 }
+// Normal journals remain unaffected; protective fixture journal identities
+// can never reach local HTTP status/cancel/fill routes, even if DB copied.
+function acts_demo_fixture_journal_transport_allowed($db,array $row,?callable $fixture):bool
+{
+    $count=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_protection_fixture_submit WHERE order_id=? OR (provider=? AND client_id=?)',
+        [$row['id'],$row['provider'],$row['client_id']]))[0];
+    return $count===0||($fixture!==null&&getenv('ACTS_ENV')==='test'&&getenv('ACTS_DB_NAME')==='acts_test'&&
+        mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0]==='acts_test');
+}
 function acts_demo_gateway($db,array $session,string $provider,string $action,array $intent=[],?callable $fixture=null,?callable $entryRecheck=null): array
 {
     $owner=$session['acts_user_id']??0;
@@ -165,6 +174,9 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 return acts_demo_result('REVIEW_REQUIRED',true,$client)+['submit_attempted'=>true];
             }
             return acts_demo_result('ACKNOWLEDGED_CHECK_STATUS',true,$client)+['submit_attempted'=>true];
+        }
+        if($row!==null&&!acts_demo_fixture_journal_transport_allowed($db,$row,$fixture)){
+            return acts_demo_result('FIXTURE_JOURNAL_ISOLATED',false,$client);
         }
         if ($row===null||!hash_equals($row['key_digest'],$digest)) { return acts_demo_result('INTENT_OR_PROFILE_MISMATCH',false,$client); }
         if ($row['state']==='TERMINAL') { return acts_demo_result('TERMINAL',false,$client)+['exchange_state'=>$row['exchange_state']]; }
