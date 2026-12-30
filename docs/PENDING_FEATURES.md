@@ -1,17 +1,17 @@
 # ACTS — Pending Feature List
 
-Last review: 30 Dec 2026, 16:58 IST. Main branch. Live Trading remains OFF.
+Last review: 30 Dec 2026, 23:20 IST. Main branch. Live Trading remains OFF.
 
 | Order | Feature | Current evidence | Next completion condition |
 |---|---|---|---|
 | 1 | Automatic sampled paper equity monitoring | Code pushed `16af421`; PHP lint/pure checks and MySQL 8.0/8.4 foundation CI completed successfully (run 52728662371). | Windows owner-scoped task preview and local schedule acceptance, actual fresh candle samples and failure states. |
-| 2 | Maximum drawdown entry enforcement | Pure conservative drawdown calculation and test foundation added; migration 059 records new priced-wallet opening receipts and provides a bounded, read-only historical replay. DB-backed prospective capital adoption added in migrations 060–061; Migration 062 binds new priced equity samples to verified immutable funding and exact historical fill prefixes; indexed full-history sampled proof verification added; migration 063 adds explicit immutable authorized pristine baseline consent; legacy transition and efficient buy-only settlement enforcement still pending. Current cap is monitoring-only. | Durable account-level high-water calculation, validated current equity and fee projection, owner/quote isolation, no silent reset due to new wallet or rolling-window truncation, new buy/reservation/fill blocked on breach or missing evidence; exits/cancel unchanged by new gate. |
+| 2 | Maximum drawdown entry enforcement | Implemented in migration 067 / main `48f04ffe`: all four priced BUY paths use the shared transactional gate. Both MySQL 8.0/8.4 synthetic CI passed incl. 180-minute gate-ON dual-quote soak (main `b8b39d3`) and independent enabled-gate backup/restore continuation to 720 virtual minutes (CI 52806055888). Default gate OFF. | Local backup/restore, explicit operator acceptance/enable and real-market paper soak; retain complete source verification. Legacy histories with missing proof fail closed when gate is ON; no historical retrofit. |
 | 3 | Paper automation local acceptance | Code and previous CI synthetic timeline tested; real local acceptance pending. | Backup/restore, local verified data, approved strategy, scheduler, auto buys/sells only on valid signals, balance/fees/orders/reconciliation and protective exits, documented actual test. |
 | 4 | External demo account setup | Binance Spot Testnet/Bybit Demo adapters and read-only readiness implemented; actual accounts unverified. | Local sandbox keys, account permissions, dynamic data/filters, opening wallet baseline; no real money. |
 | 5 | Demo order lifecycle and pilot | Some code and fixture tests exist; actual virtual fills and sustained pilot unverified. | Verify sandbox-only automatic/manual orders and exact fills, fees, wallet/position reconciliation, risk caps, protective exits, recovery and audit; 10–15 day logged pilot. |
 | 6 | Live safety preparation | Locked read-only diagnostics/fixture review exist; new per-provider dynamic demo pilot coverage, unresolved-order and fill/P&L evidence panel added. Real live release not implemented/authorized. | Independent paper/demo safety results, full risk/reconciliation and secure readiness review; no live activation or real-money order execution. |
 
-## Drawdown enforcement design requirements (before changing execution)
+## Drawdown enforcement safety requirements (historical design record)
 
 - The existing 1,000 latest snapshot preview is a **diagnostic**, not proof of an all-time high-water mark. A rolling window must not cause a drawdown cap to reset.
 - Use durable immutable verified equity evidence per owner and quote, including explicit funding/principal provenance and a peak that survives restarts. Treat any historical snapshot whose funding composition cannot be established as preview-only; do not guess or fabricate starting P&L.
@@ -22,7 +22,7 @@ Last review: 30 Dec 2026, 16:58 IST. Main branch. Live Trading remains OFF.
 ## Dynamic data follow-up
 
 - Fixed-price DEMO writes restricted to isolated test DB; normal local route retains read-only legacy history and points to market-priced paper trading. Actual dynamic market values must come from verified provider data, never invented prices.
-- Market worker and chart defaults now read saved active plans, open holdings and pending orders from DB, with optional explicit operator pair supplements; empty/over-capacity settings fail closed. Owner-scoped chart selection never defaults to another user. Actual MySQL 8.0/8.4 foundation and Windows preflight CI PASS (52733491962, 52733492019); local verification pending. Migration 059 adds append-only opening principal receipts for new priced wallets, atomic with wallet creation, plus an owner-scoped exact historical fill replay. Migrations 060–061 add future-only owner+quote capital settings; runtime reconciliation uses each wallet receipt. No fabricated legacy receipts, backfill or drawdown enforcement. Existing unattested wallets remain explicitly review-required for a future baseline. Still pending: population-bound verified historical principal/equity snapshots, legacy review/transition and drawdown settlement integration. Local acceptance and new migration CI remain pending until verified.
+- Market worker and chart defaults now read saved active plans, open holdings and pending orders from DB, with optional explicit operator pair supplements; empty/over-capacity settings fail closed. Owner-scoped chart selection never defaults to another user. Actual MySQL 8.0/8.4 foundation and Windows preflight CI PASS (52733491962, 52733492019); local verification pending. Migration 059 adds append-only opening principal receipts for new priced wallets, atomic with wallet creation, plus an owner-scoped exact historical fill replay. Migrations 060–061 add future-only owner+quote capital settings; runtime reconciliation uses each wallet receipt. No fabricated legacy receipts or backfill. Existing unattested wallets remain explicitly review-required. Later migrations 062–067 implemented population proof, pristine consent and default-OFF drawdown settlement integration; see updates below. Local acceptance remains pending.
 
 ## Standing development rules
 Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dummy trading prices at runtime, no paid dependencies/Ollama/AI self-learning. Preserve approved strategy and Risk Manager; do not force orders. Test fixtures are separate. Never touch existing local data without verified backup and authorized setup. Continue highest unblocked task one by one; if PC unavailable, complete cloud coding/testing and mark local acceptance honestly pending.
@@ -31,7 +31,9 @@ Procedural PHP, MySQLi/MySQL, dynamic DB-backed owner settings and data, no dumm
 
 The locked Live Trading page now shows the signed-in admin's saved enabled demo plans, exact DB-backed per-provider journal coverage over the previous 15 complete UTC days, longest continuous run, unresolved orders, missing terminal fill records and integrity of saved P&L evidence. No hardcoded traded pair, dummy balance, API credential loading or exchange requests. Even complete 10-day stored coverage and reconciled disposals require a separate review: current remote account identity, scheduler uptime, external activity, balance/fees, strategy revision provenance and actual paper/demo acceptance are not established by this local history. Test mode remains explicitly fixture-only, Live OFF and no order transport.
 
-## Priced wallet funding provenance
+## Priced wallet funding provenance — historical implementation notes
+
+The following earlier incremental notes describe status at each milestone, not the current top-level status.
 
 Read-only diagnostic after verified backup/migration: `php scripts/check-paper-funding.php OWNER_ID`. New receipts bind owner, wallet ID, pair, quote, opening amount and creation epoch. The digest is a consistency check, not a privileged-DB signature. A missing receipt is **unattested** even if exact fills reproduce current balances using the historical contract; do not infer or backfill a trusted opening. The bounded audit does not modify balances, change risk, permit trading or claim all-history drawdown. Owner+quote prospective settings are saved under paused-account locking; next bind per-sample funding composition and preserve history/peak across new wallet funding.
 
@@ -90,3 +92,14 @@ isolation protect the exact-candle window; automatic key is checked against
 the deterministic plan/candle key when gate ON. Actual real-market
 scheduler soak, verified local deployment, deliberate gate-enable decision,
 and efficient full-integrity history verification remain pending.
+
+Gate-ON actual private dump/empty restore now retains enabled control,
+paused entries, exact historical receipts/checkpoints, open INR reservation
+and funded positions. Both isolated branches continue to 720 virtual
+minutes with exact economic-state comparison and independent full proof
+verification. Actual BUY reuses one complete source-backed report inside
+the same settlement transaction (no integrity weakening or cross-call
+cache). Pending: real local migration/backup verification, operator
+deliberate enable and real-market paper soak; large-history latency and
+durable suffix integrity remain separate. Prioritize remaining demo
+exchange test execution readiness independently; Live OFF.

@@ -34,8 +34,10 @@ function acts_drawdown_optin_result(string $state,?array $record=null): array
 
 /* Caller holds a consistent read or the existing settlement locks. Never
  * trust the opt-in alone: replay all source history including its anchor. */
-function acts_drawdown_optin_current($db,int $owner,string $quote): array
+function acts_drawdown_optin_current($db,int $owner,string $quote,?array &$verifiedReport=null): array
 {
+    // Output only: never accept a caller-provided proof or cached report.
+    $verifiedReport=null;
     if ($owner<1||!in_array($quote,['INR','USDT'],true)) { return acts_drawdown_optin_result('OPTIN_REVIEW_REQUIRED'); }
     $row=PaperDrawdownOptin($db,$owner,$quote);
     if ($row===null) { return acts_drawdown_optin_result('OPTIN_NOT_RECORDED'); }
@@ -51,7 +53,7 @@ function acts_drawdown_optin_current($db,int $owner,string $quote): array
     if ($anchor===null||$anchor['created_at']>$r['created_at']||$anchor['checkpoint_sha256']!==$r['checkpoint_sha256']) {
         return acts_drawdown_optin_result('OPTIN_REVIEW_REQUIRED');
     }
-    return acts_drawdown_optin_result('OPTIN_RECORDED_MONITOR_ONLY',$r);
+    $verifiedReport=$report;return acts_drawdown_optin_result('OPTIN_RECORDED_MONITOR_ONLY',$r);
 }
 
 /* Deliberate signed-in owner's paused-paper action. No historical retrofit;

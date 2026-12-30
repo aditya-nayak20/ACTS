@@ -41,13 +41,14 @@ function acts_drawdown_entry_gate_enable($db,array $session,string $confirmation
 /* Admission validates either exact original readiness receipt, never a
  * fallback to unenrolled or legacy history. Called under settlement locks.
  * The consent record is not a trade authorization by itself. */
-function acts_drawdown_entry_admission($db,int $owner,string $quote): ?string
+function acts_drawdown_entry_admission($db,int $owner,string $quote,?array &$verifiedReport=null): ?string
 {
-    $pristine=acts_drawdown_pristine_optin_current($db,$owner,$quote);
+    $verifiedReport=null;
+    $pristine=acts_drawdown_pristine_optin_current($db,$owner,$quote,$verifiedReport);
     if (in_array($pristine['state'],['PRISTINE_OPTIN_EMPTY_MONITOR_ONLY','PRISTINE_OPTIN_SAMPLED_MONITOR_ONLY'],true)) { return null; }
-    if ($pristine['state']!=='PRISTINE_OPTIN_NOT_RECORDED') { return 'DRAWDOWN_'.$pristine['state']; }
-    $sampled=acts_drawdown_optin_current($db,$owner,$quote);
-    return $sampled['state']==='OPTIN_RECORDED_MONITOR_ONLY'?null:'DRAWDOWN_'.$sampled['state'];
+    if ($pristine['state']!=='PRISTINE_OPTIN_NOT_RECORDED') { return $pristine['state']; }
+    $sampled=acts_drawdown_optin_current($db,$owner,$quote,$verifiedReport);
+    return $sampled['state']==='OPTIN_RECORDED_MONITOR_ONLY'?null:$sampled['state'];
 }
 function acts_drawdown_entry_clock_matches(int $now,?int $fixtureNow): bool
 {
@@ -66,11 +67,6 @@ function acts_drawdown_entry_check_locked($db,array $session,int $strategy,strin
         $gate=acts_drawdown_entry_gate_state($db,true);
         if ($gate===0) { return null; }
         if ($gate!==1) { return 'DRAWDOWN_CONTROL_UNVERIFIED'; }
-        $owner=$session['acts_user_id'];$policy=acts_priced_market_policy($pair);
-        if ($policy===null) { return 'DRAWDOWN_SCOPE_UNVERIFIED'; }
-        $quote=$policy['quote'];
-        $admit=acts_drawdown_entry_admission($db,$owner,$quote);
-        if ($admit!==null) { return $admit; }
         $r=acts_paper_buy_preflight_locked($db,$session,$strategy,$pair,$lots,$now,$orderId,$candle,$close,
             $reserve?$ttl:null,$auto===null?null:['id'=>$auto['id'],'rule'=>$auto['rule']],true);
         $p=$r['projection'];
