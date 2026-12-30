@@ -93,12 +93,14 @@ function acts_demo_wallet_scope_exclusive($db,int $owner,string $provider,string
     }
     return true;
 }
-function acts_demo_wallet_history($db,int $owner,string $provider,string $digest,array $baseline,bool $requireOwnerBound=false,?string $sellSymbol=null):array
+function acts_demo_wallet_history($db,int $owner,string $provider,string $digest,array $baseline,bool $requireOwnerBound=false,?string $sellSymbol=null,bool $includePositionRows=false):array
 {
     $deny=static fn(string $state):array=>['state'=>$state,'expected'=>null,'checked_orders'=>0];
     if((int)($baseline['user']??0)!==$owner||($baseline['provider']??null)!==$provider||($baseline['key_digest']??null)!==$digest||
         ($opening=acts_demo_wallet_baseline_data($baseline,$requireOwnerBound))===null){return $deny('BASELINE_REVIEW_REQUIRED');}
-    $rows=mysqli_fetch_all(mysqli_execute_query($db,'SELECT o.id,o.symbol,o.side,o.state,o.status,o.quantity,o.limit_price,o.filled_quantity,
+    $rows=mysqli_fetch_all(mysqli_execute_query($db,'SELECT o.id,o.user,o.provider,o.key_digest,o.client_id,o.symbol,o.side,o.state,o.status,o.quantity,o.limit_price,o.filled_quantity,
+        o.instrument_evidence_id,o.instrument_evidence_sha256,
+        CASE WHEN OCTET_LENGTH(o.protection_rule_body)<=8192 THEN o.protection_rule_body ELSE NULL END AS protection_rule_body,o.protection_rule_sha256,
         r.filled_quantity AS matched_quantity,r.quote_total,r.fill_count,
         CASE WHEN OCTET_LENGTH(r.fee_totals)<=4096 THEN r.fee_totals ELSE NULL END AS fee_totals,
         CASE WHEN OCTET_LENGTH(r.fill_evidence)<=32768 THEN r.fill_evidence ELSE NULL END AS fill_evidence,r.evidence_sha256
@@ -125,6 +127,7 @@ function acts_demo_wallet_history($db,int $owner,string $provider,string $digest
         if($tracked===null){return $deny('UNATTRIBUTED_SELL_HISTORY_REVIEW_REQUIRED');}
         $result+=$tracked;
     }
+    if($includePositionRows){$result['position_rows']=$rows;}
     return $result;
 }
 

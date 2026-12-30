@@ -1306,3 +1306,21 @@ enable OFF. Scheduler status-only recovery also works while entries paused.
 This is quantity admission, not automatic protective SL/TP, a guaranteed
 fill price, exchange filter compliance or future fee currency guarantee.
 Actual local demo account and remote sandbox pilot remain unverified.
+
+Migration 073 freezes each newly admitted demo BUY's validated current
+database risk rule (SL/TP basis points, owner/default source identity and
+settings) in the BUY journal before submit, bound to owner/provider/key,
+symbol, exact intent and instrument evidence. No historic retrofit.
+`php scripts/demo-protection.php OWNER_ID PROVIDER SYMBOL` is a local
+DB-only read report: complete reconciled terminal fills reconstruct FIFO
+lots, net acquired base after actual base fees and quote cost plus actual
+quote fees; partial disposal allocates exact floor-proportional cost with
+remaining rounding residue kept in the surviving lot. Each lot retains
+its own frozen risk rule even if current settings change. Exact quote-value
+SL/TP thresholds are derived from remaining cost (12-decimal precision);
+these are NOT executable price/mark/fee forecasts. Old buys without frozen
+rule stay explicit review; invalid/tampered source, ambiguous cost or
+third-asset fee valuation require review, never guesses. Not a protective
+trigger or automatic SELL feature yet; no real account/market requests in
+this report or real exchange order tests. Existing manual risk-reducing
+SELL and status/cancel unchanged; Live OFF.

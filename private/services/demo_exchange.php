@@ -137,14 +137,21 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
                 if($currentCap===0||acts_live_cmp(acts_live_mul($q,$p),(string)$currentCap.str_repeat('0',14))>0||
                     ($entryRecheck!==null&&!$entryRecheck())){return acts_demo_result('ENTRY_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
             }
+            $protection=null;
+            if($buy){
+                require_once __DIR__.'/demo_protection.php';
+                $protection=acts_demo_protection_snapshot($db,$owner,$provider,$digest,$intent,$instrument,$currentRules);
+                if($protection===null){return acts_demo_result('PROTECTION_RULE_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
+            }
             if(!$buy&&$entryRecheck!==null&&!$entryRecheck()){return acts_demo_result('SELL_PLAN_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
             // Reserve client identity before any submit. A crash leaves UNKNOWN; status only.
-            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument,$sellEvidence)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
+            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument,$sellEvidence,$protection)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
             $row=DemoExchangeOrder($db,$owner,$provider,$client);
             if ($row===null||getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||!acts_demo_account_observation_fresh($started,hrtime(true))||
                 (!$buy&&(!acts_demo_sell_receipt_current($row,$sellEvidence,(int)floor(microtime(true)*1000))||($entryRecheck!==null&&!$entryRecheck())))||
                 ($buy&&(int)(RiskControl($db,'paper_entries')['status']??0)!==1)||
                 ($buy&&(!acts_demo_account_observation_fresh($started,hrtime(true))||($entryRecheck!==null&&!$entryRecheck())||
+                    acts_demo_protection_rule($row)===null||!hash_equals($protection['sha'],$row['protection_rule_sha256']??'')||
                     (int)$row['instrument_evidence_id']!==(int)$instrument['id']||!hash_equals($instrument['evidence_sha256'],$row['instrument_evidence_sha256']??'')||
                     acts_demo_instrument_admission($db,$instrument,$owner,$provider,$intent['symbol'],$digest,$intent)!=='INSTRUMENT_PRICE_FEE_MATCH'))) { return acts_demo_result('REVIEW_REQUIRED',false,$client)+['submit_attempted'=>false]; }
             try { $ack=acts_demo_ack($provider,$send($provider,'submit',$intent,$credentials),$intent); }

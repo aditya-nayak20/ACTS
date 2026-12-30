@@ -6,6 +6,7 @@ require __DIR__.'/../private/services/demo_wallet_reconciliation.php';
 require_once __DIR__.'/../private/models/user.php';
 require_once __DIR__.'/../private/services/demo_instrument.php';
 require_once __DIR__.'/demo_instrument_fixture.php';
+require_once __DIR__.'/../private/services/demo_protection.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -234,6 +235,10 @@ try {
             acts_demo_instrument_verified(array_replace($e,['fee_response_body'=>'{}']),$owner,$provider,$intent['symbol'],$digest,time())===null&&
             acts_demo_instrument_verified(array_replace($e,['verified_free_quote_units'=>'1']),$owner,$provider,$intent['symbol'],$digest,time())===null,
             'Signed fee source, amount, currency or quote evidence binding failed.');
+        $pr=acts_demo_protection_rule($row);
+        demo_expect($pr!==null&&$pr['stop_loss_bps']===acts_paper_rule_current($db,$owner,'USDT')['stop_loss_bps']&&
+            $pr['take_profit_bps']===acts_paper_rule_current($db,$owner,'USDT')['take_profit_bps'],'BUY journal missing frozen dynamic protective rule.');
+
     }
     echo "PASS: both signed dynamic fee sources, undiscounted full rate, exact reserve, missing/negative/discount/stale response denial, receipt binding.
 ";
@@ -333,6 +338,36 @@ try {
         demo_expect($r['state']==='BALANCE_MISMATCH_REVIEW_REQUIRED'&&$r['differences']===[['asset'=>'USDT','expected'=>'50.39000000','observed'=>'50.38000000']],
             'Wallet mismatch was hidden.');
     }
+
+    foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
+        $owner=$admin['acts_user_id'];$row=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);
+        $r=acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT');$rule=acts_demo_protection_rule($row);
+        demo_expect($r['state']==='PROTECTION_LOTS_VERIFIED'&&$r['open_quantity']==='0.00099900'&&$r['open_cost']==='49.61000000'&&
+            count($r['lots'])===1&&$r['lots'][0]['frozen_rule']===$rule&&!$r['execution_allowed']&&!$r['live']&&
+            $r['lots'][0]['stop_value']===acts_demo_fill_decimal(acts_live_mul('4961000000',(string)(10000-$rule['stop_loss_bps'])),12)&&
+            $r['lots'][0]['target_value']===acts_demo_fill_decimal(acts_live_mul('4961000000',(string)(10000+$rule['take_profit_bps'])),12),
+            'Matched protective lot quantity/cost/threshold failed.');
+        demo_expect(acts_demo_protection_positions($db,$otherAdmin,$provider,'BTCUSDT')['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED','Foreign protection data exposed.');
+        mysqli_begin_transaction($db);
+        try{
+            $rules=acts_paper_rule_current($db,$owner,'USDT');
+            $rules['stop_loss_bps']=$rule['stop_loss_bps']===300?400:300;$rules['take_profit_bps']=$rule['take_profit_bps']===600?700:600;
+            demo_expect(PaperRiskRule($db,$owner,'USDT')===null?PaperRiskRuleNew($db,$owner,'USDT',$rules):PaperRiskRuleUpdate($db,$owner,'USDT',$rules),'Fixture current rule change failed.');
+            $changed=acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT');
+            demo_expect($changed===$r,'Current risk edit altered frozen protective lot.');
+            // Historical v1 orders have no protection snapshot, never retrofit.
+            mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET protection_rule_body=NULL,protection_rule_sha256=NULL WHERE id=?',[$row['id']]);
+            $old=acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT');
+            demo_expect($old['state']==='LEGACY_POSITION_REVIEW_REQUIRED'&&$old['open_cost']==='49.61000000'&&
+                $old['lots'][0]['stop_value']===null&&$old['lots'][0]['target_value']===null,'Legacy protection fabricated.');
+            mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET protection_rule_body=?,protection_rule_sha256=? WHERE id=?',['{}',$row['protection_rule_sha256'],$row['id']]);
+            demo_expect(acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['state']==='PROTECTION_SNAPSHOT_REVIEW_REQUIRED','Tampered protection snapshot accepted.');
+            mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET protection_rule_body=? WHERE id=?',[$row['protection_rule_body'],$row['id']]);
+            mysqli_execute_query($db,'UPDATE app_demo_instrument_evidence SET fee_response_body=? WHERE id=?',['{}',$row['instrument_evidence_id']]);
+            demo_expect(acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['state']==='PROTECTION_SOURCE_REVIEW_REQUIRED','Tampered historical instrument source accepted.');
+        }finally{mysqli_rollback($db);}
+    }
+    echo "PASS: actual reconciled BUY fee-adjusted protective lots, frozen dynamic rule vs later edit, owner isolation, legacy and source tamper refusal.\n";
     // A second BUY with all terminal fees and actual remaining fixture
     // wallet matched is allowed. Roll back only this extra test journal.
     mysqli_begin_transaction($db);
@@ -419,6 +454,10 @@ try {
             demo_expect(acts_demo_gateway($db,$admin,$provider,'status',$sellIntent,$sellTransport)['state']==='TERMINAL','Paused SELL status blocked.');
             putenv('ACTS_ENABLE_DEMO_ORDERS=1');
             demo_expect(acts_demo_reconcile_fills($db,$admin,$provider,$sellIntent['client_id'],$sellTransport)['state']==='FILL_EVIDENCE_MATCHED','Partial inventory SELL fill evidence failed.');
+            $p=acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT');
+            $remaining=acts_live_sub('4961000000',acts_demo_pnl_div(acts_live_mul('4961000000','40100'),'99900'));
+            demo_expect($p['state']==='PROTECTION_LOTS_VERIFIED'&&$p['open_quantity']==='0.00059800'&&
+                $p['open_cost']===acts_demo_fill_decimal($remaining,8)&&count($p['lots'])===1,'Partial SELL did not preserve exact residual cost and frozen protection.');
             $phase='after';$next=array_replace($sellIntent,['client_id'=>'acts-demo-'.str_repeat('7',24),'quantity'=>'0.000599']);
             $before=count($sellCalls);$r=acts_demo_gateway($db,$admin,$provider,'submit',$next,$sellTransport);
             demo_expect($r['state']==='INSUFFICIENT_TRACKED_DEMO_BASE'&&!$r['requested']&&count($sellCalls)===$before,'SELL failed to subtract previous quantity and base fee.');

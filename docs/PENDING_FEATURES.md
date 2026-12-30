@@ -198,3 +198,19 @@ requires review. Pending separately: automatic protective SL/TP/trailing
 position lifecycle, SELL-specific price/quantity filter and fee allowances
 without blocking legitimate exit, actual local demo pilot and account-
 specific filters. No real exchange or orders/PC/live activity.
+
+Demo protective lifecycle foundation (073): durable per-BUY current
+validated DB risk snapshot (owner/default source ID/time and all active
+rules; immutable intent/instrument hash) at admission. DB-only owner/key
+scoped report requires reconciled terminal evidence and verified historical
+source receipt, reconstructs fee-adjusted FIFO lot quantities/cost and exact
+remaining cost after partial SELL, with each lot's fixed SL/TP quote-value
+threshold derived from actual remaining cost. No current rule retrofit,
+no invented fill/third-asset fee valuation. Legacy unknown protection and
+tampered or incomplete evidence explicit review; actual account/market
+freshness not inferred from report. Tests cover actual synthetic BUY and
+partial SELL, old rule change, legacy, source tamper, owner scope. Pending:
+fresh verified price/fee exit valuation and trigger evidence, demo SELL
+filter/quantity safe rounding, durable high-water/trailing and protective
+scheduler with idempotent intent/status/cancel/reconciliation. No automatic
+protection execution activated, no real exchange orders or live enabling.
