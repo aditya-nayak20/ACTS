@@ -58,3 +58,13 @@ history fails closed for readiness and has no synthetic transition. Next:
 pristine pre-first-entry opt-in design, performant full-integrity history
 verification and complete transactional BUY-only gate wiring/testing before
 activation. No exit/cancel or live change.
+
+
+Migration 066 adds separately authorized pre-first-entry pristine readiness,
+with empty account proof under paused locks, no artificial capital/peak
+or checkpoint, full post-consent evidence replay and explicit awaiting
+first sample status. Readiness cannot be switched between pristine and
+sampled paths or retroactively manufactured. No actual entry guard is ON.
+Next: unified admission status and transactional guarded BUY wiring (all
+four entry paths tested together), efficient historical audit, explicit
+legacy execution policy, no exit/cancel restrictions.

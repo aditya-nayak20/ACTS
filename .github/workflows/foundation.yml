@@ -97,6 +97,7 @@ jobs:
           grep -F "Applied and verified 20261230_063_create_paper_drawdown_bootstrap.sql" first.log
           grep -F "Applied and verified 20261230_064_create_paper_drawdown_checkpoint.sql" first.log
           grep -F "Applied and verified 20261230_065_create_paper_drawdown_optin.sql" first.log
+          grep -F "Applied and verified 20261230_066_create_paper_drawdown_pristine_optin.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation

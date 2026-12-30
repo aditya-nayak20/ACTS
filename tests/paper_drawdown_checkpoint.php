@@ -58,6 +58,7 @@ checkpoint_expect($bar($pairs[0],$one,'50000.00')&&acts_paper_capture_equity($db
 checkpoint_expect($optin()['state']==='OPTIN_EVIDENCE_REVIEW_REQUIRED','No opt-in on uncheckpointed samples');
 $a=$save();$first=$a['checkpoint'];
 $approved=$optin();
+checkpoint_expect(acts_drawdown_pristine_optin_authorize($db,$s,'INR',true)['state']==='PRISTINE_OPTIN_EVIDENCE_REVIEW_REQUIRED'&&PaperDrawdownPristineOptin($db,$owner,'INR')===null,'Sampled opt-in cannot be retrospectively classified pristine');
 checkpoint_expect($approved['state']==='OPTIN_RECORDED_MONITOR_ONLY'&&$approved['record']['checkpoint_sha256']===$first['checkpoint_sha256']&&
     !$approved['guard_ready']&&!$approved['execution_allowed']&&!$approved['live']&&$optin()===$approved&&
     PaperDrawdownOptin($db,$owner,'USDT')===null&&PaperDrawdownOptin($db,$admin,'INR')===null,

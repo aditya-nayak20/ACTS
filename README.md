@@ -1113,3 +1113,18 @@ membership. No retrofit, baseline reset or legacy approval is provided.
 Missing, stale or invalid evidence cannot produce readiness. The actual
 BUY guard remains OFF; exits and cancels are unchanged. Deployment needs
 verified local backup/restore first. Live remains OFF.
+
+
+### Pristine pre-entry drawdown readiness (migration 066)
+
+Before the first paper activity, an owner with a separately authorized
+pristine bootstrap can explicitly record readiness while paper entries
+are paused. This record contains no funding, sample, checkpoint or peak,
+and never enables trading. Subsequent immutable funding and verified
+samples are independently audited; until the first sample is captured,
+the record reports awaiting evidence rather than readiness. Current
+validation rechecks all history relative to both the original bootstrap
+and the later opt-in. The existing sampled-checkpoint opt-in and pristine
+opt-in are mutually exclusive, with contradictory records review-required.
+No legacy history may be silently reclassified or reset. Existing
+exit/cancel paths remain unchanged, and Live stays OFF.

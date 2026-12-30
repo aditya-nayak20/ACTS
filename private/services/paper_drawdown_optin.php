@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/../models/paper_drawdown_optin.php';
 require_once __DIR__.'/paper_funded_equity.php';
+require_once __DIR__.'/paper_drawdown_pristine_optin.php';
 
 /* One immutable readiness declaration for a verified sampled owner/quote.
  * This is NOT entry permission, a new baseline, a reset, or activation. */
@@ -38,6 +39,7 @@ function acts_drawdown_optin_current($db,int $owner,string $quote): array
     if ($owner<1||!in_array($quote,['INR','USDT'],true)) { return acts_drawdown_optin_result('OPTIN_REVIEW_REQUIRED'); }
     $row=PaperDrawdownOptin($db,$owner,$quote);
     if ($row===null) { return acts_drawdown_optin_result('OPTIN_NOT_RECORDED'); }
+    if (PaperDrawdownPristineOptin($db,$owner,$quote)!==null) { return acts_drawdown_optin_result('OPTIN_REVIEW_REQUIRED'); }
     $now=(int)mysqli_fetch_row(mysqli_query($db,'SELECT UNIX_TIMESTAMP()'))[0];
     $r=acts_drawdown_optin_record($row,$owner,$quote,$now);
     if ($r===null) { return acts_drawdown_optin_result('OPTIN_REVIEW_REQUIRED'); }
@@ -67,6 +69,7 @@ function acts_drawdown_optin_authorize($db,array $session,string $quote,bool $co
         if ((int)($control['status']??-1)!==0||!acts_paper_lock_identity($db,$owner)||!acts_can($db,$session,'strategy.enable')) {
             mysqli_rollback($db);return acts_drawdown_optin_result('PAPER_PAUSE_REQUIRED_OR_DENIED');
         }
+        if (PaperDrawdownPristineOptin($db,$owner,$quote)!==null) { mysqli_rollback($db);return acts_drawdown_optin_result('PRISTINE_OPTIN_ALREADY_EXISTS_REVIEW'); }
         $prior=acts_drawdown_optin_current($db,$owner,$quote);
         if ($prior['state']!=='OPTIN_NOT_RECORDED') { mysqli_rollback($db);return $prior; }
         $trace=[];$report=acts_funded_equity_report($db,$owner,$quote,$trace);
