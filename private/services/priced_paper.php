@@ -202,6 +202,17 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
                 mysqli_rollback($db); return $deny('ORDER_BOOK_MISMATCH');
             }
         }
+        $drawdownActive=false;
+        if ($buy) {
+            require_once __DIR__.'/paper_drawdown_entry_gate.php';
+            $gate=acts_drawdown_entry_gate_state($db,true);
+            if ($gate===null) { mysqli_rollback($db);return $deny('DRAWDOWN_CONTROL_UNVERIFIED'); }
+            $drawdownActive=$gate===1;
+            if ($drawdownActive&&($gateReason=acts_drawdown_entry_check_locked($db,$session,$strategy,$pair,$lots,$now,
+                $candle['open_time_ms'],$close,$orderId,$reserve,$ttl,$auto,$fixtureNow))!==null) {
+                mysqli_rollback($db);return $deny($gateReason);
+            }
+        }
         $w=PricedWallet($db,$owner,$pair,true);
         if ($w===null && !$buy) { mysqli_rollback($db); return $deny('INSUFFICIENT_PAPER_HOLDINGS'); }
         if ($w===null) {
@@ -282,6 +293,10 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
         $addedLoss=$reserve ? 0 : ($buy ? $fee : max(0,$released+$fee-$amount));
         $accountReason=acts_account_paper_gate($db,$owner,$quote,$delta,$addedLoss,$buy);
         if ($accountReason!==null) { mysqli_rollback($db); return $deny($accountReason); }
+        if ($drawdownActive&&(!acts_drawdown_entry_clock_matches($now,$fixtureNow)||
+            ($orderId!==null&&acts_paper_buy_reserved_slice($db,$owner,$strategy,$pair,$orderId,$lots,$close)['reason']!==null))) {
+            mysqli_rollback($db);return $deny('DRAWDOWN_CANDLE_OR_RESERVATION_WINDOW_CHANGED');
+        }
         if ($reserve) {
             $id=PricedOrderNew($db,['owner'=>$owner,'pair'=>$pair,'key'=>$key,'strategy'=>$strategy,'side'=>$side,
                 'lots'=>$lots,'close'=>$close,'hold'=>$reservePerLot,'ttl'=>$ttl]);

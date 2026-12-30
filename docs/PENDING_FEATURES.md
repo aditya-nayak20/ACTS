@@ -68,3 +68,16 @@ sampled paths or retroactively manufactured. No actual entry guard is ON.
 Next: unified admission status and transactional guarded BUY wiring (all
 four entry paths tested together), efficient historical audit, explicit
 legacy execution policy, no exit/cancel restrictions.
+
+
+Migration 067 integrates one DB-backed default-OFF additional drawdown
+gate at the common priced BUY settlement entry point, covering manual
+market, reserve creation, partial reserved fill and automatic BUY with
+isolated ON/OFF tests. Explicit owner/quote readiness + full verified
+source history and exact current-minute sample/marks mandatory when ON;
+actual admission never bypasses current risk controls. Protective SELL
+and cancellation unchanged. Existing auto BUY attempts an equity capture
+before evaluation. Pending: local backup/migration acceptance and
+separate deliberate enable, verified real-market scheduler soak, durable
+efficient historical verification and performance evaluation, continuous
+risk/legacy review (no historical retrofits), demo/live separate. Live OFF.

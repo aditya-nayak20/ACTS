@@ -58,6 +58,7 @@ jobs:
           php tests/paper_reserved_buy_preflight.php
           php tests/paper_auto_reserve_preflight.php
           php tests/paper_drawdown_checkpoint.php
+          php tests/paper_drawdown_entry_gate.php
           php tests/priced_wallet_funding.php
           php tests/priced_funding_setting.php
           php tests/fixed_paper_fixture_context.php
@@ -98,6 +99,7 @@ jobs:
           grep -F "Applied and verified 20261230_064_create_paper_drawdown_checkpoint.sql" first.log
           grep -F "Applied and verified 20261230_065_create_paper_drawdown_optin.sql" first.log
           grep -F "Applied and verified 20261230_066_create_paper_drawdown_pristine_optin.sql" first.log
+          grep -F "Applied and verified 20261230_067_seed_paper_drawdown_buy_gate.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation
@@ -168,6 +170,7 @@ jobs:
           php tests/paper_reserved_buy_preflight.php --db
           php tests/paper_auto_reserve_preflight.php --db
           php tests/paper_drawdown_checkpoint.php --db
+          php tests/paper_drawdown_entry_gate.php --db
           if ACTS_MARKET_PAIRS=invalid php scripts/market-worker.php; then exit 1; fi
       - name: Refuse a changed historical file
         shell: bash

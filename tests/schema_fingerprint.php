@@ -21,7 +21,11 @@ if ($mode==='business') {
     $data=[];
     foreach ($selected as $table) {
         // The new read-only seed may be present only on the upgraded installation.
-        $where=$table==='app_strategy' ? " WHERE strategy_key<>'DEMO_PRICED_USDT'" : '';
+        $where=match($table) {
+            'app_strategy'=>" WHERE strategy_key<>'DEMO_PRICED_USDT'",
+            'app_risk_control'=>" WHERE control_key='paper_entries'",
+            default=>'',
+        };
         $columns=$table==='app_strategy'
             ? 'id,user,status,created,created_at,modified,modified_at,`by`,strategy_key,version,title,quote_currency'
             : '*';

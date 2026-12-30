@@ -173,7 +173,7 @@ function acts_paper_buy_auto_preflight_locked($db,array $session,int $strategy,s
  * acquires/reacquires existing locks. It must not be called after settlement
  * mutation. Settlement candidate arguments either both present or absent. */
 function acts_paper_buy_preflight_locked($db,array $session,int $strategy,string $pair,int $lots,int $now,
-    ?int $orderId=null,?int $settlementCandle=null,?int $settlementClose=null,?int $reserveTtl=null,?array $auto=null): array
+    ?int $orderId=null,?int $settlementCandle=null,?int $settlementClose=null,?int $reserveTtl=null,?array $auto=null,bool $admissionGate=false): array
 {
     $deny='acts_paper_buy_preflight_deny';
     $owner=$session['acts_user_id']??null;$policy=acts_priced_market_policy($pair);
@@ -237,13 +237,13 @@ function acts_paper_buy_preflight_locked($db,array $session,int $strategy,string
         if ($slice!==null&&$slice['reason']!==null) { return $deny($slice['reason'],$pair); }
         $rules=acts_paper_rule_current($db,$owner,$quote);$account=acts_account_paper_risk($db,$owner,$quote);
         if ($rules===null||$account===null) { return $deny('ACCOUNT_RISK_UNVERIFIED'); }
-        $funded=acts_funded_equity_report($db,$owner,$quote);
+        $funded=acts_funded_equity_report($db,$owner,$quote);$scope=null;
         if ($funded['state']==='PRISTINE_SCOPE_UNFUNDED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_UNFUNDED') {
             $equity=0;$peak=0;$principal=0;
         } elseif ($funded['state']==='RECORDED_SAMPLES_VERIFIED'&&$funded['baseline_state']==='AUTHORIZED_PRISTINE_BASELINE_SAMPLED_ONLY') {
             $latest=acts_priced_funding_int(mysqli_fetch_row(mysqli_execute_query($db,
                 'SELECT MAX(bucket_ms) FROM app_paper_equity_evidence WHERE user=? AND quote=?',[$owner,$quote]))[0]??null,1000000000000,PHP_INT_MAX);
-            if ($latest===null||$latest<$bucket-60000||$latest>$bucket) { return $deny('HISTORICAL_SAMPLE_STALE_OR_UNVERIFIED'); }
+            if ($latest===null||$latest<($admissionGate?$bucket:$bucket-60000)||$latest>$bucket) { return $deny('HISTORICAL_SAMPLE_STALE_OR_UNVERIFIED'); }
             // Distinguish stale/missing marks of every other held wallet.
             $wallets=PricedWallets($db,['owner'=>$owner,'summary'=>true]);
             if (count($wallets)>50) { return $deny('ACCOUNT_EQUITY_UNVERIFIED'); }
@@ -294,6 +294,19 @@ function acts_paper_buy_preflight_locked($db,array $session,int $strategy,string
         if ($settlementCandle!==null) {
             $lastMark=acts_paper_buy_mark($db,$pair,$now,true);
             if ($lastMark['state']!=='FRESH'||$lastMark['price']!==$settlementClose) { return $deny('SETTLEMENT_MARK_CHANGED',$pair); }
+        }
+        if ($admissionGate&&$scope!==null) {
+            // All held current marks, not just the target, must still match
+            // the consistent equity read after full history replay. History
+            // rows are append-only in application; locks prevent current mark
+            // changes before settlement.
+            foreach ($scope['marks'] as $heldPair=>$used) {
+                if ($used['lots']===0) { continue; }
+                $check=acts_paper_buy_mark($db,$heldPair,$now,true);
+                $locked=CandleHistory($db,$heldPair,'1m',$bucket-60000,true);
+                if ($check['state']!=='FRESH'||$check['price']!==$used['price']||$locked===null||
+                    (int)$locked['fetched_ms']!==$used['fetched']) { return $deny('ACCOUNT_EQUITY_MARK_CHANGED',$heldPair); }
+            }
         }
         $p+=['price_micros'=>$price,'lots'=>$lots,'candle_open_ms'=>$bucket-60000,'quote'=>$quote,'wallet_opening_minor'=>$opening,
             'current_principal_minor'=>$principal,'available_cash_minor'=>$usable,'reserved_cash_minor'=>$cashHeld,
