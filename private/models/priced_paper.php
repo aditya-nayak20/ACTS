@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/priced_order.php';
+require_once __DIR__ . '/priced_wallet_funding.php';
+require_once __DIR__ . '/../services/priced_funding_identity.php';
 function PricedWallet($db,int $owner,string $pair,bool $lock=false): ?array
 {
     if ($owner<1) { return null; }
@@ -48,6 +50,21 @@ function PricedWalletNew($db,array $f): void
         (user,status,created,created_at,modified,modified_at,`by`,pair,cash_minor,lots)
         VALUES (?,1,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,0)',
         [$f['owner'],$f['owner'],$f['pair'],$f['opening_cash']]);
+    $id=(int)mysqli_insert_id($db);
+    if ($id<1||mysqli_affected_rows($db)!==1) { throw new RuntimeException('Wallet opening unavailable.'); }
+    // The insert and opening receipt commit (or roll back) together with the
+    // initial reserved order/fill. No receipt is created for an existing wallet.
+    $r=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT id,user,pair,created_at,cash_minor,lots
+        FROM app_priced_wallet WHERE id=? AND user=? AND status=1 FOR UPDATE',[$id,$f['owner']]));
+    $amount=acts_priced_funding_int($r['cash_minor']??null,1,4294967295);
+    $created=acts_priced_funding_int($r['created_at']??null,1,PHP_INT_MAX);
+    $quote=str_ends_with($f['pair'],'_INR')?'INR':'USDT';
+    if ($r===null||$r['pair']!==$f['pair']||$amount!==$f['opening_cash']||$created===null||
+        acts_priced_funding_int($r['lots'],0,0)!==0||
+        ($sha=acts_priced_funding_digest($f['owner'],$id,$f['pair'],$quote,$amount,$created))===null||
+        !PricedWalletFundingNew($db,$f['owner'],$id,$f['pair'],$quote,$amount,$created,$sha)) {
+        throw new RuntimeException('Wallet opening receipt unavailable.');
+    }
 }
 function PricedWalletUpdate($db,array $f): bool
 {

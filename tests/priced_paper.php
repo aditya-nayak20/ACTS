@@ -5,6 +5,7 @@ if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' ||
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/strategy.php';
 require __DIR__ . '/../private/services/priced_paper.php';
+require_once __DIR__ . '/../private/services/priced_wallet_funding.php';
 function verify_price(bool $ok,string $reason): void
 {
     if (!$ok) { fwrite(STDERR,$reason . PHP_EOL); exit(1); }
@@ -69,6 +70,12 @@ verify_price((int)$w['cash_minor']===1000197 && (int)$w['lots']===0 && count($f)
 verify_price(acts_priced_paper_buy($db,$sa,$s,$pair,1,str_repeat('d',32),$fresh,$now)['filled'],
     'Position could not be reopened after reconciliation.');
 verify_price(RiskControlStat($db,0,$admin,1),'Could not restore paused test control.');
+if (($argv[1]??'')==='--legacy') {
+    $funding=acts_priced_funding_report($db,$a);
+    verify_price($funding['state']==='REVIEW_REQUIRED'&&count($funding['wallets'])===1&&
+        $funding['wallets'][0]['state']==='UNATTESTED_HISTORY_MATCHES_LEGACY_POLICY'&&$funding['wallets'][0]['opening_minor']===null,
+        'Migrated wallet was backfilled or classified as an attested opening.');
+}
 mysqli_close($db);
 echo "PASS: exact CoinDCX price parsing, stale/stop denial, INR-priced paper buy, fees, provenance and isolation.\n";
 echo "PASS: INR paper sell, no oversell, stale/stop denial, idempotency, reconciliation, fees and weighted cost.\n";

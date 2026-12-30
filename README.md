@@ -880,3 +880,36 @@ new synthetic fill. Existing account risk reconciliation still conservatively
 accounts for legacy history; do not silently delete or reset it. The default
 account Paper Wallet link opens the market-priced route using the official
 fresh closed CoinDCX candle checks. No actual exchange execution or live trading.
+
+### Priced Paper opening funding receipt (migration 059)
+
+New market-priced paper wallets now save one owner/pair/wallet-bound opening
+receipt in the same transaction as wallet creation and its first virtual fill
+or reservation. An append failure rolls back the entire settlement; duplicates
+cannot create another receipt. The actual amount inserted is recorded, not
+recomputed from the current wallet balance. The application model does not
+permit receipt updates or deactivation. The SHA-256 is an exact identity
+consistency check, not a signature against a privileged database actor.
+
+An existing wallet is preserved without a fabricated opening receipt. The audit
+can check its fill history against the old fixed policy, but it deliberately
+labels even a matching result `UNATTESTED_HISTORY_MATCHES_LEGACY_POLICY` and
+returns no verified opening amount. No legacy backfill or synthetic price.
+
+After a verified backup and migration 059 in your dedicated local/test ACTS
+database, run the read-only owner-scoped diagnostic:
+
+```powershell
+php scripts/check-paper-funding.php OWNER_ID
+```
+
+This replays exact fills and partial exits, fee rounding, cost basis, cash and
+holdings against recorded principal. Tampering, missing/partial receipts,
+unauthorized scope, orphan fills or receipts and excessive audit history are
+explicitly unverified. Exit 0: recorded and reconciled priced wallets; exit 2:
+review required, including unattested legacy wallets; exit 3: no priced wallets;
+other errors are unavailable/denied. The fixed synthetic legacy ledger is not
+part of this report. Paper opening policy is still unchanged; configurable
+starting capital and population-bound account high-water drawdown enforcement
+remain separate pending features. Nothing here enables or authorizes orders,
+changes risk limits, calls an exchange, or activates Live Trading.
