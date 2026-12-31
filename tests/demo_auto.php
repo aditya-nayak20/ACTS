@@ -7,6 +7,7 @@ require_once __DIR__.'/../private/services/demo_chart.php';
 require_once __DIR__.'/../private/services/strategy.php';
 require_once __DIR__.'/../private/services/demo_instrument.php';
 require_once __DIR__.'/demo_instrument_fixture.php';
+require_once __DIR__.'/../private/services/demo_local_preflight.php';
 function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
 $db=acts_app_db();
 $owner=UserNew($db,['email'=>'demo-auto-fixture@example.invalid','display_name'=>'Demo auto fixture','role'=>'admin',
@@ -51,6 +52,22 @@ try {
         (int)DemoAutoPlan($db,$id)['status']===0&&DemoAutoPlan($db,$id)['quantity']==='0.002'&&count(DemoAutoPlans($db,$owner,true))===2,
         'Updating pair did not save OFF or changed active list.');
 
+    putenv('ACTS_API_MASTER_KEY');
+    try{
+        $pf=acts_demo_local_preflight($db,$session);$count=0;
+        auto_demo_expect($pf!==null&&!$pf['safe_read_only_posture']&&!$pf['actual_account_verified']&&$pf['external_requests']===0&&!$pf['credentials_decrypted'],
+            'Order-on posture or credentials misreported.');
+        foreach($pf['providers'] as $p){
+            foreach($p['plans'] as $plan){
+                if($plan['enabled']){
+                    $count++;auto_demo_expect($plan['approved_configuration_valid']&&$plan['instrument_command']==='php scripts/demo-instrument.php '.$owner.' '.$plan['id'],
+                        'Enabled plan not dynamic owner-scoped command.');
+                }else{auto_demo_expect($plan['instrument_command']===null,'Disabled pair received capture command.');}
+            }
+        }
+        auto_demo_expect($count===2,'Enabled dynamic plan count mismatch.');
+    }finally{putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));}
+    echo "PASS: local preflight actual enabled owner/plan commands, disabled dynamic pairs excluded, order-on unsafe posture, no key needed.\n";
     $ready=acts_demo_readiness($db,$session);
     auto_demo_expect($ready!==null&&$ready['enabled_plan_count']===2&&$ready['external_requests']===0&&
         !$ready['actual_account_connection_verified']&&!$ready['actual_scheduler_verified']&&!$ready['live'],'Local readiness claimed actual connection.');

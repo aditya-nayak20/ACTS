@@ -1,0 +1,5 @@
+.preflight-steps{padding-left:1.5rem}
+.preflight-steps li{padding:.65rem 0;border-bottom:1px solid #dbe5f0;overflow-wrap:anywhere}
+.preflight-command{margin:.45rem 0;padding:.65rem;border-radius:6px;background:#edf3fa;color:#162b40;overflow-x:auto}
+.preflight-command code{user-select:all;white-space:nowrap;font-size:.9rem}
+.preflight-steps small{color:#435367}

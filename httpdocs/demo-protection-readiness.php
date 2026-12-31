@@ -19,7 +19,7 @@ function dp_time(?int $ms):string{
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ACTS Protective Demo Audit</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"><link rel="stylesheet" href="demo-protection-readiness.css"></head>
 <body><main class="market-chart"><p class="badge">READ ONLY · FIXTURE ONLY · LIVE OFF</p>
-<h1>Demo Protection Status</h1><p><a href="demo-readiness.php">Demo readiness</a> · <a href="demo-exchanges.php">Demo exchanges</a></p>
+<h1>Demo Protection Status</h1><p><a href="demo-readiness.php">Demo readiness</a> · <a href="demo-local-preflight.php">Local preflight checklist</a> · <a href="demo-exchanges.php">Demo exchanges</a></p>
 <p>Yeh page sirf aapke saved database records check karta hai. Koi external request, real order ya automatic activation nahi hoti.</p>
 <div class="protection-notice"><strong>Actual protective execution abhi verified nahi hai.</strong><p>Fixture tests aur local demo exchange alag hain. Actual account access, local protective scheduler aur pilot test baki hain. Live Trading OFF hai.</p></div>
 <p>Last audit: <?=dp_h(dp_time($report['checked_ms']))?> · Process: <?=$report['fixture_worker_available']?'Isolated test DB':'Local audit only'?></p>

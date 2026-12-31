@@ -1,0 +1,68 @@
+# ACTS Demo operator checklist (Hinglish)
+
+**Live Trading OFF.** Yeh actual provider permission ya virtual funds
+verify hone ka claim nahi hai. GitHub fixture tests aur user PC demo account
+alag hain. Kisi bhi step par real-money key, live order ya paid fallback use
+nahi karna.
+
+## 1. Local baseline pehle
+
+- ACTS ka correct project folder confirm karein (My_TradingBrain alag repo).
+- Correct 64-bit PHP 8.3+ CLI, mysqli/curl/openssl; dedicated Oracle MySQL
+  8.4 LTS preferred. Existing separate MySQL data ya MariaDB ko overwrite
+  nahi karna. Verification:
+  `php scripts/verify-local.php --connection-only`
+- `php scripts/verify-local.php` se applied migration checksum check.
+  Pending/mismatch aaye to rukna; existing DB ka private backup aur separate
+  restore verify kiye bina migration nahi. Migration history edit nahi.
+- Paper entries paused; demo order/automation flags OFF. Demo connection
+  flag sirf independently authorized local read-only test ke liye.
+- Sign in to ACTS admin, open **Demo Readiness → Local preflight checklist**.
+  CLI alternative: `php scripts/check-demo-local-preflight.php OWNER_ID`.
+  Is diagnostic ka exit 2 expected hai: actual provider capability unverified.
+  Report API credentials decrypt nahi karti aur network request nahi bhejti.
+
+## 2. Owner-specific sandbox read-only checks (separate approval)
+
+Report mein provider, actual saved plan ID aur logged-in owner se command
+automatically banti hai. Kisi aur user ka ID manually select nahi karna.
+
+1. API Settings mein **sandbox** profile locally configure karein, key/secret
+   chat ya command line mein paste na karein. Profile metadata ON hone se
+   actual key permission verify nahi hoti.
+2. Paper entry stop aur order/automation OFF ke saath explicit read-only
+   demo connection check: report ka
+   `php scripts/demo-exchange.php account PROVIDER OWNER_ID`.
+   `DEMO_ACCOUNT_VERIFIED` sirf account connectivity proof; balance, fees,
+   order acceptance nahi.
+3. Saved wallet baseline review:
+   `php scripts/demo-wallet-reconciliation.php check PROVIDER OWNER_ID`.
+   Missing pristine opening baseline ho to separately review/capture via
+   `php scripts/demo-wallet-reconciliation.php baseline PROVIDER OWNER_ID "CAPTURE DEMO OPENING"`.
+   Existing history ko reset/refund ya old key baseline ko new key ke
+   account se match mat samjhein.
+4. Recorded order history aur terminal fill gaps inspect karein. Unknown
+   status ko order retry samajhkar duplicate submit nahi. Local history
+   `php scripts/demo-exchange.php history PROVIDER OWNER_ID`.
+5. Dashboard se actual saved enabled approved strategy pair configure karein.
+   Preflight list mein actual plan ID ho tab public basic filter capture
+   `php scripts/demo-instrument.php OWNER_ID PLAN_ID`. Isse only basic
+   quantity/tick/notional evidence milti hai; current signed fee, relative
+   price band ya actual order acceptance verify nahi hote.
+6. Historical fee/band/book receipts report mein integrity-only hain, even
+   if profile revision metadata matches. Actual credential-bound read-only
+   full capability attestation abhi pending hai. Bybit Demo signed fee
+   endpoint availability unverified; unavailable ho to fail closed. Binance
+   non-null reference-price evidence bhi actual account/source par verify
+   honi chahiye. Fee ya market value guess karke order nahi lagana.
+
+## 3. Real demo pilot ki boundary
+
+- Protective reserved/consumed/queued/monitor fixture pipeline actual local
+  execution nahi hai. Local account read, actual filters/fees, explicit
+  sandbox operator authorization, status-only recovery and actual
+  reconciliation verify kiye bina protective demo activation nahi.
+- Pilot 10–15 days actual local testing pending. Local PC scheduler uptime
+  report, terminal fill reconciliation, P&L aur no-duplicate proof chahiye.
+- Live release independent safety review aur explicit user permission ke
+  bina nahi. Neither fixture PASS nor demo profit guarantees future profit.

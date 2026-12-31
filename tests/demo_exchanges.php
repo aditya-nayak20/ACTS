@@ -14,6 +14,7 @@ require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_monitor.php';
 require_once __DIR__.'/../private/services/demo_protection_audit.php';
+require_once __DIR__.'/../private/services/demo_local_preflight.php';
 require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
@@ -1076,6 +1077,38 @@ try {
         demo_expect($s['trailing']['state']==='TRAILING_HISTORY_REVIEW_REQUIRED','Audit hid corrupt sampled head.');
     }finally{mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=? WHERE id=?',[$head['sample_count'],$head['id']]);}
     demo_expect($fingerprint()===$before,'Audit/tamper fixture did not restore exact rows.');
+    // Even with master key absent, the local preflight must inspect only
+    // metadata + historical receipts, never decrypt current credentials.
+    putenv('ACTS_API_MASTER_KEY');$before=$fingerprint();
+    try{
+        $pf=acts_demo_local_preflight($db,$admin);$pfForeign=acts_demo_local_preflight($db,$otherAdmin);
+        demo_expect($pf!==null&&$pf['state']==='ACTUAL_CAPABILITIES_UNVERIFIED'&&$pf['migrations']['state']==='verified'&&
+            !$pf['credentials_decrypted']&&$pf['external_requests']===0&&!$pf['execution_allowed']&&!$pf['live']&&$fingerprint()===$before&&
+            acts_demo_local_preflight($db,$user)===null,'Metadata preflight accessed key or mutated DB.');
+        $encoded=json_encode($pf,JSON_THROW_ON_ERROR);
+        demo_expect(!str_contains($encoded,$credentials['key'])&&!str_contains($encoded,$credentials['secret'])&&!str_contains($encoded,'key_digest')&&
+            !str_contains($encoded,'demo-exchange.php submit'),'Preflight leaked secret/submit action.');
+        foreach($pf['providers'] as $p){
+            $s=array_values(array_filter($p['symbols'],static fn($v)=>$v['symbol']==='BTCUSDT'))[0];
+            demo_expect($p['profile']==='SAVED_ENABLED_METADATA_ONLY'&&$p['actual_capabilities']==='UNVERIFIED'&&
+                $s['instrument']['metadata']==='HISTORICAL_INTEGRITY_ONLY'&&$s['instrument']['signed_fee']==='HISTORICAL_INTEGRITY_ONLY'&&
+                $s['instrument']['buy_band']==='HISTORICAL_INTEGRITY_ONLY'&&$s['instrument']['profile_binding']==='LEGACY_KEY_DIGEST_ONLY_CURRENT_PROFILE_UNATTESTED'&&
+                $s['exit']['sell_band_fee_book']==='HISTORICAL_INTEGRITY_ONLY'&&$s['exit']['profile_binding']==='METADATA_REVISION_MATCH_KEY_UNATTESTED',
+                'Historical capability metadata inaccurate or falsely attested: '.$p['provider'].' '.json_encode($s));
+        }
+        foreach($pfForeign['providers'] as $p){demo_expect($p['symbols']===[]&&$p['plans']===[]&&$p['baseline_records']===0,'Foreign preflight leaked pair/evidence.');}
+        $p=mysqli_fetch_assoc(mysqli_query($db,"SELECT id,status,profile_revision FROM app_api_profile WHERE provider='binance_testnet' AND user=0"));
+        $p['profile_revision']=(int)$p['profile_revision']+1;
+        demo_expect(acts_demo_preflight_exit($db,$owner,'binance_testnet','BTCUSDT',$p,(int)floor(microtime(true)*1000))['profile_binding']==='EARLIER_PROFILE_REVISION',
+            'Earlier profile capability treated as current.');
+        $i=mysqli_fetch_assoc(mysqli_execute_query($db,"SELECT id,response_body FROM app_demo_instrument_evidence WHERE user=? AND provider='binance_testnet' AND symbol='BTCUSDT' ORDER BY id DESC LIMIT 1",[$owner]));
+        mysqli_execute_query($db,'UPDATE app_demo_instrument_evidence SET response_body=? WHERE id=?',['{}',$i['id']]);
+        try{demo_expect(acts_demo_preflight_instrument($db,$owner,'binance_testnet','BTCUSDT',(int)floor(microtime(true)*1000))['metadata']==='HISTORICAL_EVIDENCE_REVIEW_REQUIRED',
+            'Corrupt latest source silently fell back to older receipt.');}
+        finally{mysqli_execute_query($db,'UPDATE app_demo_instrument_evidence SET response_body=? WHERE id=?',[$i['response_body'],$i['id']]);}
+        demo_expect($fingerprint()===$before,'Preflight changed stored evidence.');
+    }finally{putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));}
+    echo "PASS: no-master-key metadata preflight, historical filters/fee/band/SELL proof only, provider revision mismatch, tamper no fallback, owner isolation, no secret/request/order or DB mutation.\n";
     echo "PASS: owner-scoped read-only protective operator audit, actual FIFO lot/peak, current and earlier profile generation, monitor/queue states, tamper visibility, no key leak or DB mutation.\n";
     echo "PASS: bounded persistent fixture monitoring, dynamic cadence, explicit default OFF, owner/provider lock, missing data gap no inferred peak, gap blocks one-shot queue, profile generation stop, fresh two-observation consumed queue with no order.\n";
     echo "PASS: explicit trailing reservation, current head only, same fixed/trajectory claim, fresh consumption and atomic fixture journal with trail evidence; fixed SL priority, tampered head and changed trigger blocked.\n";

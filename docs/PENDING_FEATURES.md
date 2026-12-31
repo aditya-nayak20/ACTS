@@ -371,3 +371,17 @@ private dump/restore compares exact persisted evidence and verified
 owner-scoped audit; restored worker remains disabled, never submits.
 Actual local operator/account/provider verification and protective demo
 execution authorization remain pending, Live OFF.
+
+Metadata-only local demo preflight: new session-scoped
+`demo-local-preflight.php` / CLI `check-demo-local-preflight.php` and
+`docs/ACTS_DEMO_OPERATOR_CHECKLIST_HINGLISH.md`. Verifies exact migration
+history, pause/process flags and owner's saved plans; re-parses historical
+instrument/fee/band/exit evidence, compares only public profile revision
+metadata (never decrypts or selects encrypted profile credentials),
+distinguishes legacy/current-unattested evidence. Dynamic read-only
+operator commands for actual owner/plan/provider, no submit action or
+network calls. Actual credential-bound full read-only fee/band capability
+attestation remains a concrete blocker before attempting actual demo order;
+Bybit demo fee support unverified. Local authorized account/filters,
+protective scheduler/pilot still pending; fixture evidence does not imply
+actual provider capability. Live OFF.

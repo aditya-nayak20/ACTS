@@ -332,6 +332,18 @@ grep -Fq 'demo-protection-readiness.php' "$work/demo-ready"
 grep -Fq 'demo-protection-readiness.php' "$work/demo-queue"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$protective")" == 405 ]]
 echo 'PASS: read-only protective demo audit HTTP session ACL, fixture/local blocker, IST-first, no write route.'
+preflight=http://127.0.0.1:8092/demo-local-preflight.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$preflight")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$preflight?user=3")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$preflight?user=1" >"$work/preflight"
+grep -Fq 'Local Demo Preflight' "$work/preflight"
+grep -Fq 'NO KEYS READ' "$work/preflight"
+grep -Fq 'SIGNED_FEE_AND_BAND' "$work/preflight"
+grep -Fq 'IST /' "$work/preflight"
+grep -Fq 'demo-local-preflight.php' "$work/demo-ready"
+if grep -Fq 'demo-exchange.php submit' "$work/preflight"; then exit 1; fi
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$preflight")" == 405 ]]
+echo 'PASS: HTTP local preflight metadata-only ACL, explicit actual capability blockers, IST-first and no submit route.'
 demo_pilot=http://127.0.0.1:8092/demo-pilot.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pilot")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pilot")" == 403 ]]
