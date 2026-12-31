@@ -204,3 +204,17 @@ first event; later repeated input not retrofitted. Legacy records before
 093 show explicit missing inputs; corrupt proof shows review required.
 No AI, rule mutation, data recapture, network, order execution or new
 authorization; source fixture label never actual local proof.
+
+
+### Decision summary filters
+
+Detailed trader decision page now has rolling last 1/7/15 recorded days
+and owner-owned saved pair/strategy selections. Summary max 500 matching
+events; above that, no partial total is shown, narrow filters. Details
+max 50. Counts split verified snapshot setup/version, data checks, outcome
+reason, source mode, replay, legacy and integrity review. Unique new fills
+are exact verified links only; replays never counted as new. Current-wallet
+matched subset also requires saved funding/cash/holdings/reservation
+reconciliation at report time; it is not past wallet proof, strategy
+profit, win rate or actual uptime. Missing/tampered evidence not promoted.
+No AI or actual order.

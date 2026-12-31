@@ -163,6 +163,24 @@ $report=acts_paper_decision_report($db,$sa);
 verify_auto($report!==null&&!$report['live']&&!$report['execution_allowed']&&$report['external_requests']===0&&
     $beforeEvidence===[AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a]),AutoPaperPlans($db,['owner'=>$a])],
     'Decision report modified simulated orders or plans.');
+$summary=$report['summary'];
+verify_auto($summary['complete']&&$summary['unique_verified_new_fills']===3&&$summary['unique_current_wallet_matched_fills']===3&&
+    $summary['verified_replay_events']===2&&$summary['verified_mode_counts']['TEST_FIXTURE_ONLY']>0&&
+    $summary['verified_data_checks']['STALE_CLOSED_CANDLE']===1&&$summary['verified_data_checks']['GAPPED_CLOSED_CANDLES']===1&&
+    in_array($pair,$report['choices']['pairs'],true),'Decision summary lost exact fills, data checks or replays: '.json_encode($summary));
+$filtered=acts_paper_decision_report($db,$sa,null,['days'=>1,'pair'=>$pair,'strategy'=>$inr]);
+verify_auto($filtered['summary']['unique_verified_new_fills']===2&&$filtered['summary']['verified_replay_events']===1&&
+    array_unique(array_column($filtered['events'],'pair'))===[$pair]&&count($filtered['summary']['groups'])===1&&
+    acts_paper_decision_report($db,$sb,null,['days'=>15,'pair'=>$pair,'strategy'=>$inr])['events']===[],
+    'Owner/pair/strategy period filters failed.');
+$wallet=PricedWallet($db,$a,$pair);
+mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=cash_minor+1 WHERE id=?',[$wallet['wallet_id']]);
+try{
+    $mismatch=acts_paper_decision_report($db,$sa,null,['days'=>1,'pair'=>$pair,'strategy'=>$inr])['summary'];
+    verify_auto($mismatch['unique_verified_new_fills']===2&&$mismatch['unique_current_wallet_matched_fills']===0,'Cash mismatch falsely counted reconciled fills.');
+}finally{mysqli_execute_query($db,'UPDATE app_priced_wallet SET cash_minor=? WHERE id=?',[$wallet['cash_minor'],$wallet['wallet_id']]);}
+try{acts_paper_decision_report($db,$sa,null,['days'=>999]);verify_auto(false,'Invalid period accepted.');}
+catch(InvalidArgumentException $e){}
 $checks=array_column($report['events'],'data_check');$byReason=[];
 foreach($report['events'] as $e){$byReason[$e['reason']][]=$e;}
 verify_auto(in_array('STALE_CLOSED_CANDLE',$checks,true)&&in_array('GAPPED_CLOSED_CANDLES',$checks,true)&&
@@ -192,6 +210,7 @@ verify_auto(AutoPaperEventNew($db,['owner'=>$a,'plan'=>$id,'strategy'=>$inr,'pai
 $legacy=acts_paper_decision_report($db,$sa)['events'][0];
 verify_auto($legacy['evidence_state']==='LEGACY_INPUTS_NOT_RECORDED'&&$legacy['decision_context']===null&&$legacy['verified_simulated_fill']===null,
     'Legacy decision invented current strategy/candle evidence.');
+echo "PASS: bounded owner-only decision summary, period/pair/strategy filters, unique new/replay counts, current wallet mismatch excluded, no profit inference.\n";
 echo "PASS: owner-only saved trader decision evidence stale/gapped/no-signal/pause, exact simulated fill and replay link, tampered/legacy no invented evidence.\n";
 $interrupted=PaperCycleRunNew($db,['mode'=>'paper']);
 verify_auto($interrupted>0 && RiskControlStat($db,1,$admin,0),'Recovery fixture failed.');
