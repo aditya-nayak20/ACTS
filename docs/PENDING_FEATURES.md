@@ -300,3 +300,16 @@ explicit operator authorization design, actual verified provider access,
 unknown/partial reconciliation and scheduler integration, trailing
 high-water and 10–15 day local pilot. No exchange API orders, user keys,
 PC, or Live activation in fixture CI.
+
+Protective fixture-only scheduler (081–082): one-shot explicitly scheduled
+consumed reservation, persisted owner/profile/reservation/consumption
+evidence and configurable delay/poll/cancel policy (no standing submit
+grant, default empty queue). Bounded owner tick (max 8 jobs), provider lock,
+append-only hash-linked START/RESULT events, exact revalidation through 080
+before submit. Crash before journal ends in review, no retry; journal
+UNKNOWN/OPEN yields status-only recovery, optional one-time cancel only
+after verified OPEN and configured delay; terminal fill reconciliation
+continues under order OFF. No local/prod scheduler or HTTP fallback. Actual
+exchange operator authorization/credentials/account access, persistent
+trailing high-water, full local schedules/pilot and Live readiness remain
+pending; no live activation.

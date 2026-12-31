@@ -1,0 +1,20 @@
+CREATE TABLE app_demo_fixture_job_event (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user BIGINT UNSIGNED NOT NULL,
+  status TINYINT UNSIGNED NOT NULL,
+  created DATETIME NOT NULL,
+  created_at BIGINT UNSIGNED NOT NULL,
+  modified DATETIME NOT NULL,
+  modified_at BIGINT UNSIGNED NOT NULL,
+  `by` BIGINT UNSIGNED NOT NULL,
+  job_id BIGINT UNSIGNED NOT NULL,
+  sequence_no INT UNSIGNED NOT NULL,
+  event_ms BIGINT UNSIGNED NOT NULL,
+  phase ENUM('SUBMIT_STARTED','SUBMIT_RESULT','STATUS_STARTED','STATUS_RESULT','CANCEL_STARTED','CANCEL_RESULT','FILL_STARTED','FILL_RESULT','REVIEW_NO_JOURNAL','EXPIRED','RECONCILED') NOT NULL,
+  evidence_body MEDIUMTEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  evidence_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY(id),
+  UNIQUE KEY uq_demo_fixture_job_event(job_id,sequence_no),
+  KEY ix_demo_fixture_job_event_owner(user,job_id,event_ms),
+  CHECK(user>0 AND status=1 AND job_id>0 AND sequence_no>0 AND event_ms>0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
