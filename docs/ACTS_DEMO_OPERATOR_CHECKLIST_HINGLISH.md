@@ -85,3 +85,20 @@ printed or recorded. If any source fails, a failed latest receipt is
 recorded and older success is not a fallback. No order admission is granted.
 A fixture receipt is NEVER actual provider access. Bybit Demo signed fee
 endpoint still needs actual local test; unavailable means fail closed.
+
+### Protective evidence prerequisite (no execution authorization)
+
+Local Preflight now shows each enabled approved pair's protective evidence
+state. New read-only receipts bind the exact saved plan row plus current
+owner, profile generation/seal and verified opening/terminal history.
+Legacy v1 receipts remain readable but require a new explicit capability
+check. A failed latest receipt, changed plan/profile/opening/history,
+incomplete reconciliation or expired source window blocks this prerequisite.
+Receipt freshness is short (10 seconds for fee/band/book and 15 seconds
+for account observation); this is not a reusable execution ticket. The
+page only checks DB evidence and never reads/decrypts keys or sends HTTP.
+A fixture result cannot satisfy actual LOCAL evidence. Even
+LOCAL_READ_ONLY_EVIDENCE_MATCHED_NOT_AUTHORIZED is not order permission.
+Separate per-attempt consent and transaction-local fresh verification,
+actual local adapter/acceptance, status-only recovery and pilot remain
+pending. Do not enable demo orders or automation for this check.

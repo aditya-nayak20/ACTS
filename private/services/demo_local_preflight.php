@@ -5,6 +5,7 @@ require_once __DIR__.'/demo_instrument.php';
 require_once __DIR__.'/demo_exit_observation.php';
 require_once __DIR__.'/demo_auto.php';
 require_once __DIR__.'/demo_capability_receipt.php';
+require_once __DIR__.'/demo_local_protection_gate.php';
 
 // Historical receipt integrity only: the stored derived digest is used to
 // reconstruct its hash. No encrypted credential column is selected and no
@@ -125,7 +126,7 @@ function acts_demo_local_preflight($db,array $session):?array
                     (int)$p['max_daily_attempts']>=1&&(int)$p['max_daily_attempts']<=5&&acts_demo_auto_version($db,$session,(int)$p['strategy_id'])!==null;
                 if($ok){$valid++;}
                 $r['plans'][]=['id'=>(int)$p['id'],'symbol'=>acts_demo_symbol($p['symbol'])?$p['symbol']:'INVALID_SAVED_SYMBOL',
-                    'enabled'=>(int)$p['status']===1,'approved_configuration_valid'=>$ok,
+                    'enabled'=>(int)$p['status']===1,'approved_configuration_valid'=>$ok,'protective_evidence'=>$ok?acts_demo_local_protection_requirement($db,$session,(int)$p['id'])['state']:'ENABLED_APPROVED_PLAN_REQUIRED',
                     'instrument_command'=>$ok?'php scripts/demo-instrument.php '.$owner.' '.(int)$p['id']:null];
             }
             $symbols=mysqli_fetch_all(mysqli_execute_query($db,'SELECT DISTINCT symbol FROM (
