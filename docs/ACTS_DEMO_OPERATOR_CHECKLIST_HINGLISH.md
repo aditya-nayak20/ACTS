@@ -123,3 +123,19 @@ submit, cancel, scheduler or execution permission. This is an actual local
 operator acceptance step, not a reusable order authorization. Until the
 local account capability is confirmed and a separate protective execution
 adapter and pilot are authorized/tested, stop here.
+
+
+### Live readiness: pilot provenance (migrations 089–090)
+
+Demo scheduler ke purane runs historical review mein rahenge; unmein
+source-mode / configuration identity proof absent hai. Naya journal start
+aur finish par current saved pair plan generation, approved strategy
+configuration, current sandbox profile revision and encrypted seal hash
+match karta hai. Plan save / OFF-ON aur same-key profile rotation purani
+coverage ko current acceptance nahi banate. Fixture mode kabhi LOCAL
+scheduler evidence nahi. Current matching minutes sirf recorded run
+coverage hain: actual uptime, remote balances, all activity, profitable
+performance ya real order permission ka proof nahi. No inherited pilot
+approval. Live dashboard additionally shows historical days separately.
+Verified backup/restore ke baad migrations apply karna; actual 10–15 day
+local pilot abhi pending. Live OFF remains unconditional.

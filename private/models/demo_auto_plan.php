@@ -13,7 +13,7 @@ function DemoAutoPlanNew($db,int $owner,array $f,int $status=0): bool
     mysqli_execute_query($db,"INSERT INTO app_demo_auto_plan
         (user,status,created,created_at,modified,modified_at,`by`,provider,symbol,strategy_id,quantity,max_daily_attempts)
         VALUES (?,?,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,?,?,?)
-        ON DUPLICATE KEY UPDATE status=?,`by`=?,strategy_id=?,quantity=?,max_daily_attempts=?,modified=UTC_TIMESTAMP(),modified_at=UNIX_TIMESTAMP()",
+        ON DUPLICATE KEY UPDATE plan_revision=plan_revision+1,status=?,`by`=?,strategy_id=?,quantity=?,max_daily_attempts=?,modified=UTC_TIMESTAMP(),modified_at=UNIX_TIMESTAMP()",
         [$owner,$status,$owner,$f['provider'],$f['symbol'],$f['strategy_id'],$f['quantity'],$f['max_daily_attempts'],
          $status,$owner,$f['strategy_id'],$f['quantity'],$f['max_daily_attempts']]);
     return true;
@@ -27,6 +27,6 @@ function DemoAutoPlanUpdate($db,int $id,int $owner,int $candle,string $reason): 
 function DemoAutoPlanStat($db,int $id,int $owner,int $status): bool
 {
     if (!in_array($status,[0,1],true)) { return false; }
-    mysqli_execute_query($db,'UPDATE app_demo_auto_plan SET status=?,`by`=?,modified=UTC_TIMESTAMP(),modified_at=UNIX_TIMESTAMP() WHERE id=? AND user=? AND status<>?',[$status,$owner,$id,$owner,$status]);
+    mysqli_execute_query($db,'UPDATE app_demo_auto_plan SET plan_revision=plan_revision+1,status=?,`by`=?,modified=UTC_TIMESTAMP(),modified_at=UNIX_TIMESTAMP() WHERE id=? AND user=? AND status<>?',[$status,$owner,$id,$owner,$status]);
     return mysqli_affected_rows($db)===1;
 }

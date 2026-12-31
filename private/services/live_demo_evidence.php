@@ -54,14 +54,23 @@ function acts_live_demo_evidence($db,array $session):?array
             $windows=[];$allComplete=$scope!==[]&&!$out['over_capacity'];
             foreach($scope as $p){
                 $report=acts_demo_pilot_report($db,$session,(int)$p['id']);
-                $window=acts_live_demo_window($report['daily']??[]);
+                $historical=acts_live_demo_window($report['daily']??[]);
+                $currentDays=array_map(static function(array $d):array{
+                    return array_replace($d,['started_minutes'=>$d['current_started_minutes'],'finished_minutes'=>$d['current_finished_minutes'],
+                        'missing_finished_minutes'=>1440-$d['current_finished_minutes'],
+                        'review_runs'=>$d['review_runs']+$d['current_scope_review_runs']+$d['other_or_unattested_runs']]);
+                },$report['daily']??[]);
+                $window=acts_live_demo_window($currentDays);
+                // Even matched TEST fixture logs are never actual local coverage.
+                if(($report['current_scope_mode']??null)!=='LOCAL_SCHEDULER'){$window=acts_live_demo_window([]);}
                 if(!$window['valid']||$window['longest_run']<10){$allComplete=false;}
-                $windows[]=['plan_id'=>(int)$p['id'],'symbol'=>$p['symbol']]+$window;
+                $windows[]=['plan_id'=>(int)$p['id'],'symbol'=>$p['symbol'],'historical_complete_days'=>$historical['complete_days'],
+                    'historical_longest_run'=>$historical['longest_run'],'scope_mode'=>$report['current_scope_mode']??'UNATTESTED']+$window;
             }
             $block=[];
             if($out['over_capacity']){$block[]='PLAN_CAPACITY_REVIEW';}
             if($providerCount===0){$block[]='NO_ENABLED_PLAN';}
-            if(!$allComplete){$block[]='PILOT_COVERAGE_REVIEW';}
+            if(!$allComplete){$block[]='CURRENT_LOCAL_PLAN_PROFILE_PILOT_COVERAGE_REVIEW';}
             if($open>0){$block[]='UNRESOLVED_ORDER_REVIEW';}
             if($backlog['pending']>0){$block[]='TERMINAL_FILL_EVIDENCE_MISSING';}
             if(!$matched){$block[]='SAVED_PNL_EVIDENCE_INCOMPLETE';}

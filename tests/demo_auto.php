@@ -299,6 +299,37 @@ try {
         $r['daily'][1]['acknowledged_runs']===1&&$r['daily'][1]['recovery_runs']===1&&$r['daily'][1]['review_runs']>=2,
         'Pilot coverage inflated by duplicate/incomplete minutes or lost outcomes.');
     auto_demo_expect(acts_demo_pilot_report($db,['acts_user_id'=>$owner+1000000],$planId)===null,'Cross-owner pilot evidence exposed.');
+    auto_demo_expect($r['current_scope_mode']==='TEST_FIXTURE_ONLY'&&$r['daily'][1]['current_started_minutes']===1&&
+        $r['daily'][1]['current_finished_minutes']===1&&$r['daily'][1]['other_or_unattested_runs']===1,
+        'Actual fixture scope coverage not distinguished from legacy: '.json_encode($r['daily'][1]));
+    $scope=acts_demo_pilot_scope($db,$session,DemoAutoPlan($db,$planId));
+    $matched=mysqli_fetch_assoc(mysqli_execute_query($db,"SELECT * FROM app_demo_pilot_run WHERE user=? AND plan_id=? AND scope_state='MATCHED' ORDER BY id LIMIT 1",[$owner,$planId]));
+    auto_demo_expect($scope!==null&&$matched!==null&&!str_contains($matched['scope_body'],$creds['key'])&&
+        !str_contains($matched['scope_body'],$creds['secret']),'Scope leaked credentials or not persisted.');
+    // Missing or tampered scope cannot acquire current coverage by similarity.
+    mysqli_execute_query($db,'UPDATE app_demo_pilot_run SET scope_sha256=? WHERE user=? AND plan_id=? AND scope_state=?',[str_repeat('0',64),$owner,$planId,'MATCHED']);
+    $tampered=acts_demo_pilot_report($db,$session,$planId,2);
+    auto_demo_expect($tampered['daily'][1]['current_finished_minutes']===0&&$tampered['daily'][1]['finished_minutes']===1,'Tampered scope counted or historical record removed.');
+    mysqli_execute_query($db,'UPDATE app_demo_pilot_run SET scope_sha256=SHA2(scope_body,256) WHERE user=? AND plan_id=? AND scope_state=?',[$owner,$planId,'MATCHED']);
+    $revision=(int)DemoAutoPlan($db,$planId)['plan_revision'];
+    auto_demo_expect(acts_api_profile_change($db,$session,'binance_testnet','disable')&&acts_api_profile_change($db,$session,'binance_testnet','enable'),
+        'Fixture same-key profile revision change failed.');
+    auto_demo_expect(acts_demo_pilot_report($db,$session,$planId,2)['daily'][1]['current_finished_minutes']===0,'Prior key generation counted in current scope.');
+    $changed=DemoPilotRunNew($db,$owner,DemoAutoPlan($db,$planId),$scope);
+    $newScope=acts_demo_pilot_scope($db,$session,DemoAutoPlan($db,$planId));
+    auto_demo_expect($newScope!==null&&$newScope!==$scope&&DemoPilotRunUpdate($db,$owner,$changed,'NO_SIGNAL',false,false,$newScope)&&
+        DemoPilotRun($db,$owner,$changed)['scope_state']==='CHANGED','Changed generation incorrectly matched a run.');
+    auto_demo_expect(DemoAutoPlanStat($db,$planId,$owner,0)&&DemoAutoPlanStat($db,$planId,$owner,1)&&
+        (int)DemoAutoPlan($db,$planId)['plan_revision']===$revision+2&&
+        acts_demo_pilot_scope($db,$session,DemoAutoPlan($db,$planId))!==$newScope,'Same configuration re-enable silently reused pilot generation.');
+    require_once __DIR__.'/../private/services/live_demo_evidence.php';
+    $liveEvidence=acts_live_demo_evidence($db,$session);
+    foreach($liveEvidence['providers'] as $pr){foreach($pr['plans'] as $livePlan){
+        auto_demo_expect($livePlan['scope_mode']==='TEST_FIXTURE_ONLY'&&$livePlan['complete_days']===0&&!$livePlan['execution_allowed'],
+            'Fixture run counted as local live readiness.');
+    }}
+    echo "PASS: future demo pilot current plan/profile generation and mode-bound scope, legacy/tamper/rotation/changed-run excluded, fixture never local coverage.\n";
+
     auto_demo_expect(!DemoPilotRunUpdate($db,$owner+1,$interrupted,'NO_SIGNAL',false,false),'Cross-owner pilot completion accepted.');
     echo "PASS: approved provider auto signals, one order per candle, status-only recovery, daily caps, opt-out and Emergency Stop.\n";
 } finally {
