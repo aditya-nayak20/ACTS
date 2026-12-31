@@ -35,13 +35,20 @@ function acts_demo_capability_hash_balances(array $balances):?string
     ksort($balances,SORT_STRING);
     return hash('sha256',json_encode((object)$balances,JSON_THROW_ON_ERROR));
 }
+// Stable exact DB row, including the saved plan's modification and strategy.
+function acts_demo_capability_plan_hash(array $plan):string
+{
+    ksort($plan,SORT_STRING);
+    return hash('sha256',json_encode($plan,JSON_THROW_ON_ERROR));
+}
 function acts_demo_capability_receipt_verify(?array $row,int $owner,string $provider,string $symbol):?array
 {
     if($row===null||(int)$row['user']!==$owner||(int)$row['by']!==$owner||(int)$row['status']!==1||$row['provider']!==$provider||$row['symbol']!==$symbol||
         !is_string($row['evidence_body'])||strlen($row['evidence_body'])>524288||!hash_equals($row['evidence_sha256'],hash('sha256',$row['evidence_body']))){return null;}
     try{$x=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);}catch(Throwable $e){return null;}
     $mode=$row['mode'];$state=$row['result_state'];$scope=$x['scope']??null;
-    if(($x['version']??null)!=='demo_capability_receipt_v1'||($x['owner']??null)!==$owner||($x['provider']??null)!==$provider||
+    if(!in_array($x['version']??null,['demo_capability_receipt_v1','demo_capability_receipt_v2'],true)||
+        (($x['version']??null)==='demo_capability_receipt_v2'&&!preg_match('/\A[a-f0-9]{64}\z/',$x['plan_sha256']??''))||($x['owner']??null)!==$owner||($x['provider']??null)!==$provider||
         ($x['symbol']??null)!==$symbol||($x['plan_id']??null)!==(int)$row['plan_id']||($x['mode']??null)!==$mode||
         !in_array($mode,['LOCAL_READ_ONLY','TEST_FIXTURE_ONLY'],true)||($x['state']??null)!==$state||
         !in_array($state,['READ_ONLY_CAPABILITIES_OBSERVED','ACCOUNT_REVIEW_REQUIRED','BALANCE_MISMATCH_REVIEW_REQUIRED','METADATA_REVIEW_REQUIRED',
@@ -173,7 +180,7 @@ function acts_demo_capability_probe($db,array $session,int $planId,string $confi
                 acts_demo_exit_book($provider,$symbol,['status'=>200,'body'=>$sources[4]['body']],$finish)===null){$state='SOURCE_WINDOW_EXPIRED';}
         }
         $mode=$env==='test'?'TEST_FIXTURE_ONLY':'LOCAL_READ_ONLY';
-        $data=['version'=>'demo_capability_receipt_v1','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,'plan_id'=>$planId,'scope'=>$scope,
+        $data=['version'=>'demo_capability_receipt_v2','plan_sha256'=>acts_demo_capability_plan_hash($plan),'owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,'plan_id'=>$planId,'scope'=>$scope,
             'mode'=>$mode,'state'=>$state,'opening_sha256'=>$base['evidence_sha256'],'history_sha256'=>$history['history_sha256'],
             'expected_balances_sha256'=>$expected,'account_matched'=>$matched,'matched_balances'=>$matched?$balances:null,
             'sources'=>$sources,'parsed'=>$parsed,'started_ms'=>$start,'finished_ms'=>$finish,'authorization'=>$confirm,'execution_allowed'=>false];

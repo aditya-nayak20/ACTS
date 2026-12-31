@@ -137,6 +137,24 @@ try {
                 !str_contains($row['evidence_body'],'PRIVATE_FIXTURE_ACCOUNT_ID')&&!str_contains($row['evidence_body'],$creds['key'])&&
                 !str_contains($row['evidence_body'],$creds['secret'])&&!DemoCapabilityReceiptUpdate($db,(int)$row['id'],[])&&
                 !DemoCapabilityReceiptStat($db,(int)$row['id'],0),'Receipt exposed raw account/credential or was mutable.');
+            $capNow=$value['finished_ms'];
+            $gate=acts_demo_local_protection_requirement($db,$session,$id,$capNow);
+            auto_demo_expect($gate['state']==='FIXTURE_NOT_LOCAL_CAPABILITY'&&$gate['fixture_integrity_matched']&&!$gate['execution_allowed']&&$gate['external_requests']===0,
+                'Exact fixture readiness failed or authorized: '.$gate['state']);
+            auto_demo_expect(acts_demo_local_protection_requirement($db,$session,$id,$capNow+16000)['state']==='CAPABILITY_STALE'&&
+                acts_demo_local_protection_requirement($db,['acts_user_id'=>$owner+1000000],$id,$capNow)['state']==='DENIED','Stale/foreign readiness accepted.');
+            $original=DemoAutoPlan($db,$id);
+            mysqli_execute_query($db,'UPDATE app_demo_auto_plan SET quantity=? WHERE id=?',['0.00012345',$id]);
+            try{auto_demo_expect(acts_demo_local_protection_requirement($db,$session,$id,$capNow)['state']==='PLAN_CHANGED','Changed exact plan accepted.');}
+            finally{mysqli_execute_query($db,'UPDATE app_demo_auto_plan SET quantity=? WHERE id=?',[$original['quantity'],$id]);}
+            // Historical v1 receipts remain readable but cannot satisfy exact plan binding.
+            $legacy=$value;$legacy['version']='demo_capability_receipt_v1';unset($legacy['plan_sha256']);
+            $legacyBody=json_encode($legacy,JSON_THROW_ON_ERROR);
+            mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=?,evidence_sha256=? WHERE id=?',
+                [$legacyBody,hash('sha256',$legacyBody),$row['id']]);
+            try{auto_demo_expect(acts_demo_local_protection_requirement($db,$session,$id,$capNow)['state']==='EXACT_PLAN_RECEIPT_REQUIRED','Legacy receipt accepted.');}
+            finally{mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=?,evidence_sha256=? WHERE id=?',
+                [$row['evidence_body'],$row['evidence_sha256'],$row['id']]);}
             foreach(['balance_mismatch'=>'BALANCE_MISMATCH_REVIEW_REQUIRED','metadata_bad'=>'METADATA_REVIEW_REQUIRED','fee_fail'=>'FEE_REVIEW_REQUIRED',
                 'band_bad'=>'PRICE_BAND_REVIEW_REQUIRED','book_bad'=>'BOOK_REVIEW_REQUIRED'] as $capMode=>$expect){
                 $bad=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
@@ -144,7 +162,8 @@ try {
                 $meta=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT id,status,profile_revision FROM app_api_profile WHERE user=0 AND provider=?',[$provider]));
                 $pre=acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000));
                 auto_demo_expect($bad['state']===$expect&&$latest['result_state']===$expect&&$pre['state']==='LATEST_'.$expect&&
-                    acts_demo_capability_receipt_verify($latest,$owner,$provider,'BTCUSDT')!==null,'Failed latest capability fell back or lacked evidence: '.$bad['state']);
+                    acts_demo_capability_receipt_verify($latest,$owner,$provider,'BTCUSDT')!==null&&
+                    acts_demo_local_protection_requirement($db,$session,$id)['state']==='LATEST_CAPABILITY_FAILED','Failed latest capability fell back or lacked evidence: '.$bad['state']);
             }
             $capMode='rotate';$r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
             auto_demo_expect($r['state']==='PROFILE_OR_STATE_CHANGED'&&$r['read_requests']===1&&
@@ -154,18 +173,26 @@ try {
                 'Same-key rotated receipt treated as current.');
             $capMode='good';$r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
             auto_demo_expect($r['state']==='READ_ONLY_CAPABILITIES_OBSERVED','Fresh generation capability fixture failed.');
+            auto_demo_expect(acts_api_profile_change($db,$session,$provider,'disable')&&
+                acts_api_profile_change($db,$session,$provider,'enable')&&acts_demo_local_protection_requirement($db,$session,$id)['state']==='PROFILE_CHANGED',
+                'Successful capability accepted after same-key revision change.');
+            $r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
+            auto_demo_expect($r['state']==='READ_ONLY_CAPABILITIES_OBSERVED','Recheck after profile rotation failed.');
             $latest=DemoCapabilityReceipt($db,$owner,$provider,'BTCUSDT');
             mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',['{}',$latest['id']]);
-            try{auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['state']==='CAPABILITY_RECEIPT_REVIEW_REQUIRED','Tampered latest receipt fallback.');}
+            try{auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['state']==='CAPABILITY_RECEIPT_REVIEW_REQUIRED'&&
+                acts_demo_local_protection_requirement($db,$session,$id)['state']==='CAPABILITY_INTEGRITY_REVIEW_REQUIRED','Tampered latest receipt fallback.');}
             finally{mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',[$latest['evidence_body'],$latest['id']]);}
             putenv('ACTS_API_MASTER_KEY');
             try{auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['state']==='TEST_FIXTURE_ONLY_NOT_ACTUAL_CAPABILITY'&&
+                acts_demo_local_protection_requirement($db,$session,$id,(int)$latest['observed_ms'])['state']==='FIXTURE_NOT_LOCAL_CAPABILITY'&&
                 DemoCapabilityReceipt($db,$owner+1000000,$provider,'BTCUSDT')===null&&count(DemoExchangeOrders($db,$owner,$provider))===0,
                 'Metadata reader decrypted keys, leaked data or treated fixture as actual order capability.');}
             finally{putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));}
         }
     }finally{putenv('ACTS_ENABLE_DEMO_ORDERS=1');putenv('ACTS_ENABLE_DEMO_AUTOMATION=1');}
     echo "PASS: explicit safe-posture capability fixture account/metadata/signed BUY+SELL fee/bands/book, no order transport, latest failure no fallback, profile rotation and tamper, no key/raw account leak or fixture actual claim.\n";
+    echo "PASS: prospective local protective evidence exact plan, owner, fresh latest receipt, historical v1 denied, fixture never local, no credentials or orders.\n";
     // Fixture-only public metadata evidence, never a real exchange call.
     $instrumentCalls=0;
     $instrument=static function(string $provider,string $symbol)use(&$instrumentCalls):array{

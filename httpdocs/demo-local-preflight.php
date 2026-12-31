@@ -39,8 +39,8 @@ function pf_steps(array $steps):void{?>
 <p><?=pf_h($p['fee_route_support'])?>. Fee endpoint unavailable ho to system ko rokna hai, guess ya paid/mainnet fallback nahi.</p>
 <h3>Saved dynamic pair plans</h3>
 <?php if(!$p['plans']):?><p>Is user ka koi saved pair plan nahi.</p><?php else:?>
-<div class="table-scroll"><table><thead><tr><th>ID</th><th>Pair</th><th>ON/OFF</th><th>Approved configuration</th></tr></thead><tbody>
-<?php foreach($p['plans'] as $plan):?><tr><td><?=pf_h($plan['id'])?></td><td><?=pf_h($plan['symbol'])?></td><td><?=$plan['enabled']?'ON':'OFF'?></td><td><?=$plan['approved_configuration_valid']?'Locally valid':'Review / OFF'?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
+<div class="table-scroll"><table><thead><tr><th>ID</th><th>Pair</th><th>ON/OFF</th><th>Approved configuration</th><th>Protective evidence (no authorization)</th></tr></thead><tbody>
+<?php foreach($p['plans'] as $plan):?><tr><td><?=pf_h($plan['id'])?></td><td><?=pf_h($plan['symbol'])?></td><td><?=$plan['enabled']?'ON':'OFF'?></td><td><?=$plan['approved_configuration_valid']?'Locally valid':'Review / OFF'?></td><td><?=pf_h($plan['protective_evidence'])?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?>
 <?php if(!empty($p['plans_truncated'])||!empty($p['symbols_truncated'])):?><p>Report bounded hai; 12 se adhik saved records ka separate review karein.</p><?php endif;?>
 <h3>Historical capability evidence</h3>
 <?php if(!$p['symbols']):?><p>Koi owner-scoped symbol evidence nahi.</p><?php endif;?>
