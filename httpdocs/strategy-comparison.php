@@ -3,6 +3,7 @@ declare(strict_types=1);
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/local_session.php';
 require __DIR__ . '/../private/services/strategy_comparison.php';
+require __DIR__ . '/../private/services/paper_attributed_pnl.php';
 
 acts_local_session();
 header('Cache-Control: private, no-store');
@@ -11,6 +12,9 @@ if (!isset($_SESSION['acts_user_id'])) { http_response_code(401); exit('Sign in 
 try {
     $db=acts_app_db();
     $report=acts_paper_comparison($db,$_SESSION,$_GET);
+    $pair=$_GET['pair']??'';$strategy=filter_var($_GET['strategy']??0,FILTER_VALIDATE_INT);
+    if(!is_string($pair)||!is_int($strategy)){throw new InvalidArgumentException('Invalid pair/strategy.');}
+    $attributed=$report===null?null:acts_paper_attributed_report($db,$_SESSION,$report['filters'],$pair,$strategy);
     mysqli_close($db);
     if ($report===null) { http_response_code(403); exit('Access denied.'); }
 } catch (InvalidArgumentException $e) {
@@ -38,9 +42,20 @@ $f=$report['filters'];
 <?php endforeach; ?></select></label>
 <label>From (UTC) <input type="date" name="from" required value="<?=acts_compare_html($f['from'])?>"></label>
 <label>Through (UTC) <input type="date" name="to" required value="<?=acts_compare_html($f['to'])?>"></label>
+<label>Verified attribution pair <select name="pair"><option value="">All</option><?php foreach($attributed['pairs'] as $p):?><option value="<?=acts_compare_html($p)?>" <?=$p===$pair?'selected':''?>><?=acts_compare_html($p)?></option><?php endforeach;?></select></label>
+<label>Closing strategy <select name="strategy"><option value="0">All</option><?php foreach($attributed['strategies'] as $sid):?><option value="<?=$sid?>" <?=$sid===$strategy?'selected':''?>>#<?=$sid?></option><?php endforeach;?></select></label>
 <button>Compare results</button>
 </form>
-<p>Results belong to the strategy on each sell. Different versions may share inventory in the same paper wallet, so this is not an isolated backtest. Drawdown is the largest drop from a peak in cumulative realized P&amp;L during the selected dates; it excludes open positions.</p>
+<h2>Reconciled, attributable simulated results</h2>
+<p>Only homogeneous entry inventory closed by the same strategy, full saved wallet history verified, exact allocated buy cost and sell fees. Mixed or cross-strategy inventory excluded until flat. No inferred P&amp;L or real-trading claim.</p>
+<?php if(!$attributed['complete']):?><p>Full ledger beyond bounded review. No partial attribution totals.</p><?php else:foreach($attributed['groups'] as $p=>$g):?>
+<section><h3><?=acts_compare_html($p)?> · <?=acts_compare_html($g['state'])?></h3>
+<?php if($g['state']==='RECONCILED_ATTRIBUTION_ONLY'):?><p><?=$g['checked_fills']?> full-history fills checked · <?=$g['excluded_sells']?> selected-period sells excluded · <?=count($g['groups'])?> attributable strategy versions</p>
+<?php foreach($g['groups'] as $v):?><p><?=acts_compare_html($v['title'])?> v<?=$v['version']?> · <?=$v['closed_lots']?> closed lots · allocated cost <?=acts_compare_html(acts_demo_amount($v['released_cost_minor']))?> · sell fees <?=acts_compare_html(acts_demo_amount($v['sell_fee_minor']))?> · realized simulated P&amp;L <strong><?=acts_compare_html(acts_demo_amount($v['realized_minor']))?></strong></p><?php endforeach;?>
+<?php else:?><p>Review required; no attributed total shown.</p><?php endif;?></section>
+<?php endforeach; endif;?>
+<h2>Historical sell-label comparison (not verified strategy attribution)</h2>
+<p>The filters for pair and strategy above apply to reconciled attribution only. Results belong to the strategy on each sell. Different versions may share inventory in the same paper wallet, so this is not an isolated backtest. Drawdown is the largest drop from a peak in cumulative realized P&amp;L during the selected dates; it excludes open positions.</p>
 <?php if (!$report['groups']): ?><p>No priced fills in this range.</p><?php endif; ?>
 <?php foreach ($report['groups'] as $pair=>$group): ?>
 <section><h2><?=acts_compare_html($pair)?></h2>

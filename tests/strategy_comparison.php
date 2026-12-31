@@ -3,6 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI!=='cli' || getenv('ACTS_ENV')!=='test' || getenv('ACTS_DB_NAME')!=='acts_test') { exit(1); }
 require __DIR__ . '/../private/config/db.php';
 require __DIR__ . '/../private/services/strategy_comparison.php';
+require __DIR__ . '/../private/services/paper_attributed_pnl.php';
 
 function verify_comparison(bool $ok,string $message): void
 {
@@ -52,5 +53,27 @@ try {
     acts_paper_comparison($db,['acts_user_id'=>$a],['from'=>'1990-01-01']);
     verify_comparison(false,'Invalid dates accepted.');
 } catch (InvalidArgumentException $e) { /* expected */ }
+$filters=acts_report_filters(['quote'=>'INR']);
+$pair='I-SOL_INR';$at=acts_paper_attributed_report($db,['acts_user_id'=>$a],$filters,$pair);
+$g=$at['groups'][$pair];
+verify_comparison($at['complete']&&$g['state']==='RECONCILED_ATTRIBUTION_ONLY'&&count($g['groups'])===1&&
+    $g['groups'][0]['sells']===1&&$g['groups'][0]['realized_minor']===-22&&$g['groups'][0]['released_cost_minor']===411&&
+    $g['groups'][0]['sell_fee_minor']===1,'Exact funded auto closed-lot attribution missing: '.json_encode($g));
+$buy=mysqli_fetch_assoc(mysqli_execute_query($db,"SELECT id,strategy_id FROM app_priced_fill WHERE user=? AND pair=? AND side='buy' ORDER BY id LIMIT 1",[$a,$pair]));
+$sell=mysqli_fetch_assoc(mysqli_execute_query($db,"SELECT id,released_cost_minor FROM app_priced_fill WHERE user=? AND pair=? AND side='sell' ORDER BY id LIMIT 1",[$a,$pair]));
+verify_comparison(acts_paper_attributed_report($db,['acts_user_id'=>$admin],$filters,$pair)['groups']===[]&&
+    acts_paper_attributed_report($db,['acts_user_id'=>$a],$filters,$pair,(int)$buy['strategy_id'])['groups'][$pair]['groups']===$g['groups'],
+    'Owner or strategy filters failed.');
+// Different historical opening strategy cannot be assigned to the sell.
+// This mutation is only in the disposable fixture and is restored.
+mysqli_execute_query($db,'UPDATE app_priced_fill SET strategy_id=? WHERE id=?',[(int)$buy['strategy_id']+100000,$buy['id']]);
+try{$mixed=acts_paper_attributed_report($db,['acts_user_id'=>$a],$filters,$pair)['groups'][$pair];
+    verify_comparison($mixed['state']==='RECONCILED_ATTRIBUTION_ONLY'&&$mixed['groups']===[]&&$mixed['excluded_sells']===1,'Cross-strategy inventory falsely attributed.');}
+finally{mysqli_execute_query($db,'UPDATE app_priced_fill SET strategy_id=? WHERE id=?',[$buy['strategy_id'],$buy['id']]);}
+mysqli_execute_query($db,'UPDATE app_priced_fill SET released_cost_minor=released_cost_minor+1 WHERE id=?',[$sell['id']]);
+try{$bad=acts_paper_attributed_report($db,['acts_user_id'=>$a],$filters,$pair)['groups'][$pair];
+    verify_comparison($bad['state']==='RELEASED_COST_REVIEW_REQUIRED'&&$bad['groups']===[],'Cost tamper falsely attributed.');}
+finally{mysqli_execute_query($db,'UPDATE app_priced_fill SET released_cost_minor=? WHERE id=?',[$sell['released_cost_minor'],$sell['id']]);}
+echo "PASS: owner-funded full-sequence weighted-average realized attribution, exact fees, cross-strategy exclusion and released-cost tamper refusal.\n";
 mysqli_close($db);
 echo "PASS: strategy comparison fees, realized P&L, win rate, drawdown, and authenticated owner scope.\n";

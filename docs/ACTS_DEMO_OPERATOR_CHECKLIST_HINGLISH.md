@@ -218,3 +218,18 @@ matched subset also requires saved funding/cash/holdings/reservation
 reconciliation at report time; it is not past wallet proof, strategy
 profit, win rate or actual uptime. Missing/tampered evidence not promoted.
 No AI or actual order.
+
+
+### Reconciled strategy attribution
+
+Strategy Comparison ab historical sell-label comparison se alag
+conservative realized simulated results dikhata hai. Paper wallet pair-wide
+weighted-average cost use karta hai, individual strategy lots nahi. Entire
+owner wallet ledger ID sequence (max 5000 fills) replay: immutable opening
+receipt, price/quantity rounded gross, exact simulated fee, allocated
+buy cost, current cash/holdings/reservations. Only homogeneous entry
+inventory closed by same strategy gets realized P&L attribution; mixed
+or cross-strategy sale excluded until flat. Date filter uses closure time;
+previous entry cost retained. Missing historical funding or mutated
+released cost means review, no attributed total. No profit inference
+from signals, no live readiness, and INR/USDT never combined.
