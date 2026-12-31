@@ -358,3 +358,16 @@ stops before reading. Interrupted START ends in review rather than retry.
 Existing fixture scheduler handles pending recovery (no real transport).
 Actual local/provider access, operator authorization, real demo pilot,
 unbounded/continuous sampling and live readiness remain pending.
+
+Protective operator audit (no schema change): authenticated read-only
+`demo-protection-readiness.php`, linked from Demo Exchanges and Demo
+Readiness, and local diagnostic CLI `check-demo-protection-readiness.php`.
+Shows only current owner's saved dynamic pairs, frozen lot/rules, sampled
+peak continuity, current/earlier credential generation, reservation,
+monitor/gap/queue/unknown status without exposing keys or raw balances.
+Explicit fixture-only vs actual-account/scheduler/pilot blocker; IST
+then UTC, no actions or external requests. CI protected demo checkpoint
+private dump/restore compares exact persisted evidence and verified
+owner-scoped audit; restored worker remains disabled, never submits.
+Actual local operator/account/provider verification and protective demo
+execution authorization remain pending, Live OFF.

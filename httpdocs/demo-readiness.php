@@ -13,7 +13,7 @@ function ready_h(mixed $v):string{return htmlspecialchars((string)$v,ENT_QUOTES|
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ACTS Demo Readiness</title><link rel="stylesheet" href="status.css"><link rel="stylesheet" href="market-chart.css"></head>
-<body><main class="market-chart"><p class="badge">VIRTUAL FUNDS ONLY · LIVE OFF</p><h1>Demo Trading Readiness</h1><p><a href="demo-exchanges.php">Demo Exchanges</a></p>
+<body><main class="market-chart"><p class="badge">VIRTUAL FUNDS ONLY · LIVE OFF</p><h1>Demo Trading Readiness</h1><p><a href="demo-exchanges.php">Demo Exchanges</a> · <a href="demo-protection-readiness.php">Protective demo audit</a></p>
 <p>Local diagnostic only. A passing local checklist does not verify a connected exchange, available virtual funds, the scheduler, order placement, profitability or readiness for live trading. Do not resume the paper stop merely to obtain a passing report.</p>
 <h2>Local process and rules</h2><ul><?php foreach($report['flags'] as $k=>$v): ?><li><?=ready_h($k)?>: <?=$v?'ON':'OFF'?></li><?php endforeach; ?>
 <li>Paper control: <?=$report['paper_control_resumed']?'Resumed':'Paused / unavailable'?></li>

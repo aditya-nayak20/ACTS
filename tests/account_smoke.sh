@@ -320,6 +320,18 @@ curl --fail --silent --cookie "$work/c" "$demo_ready" >"$work/demo-ready"
 grep -Fq 'Demo Trading Readiness' "$work/demo-ready"
 grep -Fq 'LOCAL_CHECKS_PENDING' "$work/demo-ready"
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$demo_ready")" == 405 ]]
+protective=http://127.0.0.1:8092/demo-protection-readiness.php
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$protective")" == 401 ]]
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$protective?user=3")" == 403 ]]
+curl --fail --silent --cookie "$work/c" "$protective?user=1" >"$work/protective"
+grep -Fq 'Demo Protection Status' "$work/protective"
+grep -Fq 'PROTECTION_SUBMISSION_TEST_FIXTURE_ONLY' "$work/protective"
+grep -Fq 'IST /' "$work/protective"
+grep -Fq 'LIVE OFF' "$work/protective"
+grep -Fq 'demo-protection-readiness.php' "$work/demo-ready"
+grep -Fq 'demo-protection-readiness.php' "$work/demo-queue"
+[[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/c" --data action=trade "$protective")" == 405 ]]
+echo 'PASS: read-only protective demo audit HTTP session ACL, fixture/local blocker, IST-first, no write route.'
 demo_pilot=http://127.0.0.1:8092/demo-pilot.php
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$demo_pilot")" == 401 ]]
 [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$work/a" "$demo_pilot")" == 403 ]]

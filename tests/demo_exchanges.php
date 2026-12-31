@@ -13,6 +13,7 @@ require_once __DIR__.'/../private/services/demo_protection_consumption.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_monitor.php';
+require_once __DIR__.'/../private/services/demo_protection_audit.php';
 require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
@@ -1039,6 +1040,43 @@ try {
         // No execution of this new queued fixture: monitor is only a
         // preparation layer; existing one-shot scheduler handles execution.
     }
+    // Read-only actual evidence audit after both provider fixture monitor
+    // queues, including historical and current credential generation.
+    $tables=['app_demo_protection_reservation','app_demo_protection_consumption','app_demo_protection_fixture_submit','app_demo_fixture_job',
+        'app_demo_fixture_job_event','app_demo_fixture_monitor','app_demo_fixture_monitor_event','app_demo_trailing_sample','app_demo_trailing_head',
+        'app_demo_exit_observation','app_demo_exchange_order','app_demo_fill_reconciliation','app_api_profile'];
+    $fingerprint=static function()use($db,$tables):string{
+        $h=hash_init('sha256');foreach($tables as $table){
+            hash_update($h,$table.json_encode(mysqli_fetch_all(mysqli_query($db,"SELECT * FROM $table ORDER BY id"),MYSQLI_ASSOC),JSON_THROW_ON_ERROR));}
+        return hash_final($h);
+    };
+    $before=$fingerprint();$audit=acts_demo_protection_audit($db,$admin);$foreign=acts_demo_protection_audit($db,$otherAdmin);
+    demo_expect($audit!==null&&$audit['external_requests']===0&&!$audit['execution_allowed']&&!$audit['actual_account_access_verified']&&!$audit['actual_protection_execution_verified']&&
+        !$audit['live']&&$foreign!==null&&acts_demo_protection_audit($db,$user)===null&&$fingerprint()===$before,
+        'Read-only audit altered data or falsely verified actual exchange.');
+    $encoded=json_encode($audit,JSON_THROW_ON_ERROR);
+    demo_expect(!str_contains($encoded,$credentials['key'])&&!str_contains($encoded,$credentials['secret'])&&!str_contains($encoded,'key_digest')&&
+        !str_contains($encoded,'encrypted_credentials'),'Protective audit leaked key or raw account evidence.');
+    foreach($audit['providers'] as $providerReport){
+        $symbol=array_values(array_filter($providerReport['symbols'],static fn($v)=>$v['symbol']==='BTCUSDT'))[0];
+        demo_expect($symbol['position']==='PROTECTION_LOTS_VERIFIED'&&$symbol['lot']['open_quantity']==='0.00089900'&&
+            $symbol['trailing']['state']==='SAMPLED_PEAK_VERIFIED_NOT_CONTINUOUS'&&$symbol['trailing']['sampled_peak']==='55000.00000000'&&
+            !$symbol['trailing']['continuous_coverage']&&$symbol['queue'][0]['state']==='QUEUED_FIXTURE_ONLY'&&
+            $symbol['monitors'][0]['state']==='QUEUED'&&$symbol['reservations'][0]['state']==='FIXTURE_QUEUED_NOT_SUBMITTED'&&
+            in_array('EARLIER_REVIEW_REQUIRED',array_column($symbol['reservations'],'generation'),true)&&
+            in_array('FIXTURE_RECONCILED',array_column($symbol['queue'],'state'),true),
+            'Protective audit failed actual lot/monitor/queue/generation: '.$providerReport['provider'].' '.json_encode($symbol['queue']));
+    }
+    foreach($foreign['providers'] as $p){demo_expect($p['symbols']===[],'Foreign admin report leaked another owner pair.');}
+    $lot=acts_demo_protection_positions($db,$admin,'binance_testnet','BTCUSDT')['lots'][0];$head=DemoTrailingHead($db,$lot['buy_order_id']);
+    mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=sample_count+1 WHERE id=?',[$head['id']]);
+    try{
+        $tampered=acts_demo_protection_audit($db,$admin);
+        $s=array_values(array_filter($tampered['providers'][0]['symbols'],static fn($v)=>$v['symbol']==='BTCUSDT'))[0];
+        demo_expect($s['trailing']['state']==='TRAILING_HISTORY_REVIEW_REQUIRED','Audit hid corrupt sampled head.');
+    }finally{mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=? WHERE id=?',[$head['sample_count'],$head['id']]);}
+    demo_expect($fingerprint()===$before,'Audit/tamper fixture did not restore exact rows.');
+    echo "PASS: owner-scoped read-only protective operator audit, actual FIFO lot/peak, current and earlier profile generation, monitor/queue states, tamper visibility, no key leak or DB mutation.\n";
     echo "PASS: bounded persistent fixture monitoring, dynamic cadence, explicit default OFF, owner/provider lock, missing data gap no inferred peak, gap blocks one-shot queue, profile generation stop, fresh two-observation consumed queue with no order.\n";
     echo "PASS: explicit trailing reservation, current head only, same fixed/trajectory claim, fresh consumption and atomic fixture journal with trail evidence; fixed SL priority, tampered head and changed trigger blocked.\n";
     echo "PASS: future-only frozen dynamic trailing rule, actual sampled peak rise/fall, stale/tamper/foreign/replay, checkpoint integrity, same-key rotation and partial FIFO continuity; preview only.\n";
