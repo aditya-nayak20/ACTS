@@ -70,16 +70,14 @@ function acts_demo_trailing_sample_chain($db,int $owner,string $provider,string 
 // DB-only preview/record. No submit, no reservation mutation, no effect on
 // fixed SL/TP decision; only an observed sampled high-water, not a claim of
 // continuous market monitoring or an invented historical peak.
-function acts_demo_trailing_record($db,array $session,string $provider,string $symbol,int $observation):array
+function acts_demo_trailing_record_locked($db,array $session,string $provider,string $symbol,int $observation):array
 {
     $deny=static fn(string $s):array=>['state'=>$s,'execution_allowed'=>false,'live'=>false,'sampled_only'=>true];
     if(!acts_demo_protection_admin_allowed($db,$session,$provider,$symbol)||$observation<1){return $deny('DISABLED_OR_DENIED');}
     $owner=$session['acts_user_id'];$name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
     $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
-    if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return $deny('BUSY');}
-    $transaction=false;
+    if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT IS_USED_LOCK(?)=CONNECTION_ID()',[$lock]))[0]!==1){return $deny('BUSY');}
     try{
-        mysqli_begin_transaction($db);$transaction=true;
         $scope=acts_demo_protection_scope($db,$provider);
         if($scope===null){return $deny('PROFILE_REVIEW_REQUIRED');}
         $digest=$scope['key_digest'];
@@ -137,10 +135,28 @@ function acts_demo_trailing_record($db,array $session,string $provider,string $s
         if($id<1||!$updated||$verified===null||$verified['count']!==$seq||$verified['last_sha256']!==$sha||
             acts_demo_exit_observation_verify($row,$owner,$provider,$symbol,$digest,(int)floor(microtime(true)*1000),true)!==$v){
             return $deny('TRAILING_HISTORY_REVIEW_REQUIRED');}
-        mysqli_commit($db);$transaction=false;
         return $deny($state)+['sample_id'=>$id,'sample_count'=>$seq,'buy_order_id'=>$buy,'trailing_bps'=>$rule['trailing_bps'],
             'sampled_peak_price'=>acts_demo_fill_decimal($peak,8),'current_limit_price'=>$v['limit_price'],
             'threshold_price_exact'=>acts_demo_fill_decimal($threshold,12),'fixed_decision'=>$v['state']];
+    }catch(Throwable $e){return $deny('TRAILING_HISTORY_REVIEW_REQUIRED');}
+}
+
+
+// Own the transaction for explicit standalone recording. The locked helper
+// above is also used inside the existing fixture execution transaction;
+// it never implicitly commits caller work.
+function acts_demo_trailing_record($db,array $session,string $provider,string $symbol,int $observation):array
+{
+    $deny=static fn(string $s):array=>['state'=>$s,'execution_allowed'=>false,'live'=>false,'sampled_only'=>true];
+    if(!acts_demo_protection_admin_allowed($db,$session,$provider,$symbol)||$observation<1){return $deny('DISABLED_OR_DENIED');}
+    $name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];$lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);
+    if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]!==1){return $deny('BUSY');}
+    $transaction=false;
+    try{
+        mysqli_begin_transaction($db);$transaction=true;
+        $r=acts_demo_trailing_record_locked($db,$session,$provider,$symbol,$observation);
+        if(in_array($r['state'],['TRAILING_HOLD','TRAILING_THRESHOLD'],true)){mysqli_commit($db);$transaction=false;}
+        return $r;
     }catch(Throwable $e){return $deny('TRAILING_HISTORY_REVIEW_REQUIRED');}
     finally{if($transaction){mysqli_rollback($db);}mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
 }

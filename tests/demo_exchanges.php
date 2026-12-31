@@ -49,7 +49,7 @@ try {
     $walletFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$walletMode,&$walletCalls):array{
         demo_expect($action==='account','Wallet check attempted non-read request.');
         $walletCalls++;
-        $balances=$walletMode==='opening'?['USDT'=>'100']:($walletMode==='mismatch'?['USDT'=>'50.38','BTC'=>'0.000999']:($walletMode==='partial_trailing'?['USDT'=>'54.989','BTC'=>'0.000899']:['USDT'=>'50.39','BTC'=>'0.000999']));
+        $balances=$walletMode==='opening'?['USDT'=>'100']:($walletMode==='mismatch'?['USDT'=>'50.38','BTC'=>'0.000999']:($walletMode==='partial_trailing'?['USDT'=>'54.989','BTC'=>'0.000899']:($walletMode==='partial_trailing_high'?['USDT'=>'55.389','BTC'=>'0.000899']:['USDT'=>'50.39','BTC'=>'0.000999'])));
         $coins=[];
         foreach($balances as $asset=>$v){
             $coins[]=$provider==='binance_testnet'?['asset'=>$asset,'free'=>$v,'locked'=>'0']:
@@ -798,13 +798,50 @@ try {
         demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON'&&
             acts_demo_execution_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION EXECUTION PREPARATION')['state']==='EXECUTION_PREPARATION_ON',
             'Fresh protective fixture controls failed.');
-        usleep(3000);$exitMode='sl';$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
-        $res=acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id']);
+        $trailFlow=$provider==='binance_testnet';
+        usleep(3000);$exitMode=$trailFlow?'hold':'sl';$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        if($trailFlow){
+            demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id'],true)['state']==='TRAILING_TRIGGER_REVIEW_REQUIRED'&&
+                acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id'])['state']==='NO_PROTECTIVE_TRIGGER',
+                'Unrecorded trailing observation or implicit trailing reserve allowed.');
+            $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$obs['observation_id']);
+            demo_expect($t['state']==='TRAILING_THRESHOLD','Current trailing sample failed.');
+            $older=$obs['observation_id'];$buy=$t['buy_order_id'];
+            usleep(3000);$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+            $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$obs['observation_id']);
+            demo_expect($t['state']==='TRAILING_THRESHOLD'&&acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$older,true)['state']==='TRAILING_TRIGGER_REVIEW_REQUIRED',
+                'Non-head trailing source allowed reservation.');
+            $hd=DemoTrailingHead($db,$buy);
+            mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=sample_count+1 WHERE id=?',[$hd['id']]);
+            demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id'],true)['state']==='TRAILING_TRIGGER_REVIEW_REQUIRED','Tampered head admitted trailing reservation.');
+            mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=? WHERE id=?',[$hd['sample_count'],$hd['id']]);
+        }
+        $res=acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$obs['observation_id'],true);
         demo_expect($res['state']==='RESERVED_NOT_AUTHORIZED','New history claim denied: '.$res['state']);
+        $rbody=acts_demo_protection_reservation_read($db,$owner,$provider,'BTCUSDT',$res['reservation_id'])['body'];
+        demo_expect($rbody['trigger']===($trailFlow?'TRAILING_THRESHOLD':'STOP_LOSS_THRESHOLD')&&
+            $rbody['version']===($trailFlow?'demo_protection_reservation_v2':'demo_protection_reservation_v1'),'Trailing or fixed SL priority receipt wrong.');
+        if($trailFlow){
+            $exitMode='sl';usleep(3000);$otherTrigger=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+            demo_expect(acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$otherTrigger['observation_id'],true)['state']==='ALREADY_RESERVED_REVIEW_REQUIRED',
+                'Fixed SL created second claim after trailing reservation.');
+            $exitMode='hold';
+        }
         usleep(3000);$obs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
         $rid=$res['reservation_id'];
+        if($trailFlow){
+            demo_expect(acts_demo_protection_consume($db,$admin,$provider,'BTCUSDT',$rid,$obs['observation_id'])['state']==='TRAILING_TRIGGER_OR_PEAK_CHANGED_REVIEW_REQUIRED',
+                'Unrecorded trailing consume allowed.');
+            $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$obs['observation_id']);
+            demo_expect($t['state']==='TRAILING_THRESHOLD','Fresh trailing consume sample failed.');
+        }
         $prep=acts_demo_protection_consume($db,$admin,$provider,'BTCUSDT',$rid,$obs['observation_id']);
         demo_expect($prep['state']==='CONSUMED_NOT_SUBMITTED','Fresh fixture prep failed: '.$prep['state']);
+        $prepared=DemoProtectionConsumption($db,$owner,$rid);
+        $cbody=json_decode($prepared['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        demo_expect($cbody['version']===($trailFlow?'demo_protection_consumption_v2':'demo_protection_consumption_v1')&&
+            ($trailFlow?acts_demo_trailing_binding_continues($rbody['trailing'],$cbody['trailing']):!isset($cbody['trailing'])),
+            'Consumed immutable trailing evidence or fixed compatibility failed.');
         $auth='EXECUTE ONE PROTECTIVE SELL FIXTURE';$before=count($protectiveCalls);
         demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,'',$transport)['state']==='FIXTURE_CONFIRMATION_REQUIRED'&&
             acts_demo_protection_fixture_execute($db,$otherAdmin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='RESERVATION_REVIEW_REQUIRED'&&
@@ -814,10 +851,21 @@ try {
         putenv('ACTS_ENABLE_DEMO_ORDERS=1');putenv('ACTS_DB_NAME=acts_nonfixture');
         try{demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='FIXTURE_ONLY_DISABLED'&&count($protectiveCalls)===$before,'Nonfixture DB permitted execution.');}
         finally{putenv('ACTS_DB_NAME=acts_test');}
-        $exitMode='hold';usleep(3000);
+        $exitMode=$trailFlow?'sl':'hold';usleep(3000);
         demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='FRESH_TRIGGER_OR_CANDIDATE_CHANGED'&&
             DemoExchangeOrder($db,$owner,$provider,$res['client_id'])===null,'Changed trigger created fixture journal.');
-        $exitMode='sl';$phase=$provider==='binance_testnet'?'timeout':'ack';
+        $exitMode=$trailFlow?'hold':'sl';$phase=$provider==='binance_testnet'?'timeout':'ack';
+        if($trailFlow){
+            $hd=DemoTrailingHead($db,$buy);
+            mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=sample_count+1 WHERE id=?',[$hd['id']]);
+            usleep(3000);$before=$submitCount;
+            $blocked=acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport);
+            demo_expect($blocked['state']==='FRESH_TRAILING_TRIGGER_REVIEW_REQUIRED'&&$submitCount===$before&&
+                DemoExchangeOrder($db,$owner,$provider,$res['client_id'])===null,'Tampered head permitted fixture journal: '.$blocked['state']);
+            mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=? WHERE id=?',[$hd['sample_count'],$hd['id']]);
+            demo_expect(DemoTrailingHead($db,$buy)===$hd,'Denied fixture path committed a sample/head.');
+        }
+
         $grant='SCHEDULE ONE PROTECTIVE SELL FIXTURE';$before=count($protectiveCalls);
         demo_expect(acts_demo_fixture_scheduler_tick($db,$admin,$transport)['jobs']===[]&&
             acts_demo_fixture_schedule($db,$admin,$provider,'BTCUSDT',$rid,0,1,1,'')['state']==='CONFIRMATION_REQUIRED'&&
@@ -858,6 +906,10 @@ try {
         demo_expect($order!==null&&$order['state']===($phase==='timeout'?'UNKNOWN':'ACKNOWLEDGED')&&$link!==null&&(int)$link['order_id']===(int)$order['id']&&
             hash('sha256',$link['evidence_body'])===$link['evidence_sha256']&&!DemoProtectionFixtureSubmitUpdate($db,(int)$link['id'],[])&&!DemoProtectionFixtureSubmitStat($db,(int)$link['id'],0),
             'Durable fixture journal or immutable link missing.');
+        $fbody=json_decode($link['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        demo_expect($fbody['version']===($trailFlow?'demo_protection_fixture_submit_v2':'demo_protection_fixture_submit_v1')&&
+            ($trailFlow?acts_demo_trailing_binding_continues($cbody['trailing'],$fbody['trailing']):!isset($fbody['trailing'])),
+            'Fixture durable fresh trailing sample binding missing.');
         $before=count($protectiveCalls);
         demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='JOURNAL_EXISTS_STATUS_ONLY'&&
             acts_demo_gateway($db,$admin,$provider,'submit',$order,$transport)['state']==='DUPLICATE_CLIENT_ID'&&count($protectiveCalls)===$before,
@@ -886,10 +938,11 @@ try {
             'Scheduled partial canceled fill reconciliation or oldest lot residual failed.');
         // Actual fixture partial fill has changed lot quantity and cost;
         // historical prefix replay must retain the same sampled peak.
-        $walletMode='partial_trailing';$exitMode='hold';usleep(3000);
+        $expectedSamples=(int)DemoTrailingHead($db,$rbody['buy_order_id'])['sample_count']+1;
+        $walletMode=$trailFlow?'partial_trailing_high':'partial_trailing';$exitMode='hold';usleep(3000);
         $tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
         $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
-        demo_expect($t['state']==='TRAILING_THRESHOLD'&&$t['sampled_peak_price']==='55000.00000000'&&$t['sample_count']===5&&
+        demo_expect($t['state']==='TRAILING_THRESHOLD'&&$t['sampled_peak_price']==='55000.00000000'&&$t['sample_count']===$expectedSamples&&
             !$t['execution_allowed'],'Partial FIFO disposal reset sampled peak: '.$t['state']);
         $walletMode='normal';
         $before=count($protectiveCalls);$chain=acts_demo_fixture_job_chain($db,$jobRow);
@@ -899,6 +952,7 @@ try {
             !DemoFixtureJobUpdate($db,$job,[])&&!DemoFixtureJobStat($db,$job,0),'Closed scheduler job retried.');
         putenv('ACTS_ENABLE_DEMO_ORDERS=1');
     }
+    echo "PASS: explicit trailing reservation, current head only, same fixed/trajectory claim, fresh consumption and atomic fixture journal with trail evidence; fixed SL priority, tampered head and changed trigger blocked.\n";
     echo "PASS: future-only frozen dynamic trailing rule, actual sampled peak rise/fall, stale/tamper/foreign/replay, checkpoint integrity, same-key rotation and partial FIFO continuity; preview only.\n";
     echo "PASS: durable fixture schedule default OFF, dynamic due/poll/cancel settings, owner/lock/replay/crash-before-journal/tamper refusal, one submit+one cancel, unknown status-only and reconciled terminal recovery.\n";
     echo "PASS: fixture-only explicit one-attempt consent, current trigger revalidation, atomic stable journal link, timeout UNKNOWN and ACK, no retry, partial status/cancel/fill reconciliation, local transport isolation.\n";

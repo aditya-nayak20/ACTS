@@ -330,3 +330,17 @@ coverage, no automatic SELL, no reservation trigger changes. Pending
 trailing trigger/reservation integration and longer continuity/pilot,
 actual demo operator authorization/provider access, local scheduler and
 Live readiness. No actual orders/network/keys/PC/live changes in tests.
+
+Trailing trigger admission integration (no schema change): explicit
+`reserve-trailing` of a fresh v3 HOLD observation whose recorded trailing
+sample is exactly the independent current head and actual FIFO history;
+fixed SL/TP always has priority. Same unchanged-lot claim across all
+reasons, no duplicate. Immutable v2 reservation/consumption bind the
+current head, exact price/quantity and frozen rule; consumption needs
+fresh, newer sample with the same anchored peak, not old fallback.
+Fixture-only execution re-samples inside its existing transaction, rejects
+changed trigger or peak and commits sample+head+UNKNOWN order+v2 journal
+atomically before its fixture callback. Fixed v1 paths and independent
+status/cancel remain unchanged. Actual runtime order execution still not
+authorized; continuous sampling/longer continuity and actual provider
+access/local scheduler/pilot remain pending. No Live activation.

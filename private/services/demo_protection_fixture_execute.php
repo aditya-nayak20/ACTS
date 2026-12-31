@@ -53,8 +53,17 @@ function acts_demo_protection_fixture_execute($db,array $session,string $provide
         $observed=DemoExitObservation($db,$owner,(int)$cons['observation_id']);
         $old=acts_demo_exit_observation_verify($observed,$owner,$provider,$symbol,$digest,$c['event_ms'],true);
         if($old===null||$observed['evidence_sha256']!==$c['observation_sha256']||$old['quantity']!==$x['quantity']||
-            $old['limit_price']!==$x['limit_price']||$old['state']!==$x['trigger']){return $deny('CONSUMPTION_OBSERVATION_REVIEW_REQUIRED',$client);}
+            $old['limit_price']!==$x['limit_price']||($x['trigger']!=='TRAILING_THRESHOLD'&&$old['state']!==$x['trigger'])){return $deny('CONSUMPTION_OBSERVATION_REVIEW_REQUIRED',$client);}
         $oldBody=json_decode($observed['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        $trailing=null;
+        if($x['trigger']==='TRAILING_THRESHOLD'){
+            require_once __DIR__.'/demo_trailing_admission.php';
+            if($c['version']!=='demo_protection_consumption_v2'||($c['fixed_trigger']??null)!=='HOLD_THRESHOLD_NOT_REACHED'||
+                !is_array($c['trailing']??null)||!is_int($c['trailing']['sequence']??null)||
+                acts_demo_trailing_sample_binding($db,$owner,$provider,$symbol,$digest,$observed,$oldBody,$old,$c['trailing']['sequence'])!==$c['trailing']||
+                !acts_demo_trailing_binding_continues($x['trailing'],$c['trailing'])||$c['trailing']['recorded_ms']>$c['event_ms']){
+                return $deny('CONSUMPTION_TRAILING_REVIEW_REQUIRED',$client);}
+        }
         if($oldBody['version']!=='demo_exit_observation_v3'||$oldBody['profile_id']!==$scope['profile_id']||
             $oldBody['profile_revision']!==$scope['profile_revision']||$oldBody['profile_seal_sha256']!==$scope['profile_seal_sha256']||
             $oldBody['opening_sha256']!==$x['opening_sha256']||$oldBody['history_sha256']!==$x['history_sha256']||
@@ -74,8 +83,18 @@ function acts_demo_protection_fixture_execute($db,array $session,string $provide
             $o['profile_id']!==$scope['profile_id']||$o['profile_revision']!==$scope['profile_revision']||
             $o['profile_seal_sha256']!==$scope['profile_seal_sha256']||$o['account_ms']<$authorizedAt||$o['account_ms']<=$c['event_ms']||
             $o['opening_sha256']!==$x['opening_sha256']||$o['history_sha256']!==$x['history_sha256']||$o['lot']!==$p['original']['lot']||
-            $v['state']!==$x['trigger']||$v['quantity']!==$x['quantity']||$v['limit_price']!==$x['limit_price']){
+            ($x['trigger']!=='TRAILING_THRESHOLD'&&$v['state']!==$x['trigger'])||$v['quantity']!==$x['quantity']||$v['limit_price']!==$x['limit_price']){
             return $deny('FRESH_TRIGGER_OR_CANDIDATE_CHANGED',$client);}
+        if($x['trigger']==='TRAILING_THRESHOLD'){
+            // Preserve fixed SL/TP priority; never redirect an already
+            // reserved trailing claim to a changed reason/price.
+            if($v['state']!=='HOLD_THRESHOLD_NOT_REACHED'){return $deny('FRESH_TRIGGER_OR_CANDIDATE_CHANGED',$client);}
+            $sample=acts_demo_trailing_record_locked($db,$session,$provider,$symbol,(int)$obs['id']);
+            if($sample['state']!=='TRAILING_THRESHOLD'){return $deny('FRESH_TRAILING_TRIGGER_REVIEW_REQUIRED',$client);}
+            $trailing=acts_demo_trailing_current_binding($db,$owner,$provider,$symbol,$digest,$obs,$o,$v);
+            if($trailing===null||!acts_demo_trailing_binding_continues($c['trailing'],$trailing)){
+                return $deny('FRESH_TRAILING_TRIGGER_OR_PEAK_CHANGED',$client);}
+        }
         $pos=acts_demo_protection_positions($db,$session,$provider,$symbol);
         $base=DemoWalletBaseline($db,$owner,$provider,$digest);
         if($base===null||$pos['state']!=='PROTECTION_LOTS_VERIFIED'||$pos['opening_sha256']!==$x['opening_sha256']||
@@ -89,13 +108,14 @@ function acts_demo_protection_fixture_execute($db,array $session,string $provide
         $keys=acts_api_credentials($provider);
         if($keys===null||hash('sha256',$provider.':'.$keys['key'])!==$digest){return $deny('PROFILE_OR_OWNER_REVIEW_REQUIRED',$client);}
         // Final pre-journal recheck before any possibility of submission.
-        $recheck=static function()use($db,$owner,$provider,$symbol,$digest,$scope,$es,$rc,$ec,$cons,$reservation,$obs,$v,$x):bool{
+        $recheck=static function()use($db,$owner,$provider,$symbol,$digest,$scope,$es,$rc,$ec,$cons,$reservation,$obs,$v,$x,$trailing):bool{
             $now=(int)floor(microtime(true)*1000);
             return getenv('ACTS_ENV')==='test'&&getenv('ACTS_DB_NAME')==='acts_test'&&getenv('ACTS_ENABLE_DEMO_ORDERS')==='1'&&
                 getenv('ACTS_ENABLE_DEMO_EXCHANGES')==='1'&&$now-$x['reserved_ms']<=60000&&
                 acts_demo_protection_scope($db,$provider)===$scope&&acts_demo_protection_control_chain($db,$owner,$provider,$symbol,$scope)===$rc&&
                 acts_demo_execution_control_chain($db,$owner,$provider,$symbol,$es)===$ec&&DemoProtectionConsumption($db,$owner,$reservation)===$cons&&
-                acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,(int)$obs['id']),$owner,$provider,$symbol,$digest,$now,true)===$v;
+                acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,(int)$obs['id']),$owner,$provider,$symbol,$digest,$now,true)===$v&&
+                ($trailing===null||acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$digest,$x['buy_order_id'],$trailing));
         };
         if(!$recheck()||$pending()!==0||!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,null,$sell)){
             return $deny('FIXTURE_JOURNAL_REVIEW_REQUIRED',$client);}
@@ -104,11 +124,11 @@ function acts_demo_protection_fixture_execute($db,array $session,string $provide
             return $deny('FIXTURE_JOURNAL_REVIEW_REQUIRED',$client);}
         // Journal + one-time immutable consent/observation link commit
         // atomically BEFORE fixture transport. Crash -> UNKNOWN, no retry.
-        $body=json_encode(['version'=>'demo_protection_fixture_submit_v1','mode'=>'TEST_FIXTURE_ONLY','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
+        $body=json_encode(['version'=>$trailing===null?'demo_protection_fixture_submit_v1':'demo_protection_fixture_submit_v2','mode'=>'TEST_FIXTURE_ONLY','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
             'key_digest'=>$digest,'scope'=>$scope,'reservation_id'=>$reservation,'reservation_sha256'=>$r['evidence_sha256'],
             'consumption_id'=>(int)$cons['id'],'consumption_sha256'=>$cons['evidence_sha256'],'observation_id'=>(int)$obs['id'],'observation_sha256'=>$obs['evidence_sha256'],
             'order_id'=>(int)$order['id'],'intent'=>$intent,'sell_admission_sha256'=>$sell['sha'],'authorized_ms'=>$authorizedAt,
-            'journal_ms'=>(int)floor(microtime(true)*1000),'authorization'=>$confirm],JSON_THROW_ON_ERROR);
+            'journal_ms'=>(int)floor(microtime(true)*1000),'authorization'=>$confirm]+($trailing===null?[]:['trigger'=>'TRAILING_THRESHOLD','fixed_trigger'=>$v['state'],'trailing'=>$trailing]),JSON_THROW_ON_ERROR);
         $sha=hash('sha256',$body);
         $id=DemoProtectionFixtureSubmitNew($db,$owner,$provider,$symbol,$digest,$reservation,(int)$cons['id'],(int)$obs['id'],(int)$order['id'],$client,$body,$sha);
         $saved=DemoProtectionFixtureSubmit($db,$owner,(int)$cons['id']);

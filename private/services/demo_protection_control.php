@@ -78,14 +78,14 @@ function acts_demo_protection_reservation_verified(array $row,int $owner,string 
     if((int)$row['user']!==$owner||(int)$row['by']!==$owner||(int)$row['status']!==1||$row['claim_sha256']!==$claim||
         !hash_equals($row['evidence_body'],$body)||!hash_equals($row['evidence_sha256'],$sha)||!hash_equals($sha,hash('sha256',$body))){return false;}
     try{$x=json_decode($body,true,16,JSON_THROW_ON_ERROR);}catch(Throwable $e){return false;}
-    return ($x['version']??null)==='demo_protection_reservation_v1'&&($x['state']??null)==='RESERVED_NOT_AUTHORIZED'&&
+    return in_array($x['version']??null,['demo_protection_reservation_v1','demo_protection_reservation_v2'],true)&&($x['state']??null)==='RESERVED_NOT_AUTHORIZED'&&
         ($x['owner']??null)===$owner&&($x['provider']??null)===$row['provider']&&($x['symbol']??null)===$row['symbol']&&
         ($x['scope']['key_digest']??null)===$row['key_digest']&&($x['observation_id']??null)===(int)$row['observation_id']&&
         ($x['control_id']??null)===(int)$row['control_id']&&($x['claim_sha256']??null)===$claim&&($x['client_id']??null)===$row['client_id'];
 }
 // Atomic single claim under provider lock. Reservation is NOT order journal,
 // does not block independent manual risk-reducing SELL, and has no submit path.
-function acts_demo_protection_reserve($db,array $session,string $provider,string $symbol,int $observation):array
+function acts_demo_protection_reserve($db,array $session,string $provider,string $symbol,int $observation,bool $allowTrailing=false):array
 {
     $deny=static fn(string $state):array=>['state'=>$state,'execution_allowed'=>false,'live'=>false];
     if(!acts_demo_protection_admin_allowed($db,$session,$provider,$symbol)||$observation<1){return $deny('DISABLED_OR_DENIED');}
@@ -112,7 +112,15 @@ function acts_demo_protection_reserve($db,array $session,string $provider,string
         if(($x['version']??null)!=='demo_exit_observation_v3'||($x['profile_id']??null)!==$scope['profile_id']||
             ($x['profile_revision']??null)!==$scope['profile_revision']||($x['profile_seal_sha256']??null)!==$scope['profile_seal_sha256']||
             ($x['account_ms']??0)<=(int)$control['event_ms']){return $deny('OBSERVATION_GENERATION_OR_CONTROL_REVIEW_REQUIRED');}
-        if(!in_array($v['state'],['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)){return $deny('NO_PROTECTIVE_TRIGGER');}
+        $trailing=null;$trigger=$v['state'];
+        if(!in_array($trigger,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)){
+            // Explicit trailing path only, and fixed SL/TP always has priority.
+            if(!$allowTrailing||$trigger!=='HOLD_THRESHOLD_NOT_REACHED'){return $deny('NO_PROTECTIVE_TRIGGER');}
+            require_once __DIR__.'/demo_trailing_admission.php';
+            $trailing=acts_demo_trailing_current_binding($db,$owner,$provider,$symbol,$digest,$row,$x,$v);
+            if($trailing===null){return $deny('TRAILING_TRIGGER_REVIEW_REQUIRED');}
+            $trigger='TRAILING_THRESHOLD';
+        }
         $pos=acts_demo_protection_positions($db,$session,$provider,$symbol);
         if($pos['state']!=='PROTECTION_LOTS_VERIFIED'||$pos['opening_sha256']!==$x['opening_sha256']||
             $pos['history_sha256']!==$x['history_sha256']||$pos['lots'][0]!==$x['lot']){
@@ -138,16 +146,19 @@ function acts_demo_protection_reserve($db,array $session,string $provider,string
             acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,$observation),$owner,$provider,$symbol,$digest,$created,true)!==$v){
             return $deny('OBSERVATION_REVIEW_REQUIRED');
         }
-        $body=json_encode(['version'=>'demo_protection_reservation_v1','state'=>'RESERVED_NOT_AUTHORIZED','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
+        if($trailing!==null&&!acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$digest,$x['lot']['buy_order_id'],$trailing)){
+            return $deny('TRAILING_TRIGGER_REVIEW_REQUIRED');}
+        $body=json_encode(['version'=>$trailing===null?'demo_protection_reservation_v1':'demo_protection_reservation_v2','state'=>'RESERVED_NOT_AUTHORIZED','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
             'scope'=>$scope,'observation_id'=>$observation,'observation_sha256'=>$row['evidence_sha256'],'control_id'=>(int)$control['id'],
             'control_sha256'=>$control['evidence_sha256'],'claim_sha256'=>$claim,'client_id'=>$client,'opening_sha256'=>$x['opening_sha256'],
             'history_sha256'=>$x['history_sha256'],'buy_order_id'=>$x['lot']['buy_order_id'],'quantity'=>$v['quantity'],'limit_price'=>$v['limit_price'],
-            'trigger'=>$v['state'],'reserved_ms'=>$created],JSON_THROW_ON_ERROR);
+            'trigger'=>$trigger,'reserved_ms'=>$created]+($trailing===null?[]:['fixed_trigger'=>$v['state'],'trailing'=>$trailing]),JSON_THROW_ON_ERROR);
         $sha=hash('sha256',$body);
         $id=DemoProtectionReservationNew($db,$owner,$provider,$symbol,$digest,$observation,(int)$control['id'],$claim,$client,$body,$sha);
         $saved=DemoProtectionReservation($db,$owner,$claim);
         if($id<1||$saved===null||(int)$saved['id']!==$id||!acts_demo_protection_reservation_verified($saved,$owner,$claim,$body,$sha)||
-            acts_demo_exit_observation_verify($row,$owner,$provider,$symbol,$digest,(int)floor(microtime(true)*1000),true)===null){
+            acts_demo_exit_observation_verify($row,$owner,$provider,$symbol,$digest,(int)floor(microtime(true)*1000),true)===null||
+            ($trailing!==null&&!acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$digest,$x['lot']['buy_order_id'],$trailing))){
             return $deny('RESERVATION_REVIEW_REQUIRED');
         }
         mysqli_commit($db);$transaction=false;

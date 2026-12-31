@@ -82,11 +82,20 @@ function acts_demo_protection_reservation_read($db,int $owner,string $provider,s
     $scope=$x['scope']??[];
     $claim=hash('sha256',json_encode(['demo_protection_claim_v1',$owner,$provider,$symbol,$r['key_digest'],$o['opening_sha256'],$o['history_sha256'],
         $o['lot']['buy_order_id'],$o['lot']['open_quantity'],$o['lot']['open_cost']],JSON_THROW_ON_ERROR));
+    if($x['version']==='demo_protection_reservation_v2'){
+        require_once __DIR__.'/demo_trailing_admission.php';
+        $binding=$x['trailing']??null;
+        if($x['trigger']!=='TRAILING_THRESHOLD'||($x['fixed_trigger']??null)!=='HOLD_THRESHOLD_NOT_REACHED'||
+            !is_array($binding)||!is_int($binding['sequence']??null)||
+            acts_demo_trailing_sample_binding($db,$owner,$provider,$symbol,$r['key_digest'],$original,$o,$v,$binding['sequence'])!==$binding||
+            $binding['recorded_ms']>$at){return null;}
+    }elseif($x['trigger']!==$v['state']||!in_array($v['state'],['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)||isset($x['trailing'])){
+        return null;
+    }
     if(($o['version']??null)!=='demo_exit_observation_v3'||($scope['profile_id']??null)!==$o['profile_id']||
         ($scope['profile_revision']??null)!==$o['profile_revision']||($scope['profile_seal_sha256']??null)!==$o['profile_seal_sha256']||
         $x['opening_sha256']!==$o['opening_sha256']||$x['history_sha256']!==$o['history_sha256']||$x['buy_order_id']!==$o['lot']['buy_order_id']||
-        $x['quantity']!==$v['quantity']||$x['limit_price']!==$v['limit_price']||$x['trigger']!==$v['state']||
-        !in_array($v['state'],['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)||$claim!==$r['claim_sha256']||
+        $x['quantity']!==$v['quantity']||$x['limit_price']!==$v['limit_price']||$claim!==$r['claim_sha256']||
         $r['client_id']!=='acts-demo-'.substr($claim,0,24)){return null;}
     return ['row'=>$r,'body'=>$x,'original'=>$o];
 }
@@ -95,7 +104,7 @@ function acts_demo_protection_consumption_verified(array $row,int $owner,int $re
     if((int)$row['user']!==$owner||(int)$row['by']!==$owner||(int)$row['reservation_id']!==$reservation||(int)$row['status']!==1||
         !hash_equals($row['evidence_sha256'],hash('sha256',$row['evidence_body']))){return false;}
     try{$x=json_decode($row['evidence_body'],true,32,JSON_THROW_ON_ERROR);}catch(Throwable $e){return false;}
-    return ($x['version']??null)==='demo_protection_consumption_v1'&&($x['owner']??null)===$owner&&
+    return in_array($x['version']??null,['demo_protection_consumption_v1','demo_protection_consumption_v2'],true)&&($x['owner']??null)===$owner&&
         ($x['reservation_id']??null)===$reservation&&($x['state']??null)===$row['state']&&($x['client_id']??null)===$row['client_id']&&
         ($x['provider']??null)===$row['provider']&&($x['symbol']??null)===$row['symbol']&&($x['key_digest']??null)===$row['key_digest']&&
         ($x['observation_id']??null)===($row['observation_id']===null?null:(int)$row['observation_id'])&&
@@ -127,7 +136,7 @@ function acts_demo_protection_consume($db,array $session,string $provider,string
         if((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_exchange_order WHERE provider=? AND client_id=?',[$provider,$r['client_id']]))[0]!==0){
             return $deny('EXISTING_JOURNAL_STATUS_REVIEW_REQUIRED');
         }
-        $now=(int)floor(microtime(true)*1000);$controlId=null;$controlSha=null;$orow=null;$v=null;
+        $now=(int)floor(microtime(true)*1000);$controlId=null;$controlSha=null;$orow=null;$v=null;$trailing=null;
         if($observation>0){
             // Cadence safety ceiling only. Fresh evidence itself has stricter
             // per-source limits (10/15s), never an old fallback.
@@ -153,8 +162,14 @@ function acts_demo_protection_consume($db,array $session,string $provider,string
                 $o['profile_seal_sha256']!==$scope['profile_seal_sha256']||$o['account_ms']<=max($x['reserved_ms'],$ec['last_ms'])){
                 return $deny('FRESH_POST_CONSENT_OBSERVATION_REQUIRED');
             }
+            if($x['trigger']==='TRAILING_THRESHOLD'){
+                require_once __DIR__.'/demo_trailing_admission.php';
+                $trailing=acts_demo_trailing_current_binding($db,$owner,$provider,$symbol,$r['key_digest'],$orow,$o,$v);
+                if($trailing===null||!acts_demo_trailing_binding_continues($x['trailing'],$trailing)){
+                    return $deny('TRAILING_TRIGGER_OR_PEAK_CHANGED_REVIEW_REQUIRED');}
+            }
             if($o['opening_sha256']!==$x['opening_sha256']||$o['history_sha256']!==$x['history_sha256']||
-                $o['lot']!==$p['original']['lot']||$v['state']!==$x['trigger']||$v['quantity']!==$x['quantity']||$v['limit_price']!==$x['limit_price']){
+                $o['lot']!==$p['original']['lot']||($trailing===null&&$v['state']!==$x['trigger'])||$v['quantity']!==$x['quantity']||$v['limit_price']!==$x['limit_price']){
                 return $deny('TRIGGER_OR_CANDIDATE_CHANGED_REVIEW_REQUIRED');
             }
             $pos=acts_demo_protection_positions($db,$session,$provider,$symbol);
@@ -169,22 +184,24 @@ function acts_demo_protection_consume($db,array $session,string $provider,string
             }
             $now=(int)floor(microtime(true)*1000);
             if($now-$x['reserved_ms']>60000||acts_demo_protection_scope($db,$provider)!==$scope||
-                acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,$observation),$owner,$provider,$symbol,$r['key_digest'],$now,true)!==$v){
+                acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,$observation),$owner,$provider,$symbol,$r['key_digest'],$now,true)!==$v||
+                ($trailing!==null&&!acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$r['key_digest'],$o['lot']['buy_order_id'],$trailing))){
                 return $deny('OBSERVATION_OR_EXPIRY_REVIEW_REQUIRED');}
         }
         $state=$observation>0?'CONSUMED_NOT_SUBMITTED':'ABANDONED_NOT_SUBMITTED';
         $obs=$observation>0?$observation:null;
-        $body=json_encode(['version'=>'demo_protection_consumption_v1','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
+        $body=json_encode(['version'=>$trailing===null?'demo_protection_consumption_v1':'demo_protection_consumption_v2','owner'=>$owner,'provider'=>$provider,'symbol'=>$symbol,
             'key_digest'=>$r['key_digest'],'reservation_id'=>$reservation,'reservation_sha256'=>$r['evidence_sha256'],'scope'=>$x['scope'],
             'client_id'=>$r['client_id'],'state'=>$state,'observation_id'=>$obs,'observation_sha256'=>$orow['evidence_sha256']??null,
             'execution_control_id'=>$controlId,'execution_control_sha256'=>$controlSha,'quantity'=>$x['quantity'],'limit_price'=>$x['limit_price'],
-            'trigger'=>$x['trigger'],'submit_attempted'=>false,'event_ms'=>$now,'authorization'=>$obs===null?$abandon:'PREPARE ONLY; NO ORDER SUBMISSION'],JSON_THROW_ON_ERROR);
+            'trigger'=>$x['trigger'],'submit_attempted'=>false,'event_ms'=>$now,'authorization'=>$obs===null?$abandon:'PREPARE ONLY; NO ORDER SUBMISSION']+($trailing===null?[]:['fixed_trigger'=>$v['state'],'trailing'=>$trailing]),JSON_THROW_ON_ERROR);
         $sha=hash('sha256',$body);
         $id=DemoProtectionConsumptionNew($db,$owner,$provider,$symbol,$r['key_digest'],$reservation,$obs,$controlId,$state,$r['client_id'],$body,$sha);
         $saved=DemoProtectionConsumption($db,$owner,$reservation);
         if($id<1||$saved===null||(int)$saved['id']!==$id||$saved['evidence_sha256']!==$sha||!acts_demo_protection_consumption_verified($saved,$owner,$reservation)){
             return $deny('CONSUMPTION_EVIDENCE_REVIEW_REQUIRED');}
-        if($obs!==null&&acts_demo_exit_observation_verify($orow,$owner,$provider,$symbol,$r['key_digest'],(int)floor(microtime(true)*1000),true)!==$v){
+        if($obs!==null&&(acts_demo_exit_observation_verify($orow,$owner,$provider,$symbol,$r['key_digest'],(int)floor(microtime(true)*1000),true)!==$v||
+            ($trailing!==null&&!acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$r['key_digest'],$x['buy_order_id'],$trailing)))){
             return $deny('OBSERVATION_REVIEW_REQUIRED');}
         mysqli_commit($db);$transaction=false;
         return $deny($state)+['consumption_id'=>$id,'reservation_id'=>$reservation,'client_id'=>$r['client_id']];

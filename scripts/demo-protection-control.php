@@ -5,8 +5,8 @@ require __DIR__.'/../private/services/demo_protection_control.php';
 try{
     $db=acts_app_db();$session=['acts_user_id'=>(int)$argv[1]];
     $action=$argv[4];
-    if($action==='reserve'&&$argc===6&&preg_match('/\A[1-9][0-9]{0,17}\z/',$argv[5])){
-        $r=acts_demo_protection_reserve($db,$session,$argv[2],$argv[3],(int)$argv[5]);
+    if(in_array($action,['reserve','reserve-trailing'],true)&&$argc===6&&preg_match('/\A[1-9][0-9]{0,17}\z/',$argv[5])){
+        $r=acts_demo_protection_reserve($db,$session,$argv[2],$argv[3],(int)$argv[5],$action==='reserve-trailing');
     }elseif(in_array($action,['show','off'],true)&&$argc===5){
         $r=acts_demo_protection_control($db,$session,$argv[2],$argv[3],$action);
     }elseif($action==='on'&&$argc===6){
