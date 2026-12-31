@@ -102,3 +102,24 @@ LOCAL_READ_ONLY_EVIDENCE_MATCHED_NOT_AUTHORIZED is not order permission.
 Separate per-attempt consent and transaction-local fresh verification,
 actual local adapter/acceptance, status-only recovery and pilot remain
 pending. Do not enable demo orders or automation for this check.
+
+### One-run fixed protective preview (separate operator consent)
+
+Agar verified terminal demo BUY lot available hai, separate capability check
+aur baad mein old receipt se trigger calculate mat karein. Local Preflight
+mein saved plan ka command ek hi read-only run mein fresh account/filters/
+fee/band/book evidence + current oldest FIFO lot ka exact SL/TP/HOLD
+preview deta hai:
+
+`php scripts/demo-protection-local-preview.php OWNER_ID PLAN_ID "PREVIEW ONE READ-ONLY DEMO PROTECTION"`
+
+Same provider lock; one set of five read-only sandbox requests, exact
+capability receipt and account/history match; quantity/limit/fee-adjusted
+net quote and dust remainder only. NO_POSITION is normal on an empty
+account. If a frozen trailing rule exists, this preview still only evaluates
+fixed SL/TP and cannot assert trailing readiness. Paper entries paused and
+demo orders/automation OFF remain mandatory. No reservation, journal,
+submit, cancel, scheduler or execution permission. This is an actual local
+operator acceptance step, not a reusable order authorization. Until the
+local account capability is confirmed and a separate protective execution
+adapter and pilot are authorized/tested, stop here.

@@ -15,6 +15,8 @@ require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php
 require_once __DIR__.'/../private/services/demo_protection_fixture_monitor.php';
 require_once __DIR__.'/../private/services/demo_protection_audit.php';
 require_once __DIR__.'/../private/services/demo_local_preflight.php';
+require_once __DIR__.'/../private/services/demo_local_protection_preview.php';
+require_once __DIR__.'/../private/services/strategy.php';
 require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
@@ -389,6 +391,9 @@ try {
 
     // Read-only exit observations from actual saved terminal fixtures, both
     // sandbox protocols. Never a submit, status or cancel route.
+    $previewStrategy=acts_strategy_create_version($db,$admin,'USDT','Read-only demo protection fixture','100.00',true,'momentum','0.00');
+    demo_expect($previewStrategy>0&&acts_strategy_action($db,$admin,'approve',$previewStrategy)&&
+        acts_strategy_action($db,$admin,'enable',$previewStrategy,'100.00'),'Protective preview fixture strategy unavailable.');
     foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
         $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);$walletMode='normal';
         $exitCalls=[];$exitMode='hold';
@@ -404,6 +409,38 @@ try {
             demo_expect($action==='exit_book'&&$k===[],'Exit observation reached non-read or credentialed public route.');
             return demo_exit_book_fixture($p,$i['symbol'],$exitMode);
         };
+        $planData=['provider'=>$provider,'symbol'=>'BTCUSDT','strategy_id'=>$previewStrategy,'quantity'=>'0.001','max_daily_attempts'=>1];
+        demo_expect(acts_demo_auto_enable($db,$admin,$planData,'ENABLE DEMO AUTO'),'Fixture preview plan unavailable.');
+        $planId=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT id FROM app_demo_auto_plan WHERE user=? AND provider=? AND symbol=?',[$owner,$provider,'BTCUSDT']))[0];
+        $previewConfirm='PREVIEW ONE READ-ONLY DEMO PROTECTION';
+        demo_expect(acts_demo_local_protection_preview($db,$admin,$planId,$previewConfirm,$exitFixture)['state']==='SAFE_READ_ONLY_POSTURE_REQUIRED'&&
+            $exitCalls===[],'Unsafe preview reached transport.');
+        $priorAutomation=getenv('ACTS_ENABLE_DEMO_AUTOMATION');
+        putenv('ACTS_ENABLE_DEMO_ORDERS=0');putenv('ACTS_ENABLE_DEMO_AUTOMATION=0');
+        try{
+            demo_expect(acts_demo_local_protection_preview($db,$otherAdmin,$planId,$previewConfirm,$exitFixture)['state']==='ENABLED_APPROVED_PLAN_REQUIRED'&&
+                acts_demo_local_protection_preview($db,$admin,$planId,'',$exitFixture)['state']==='CONFIRMATION_REQUIRED'&&$exitCalls===[],
+                'Foreign or unconfirmed preview accessed provider.');
+            $beforeOrders=count(DemoExchangeOrders($db,$owner,$provider));
+            $beforeObservations=count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'));
+            foreach(['sl'=>'STOP_LOSS_THRESHOLD','tp'=>'TAKE_PROFIT_THRESHOLD','hold'=>'HOLD_THRESHOLD_NOT_REACHED'] as $exitMode=>$expect){
+                $before=count($exitCalls);
+                $p=acts_demo_local_protection_preview($db,$admin,$planId,$previewConfirm,$exitFixture);
+                demo_expect($p['state']==='FIXED_PROTECTION_PREVIEW_ONLY'&&$p['mode']==='TEST_FIXTURE_ONLY'&&$p['fixed_trigger']===$expect&&
+                    $p['candidate_quantity']==='0.00090000'&&$p['residual_quantity']==='0.00009900'&&$p['trailing_rule_present']&&
+                    !$p['order_submitted']&&!$p['execution_allowed']&&!$p['live']&&!$p['trailing_execution_verified']&&$p['read_requests']===5&&
+                    array_slice($exitCalls,$before)===['account','instrument','fee','price_band','exit_book'],'One-shot exact protection preview failed: '.json_encode($p));
+            }
+            $exitMode='fee_unavailable';$p=acts_demo_local_protection_preview($db,$admin,$planId,$previewConfirm,$exitFixture);
+            demo_expect($p['state']==='FEE_REVIEW_REQUIRED'&&$p['read_requests']===3&&!isset($p['fixed_trigger'])&&
+                count(DemoExchangeOrders($db,$owner,$provider))===$beforeOrders&&count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$beforeObservations,
+                'Failure reused older receipt or created journal/observation.');
+        }finally{
+            putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+            if($priorAutomation===false){putenv('ACTS_ENABLE_DEMO_AUTOMATION');}else{putenv('ACTS_ENABLE_DEMO_AUTOMATION='.$priorAutomation);}
+            acts_demo_auto_control($db,$admin,'off',[],$planId);
+        }
+        $exitCalls=[];$exitMode='hold';
         $r=acts_demo_exit_observe($db,$otherAdmin,$provider,'BTCUSDT',$exitFixture);
         demo_expect($r['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED'&&$exitCalls===[],'Foreign exit observation accessed account.');
         $r=acts_demo_exit_observe($db,$admin,$provider,'ETHUSDT',$exitFixture);
@@ -635,6 +672,7 @@ try {
             'Append-only control/reservation mutation allowed.');
 
     }
+    echo "PASS: one explicit read-only capability-to-fixed SL/TP/HOLD same-snapshot preview, owner/consent/safe-posture denied, failed latest no fallback or observation/order change.\n";
     echo "PASS: separate default OFF preparation, exact post-consent trigger, tamper/foreign/HOLD/lock refusal, one-time no-submit consumption, actual elapsed expiry/explicit abandonment, no reassignment or manual bypass.\n";
     echo "PASS: default OFF explicit profile-generation opt-in, stale/HOLD/foreign/tamper, unique unchanged-lot reservation, no journal or manual submit bypass, same-key rotation and opt-out.
 ";
