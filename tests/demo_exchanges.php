@@ -11,6 +11,7 @@ require_once __DIR__.'/../private/services/demo_exit_observation.php';
 require_once __DIR__.'/../private/services/demo_protection_control.php';
 require_once __DIR__.'/../private/services/demo_protection_consumption.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
+require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -723,6 +724,7 @@ try {
                 $d=$p==='binance_testnet'?['symbol'=>$symbol,'orderId'=>$id,'clientOrderId'=>$client]:
                     ['retCode'=>0,'result'=>['orderId'=>$id,'orderLinkId'=>$client]];
             }elseif($action==='status'){
+                if($phase==='status_unknown'){return ['status'=>0,'body'=>''];}
                 $done=$phase==='new'?'0':'0.0001';
                 $state=$phase==='partial'?'PARTIALLY_FILLED':'CANCELED';
                 $d=$p==='binance_testnet'?['symbol'=>$symbol,'orderId'=>$id,'clientOrderId'=>$client,'origQty'=>$i['quantity'],'price'=>$i['limit_price'],
@@ -768,9 +770,41 @@ try {
         demo_expect(acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport)['state']==='FRESH_TRIGGER_OR_CANDIDATE_CHANGED'&&
             DemoExchangeOrder($db,$owner,$provider,$res['client_id'])===null,'Changed trigger created fixture journal.');
         $exitMode='sl';$phase=$provider==='binance_testnet'?'timeout':'ack';
-        $before=$submitCount;$result=acts_demo_protection_fixture_execute($db,$admin,$provider,'BTCUSDT',$rid,$auth,$transport);
-        demo_expect($result['state']===($phase==='timeout'?'REVIEW_REQUIRED':'ACKNOWLEDGED_CHECK_STATUS')&&$result['submit_attempted']&&!$result['live']&&
-            $submitCount===$before+1,'Protective fixture submission failed: '.$result['state']);
+        $grant='SCHEDULE ONE PROTECTIVE SELL FIXTURE';$before=count($protectiveCalls);
+        demo_expect(acts_demo_fixture_scheduler_tick($db,$admin,$transport)['jobs']===[]&&
+            acts_demo_fixture_schedule($db,$admin,$provider,'BTCUSDT',$rid,0,1,1,'')['state']==='CONFIRMATION_REQUIRED'&&
+            acts_demo_fixture_schedule($db,$otherAdmin,$provider,'BTCUSDT',$rid,0,1,1,$grant)['state']==='CONSUMPTION_REVIEW_REQUIRED'&&
+            count($protectiveCalls)===$before,'Default OFF or foreign schedule bypassed.');
+        // Simulate a crash after durable START but before journal. This
+        // recovery test remains transaction-isolated and executes NO submit.
+        mysqli_begin_transaction($db);
+        try{
+            $crash=acts_demo_fixture_schedule($db,$admin,$provider,'BTCUSDT',$rid,0,1,1,$grant);
+            $cj=DemoFixtureJob($db,$owner,$crash['job_id']);$cc=acts_demo_fixture_job_chain($db,$cj);
+            demo_expect(acts_demo_fixture_job_append($db,$cj,$cc,'SUBMIT_STARTED'),'Crash marker failed.');
+            usleep(1100000);
+            demo_expect(acts_demo_fixture_scheduler_one($db,$admin,(int)$cj['id'],$transport)['state']==='REVIEW_NO_JOURNAL'&&
+                DemoExchangeOrder($db,$owner,$provider,$res['client_id'])===null&&count($protectiveCalls)===$before,
+                'Crash before journal retried fixture submit.');
+        }finally{mysqli_rollback($db);}
+        $queued=acts_demo_fixture_schedule($db,$admin,$provider,'BTCUSDT',$rid,1,1,1,$grant);
+        demo_expect($queued['state']==='QUEUED','Queue failed: '.$queued['state']);
+        $job=$queued['job_id'];$jobRow=DemoFixtureJob($db,$owner,$job);
+        demo_expect(acts_demo_fixture_schedule($db,$admin,$provider,'BTCUSDT',$rid,1,1,1,$grant)['state']==='ALREADY_SCHEDULED_OR_JOURNALED'&&
+            acts_demo_fixture_scheduler_one($db,$otherAdmin,$job,$transport)['state']==='JOB_NOT_FOUND'&&
+            acts_demo_fixture_scheduler_one($db,$admin,$job,$transport)['state']==='NOT_DUE','Duplicate/foreign/early job execution.');
+        mysqli_execute_query($db,'UPDATE app_demo_fixture_job SET evidence_body=? WHERE id=?',['{}',$job]);
+        demo_expect(acts_demo_fixture_scheduler_one($db,$admin,$job,$transport)['state']==='JOB_EVIDENCE_REVIEW_REQUIRED','Tampered job ran.');
+        mysqli_execute_query($db,'UPDATE app_demo_fixture_job SET evidence_body=? WHERE id=?',[$jobRow['evidence_body'],$job]);
+        usleep(1100000);
+        $lock='acts_demo_'.substr(hash('sha256','acts_test:'.$provider),0,40);
+        demo_expect((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]===1,'Test provider lock failed.');
+        $otherDb=acts_app_db();
+        try{demo_expect(acts_demo_fixture_scheduler_one($otherDb,$admin,$job,$transport)['state']==='BUSY','Concurrent tick bypassed lock.');}
+        finally{mysqli_close($otherDb);mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
+        $before=$submitCount;$tick=acts_demo_fixture_scheduler_tick($db,$admin,$transport);$result=$tick['jobs'][0];
+        demo_expect($result['state']===($phase==='timeout'?'REVIEW_REQUIRED':'ACKNOWLEDGED_CHECK_STATUS')&&!$result['live']&&
+            $submitCount===$before+1&&$result['job_id']===$job,'Scheduled fixture submission failed: '.$result['state']);
         $order=DemoExchangeOrder($db,$owner,$provider,$res['client_id']);$cons=DemoProtectionConsumption($db,$owner,$rid);
         $link=DemoProtectionFixtureSubmit($db,$owner,(int)$cons['id']);
         demo_expect($order!==null&&$order['state']===($phase==='timeout'?'UNKNOWN':'ACKNOWLEDGED')&&$link!==null&&(int)$link['order_id']===(int)$order['id']&&
@@ -785,16 +819,31 @@ try {
         try{demo_expect(!acts_demo_fixture_journal_transport_allowed($db,$order,null),'Fixture row not isolated from local transport.');}
         finally{putenv('ACTS_ENV=test');}
         putenv('ACTS_ENABLE_DEMO_ORDERS=0');
-        $phase='partial';$partial=acts_demo_gateway($db,$admin,$provider,'status',$order,$transport);
-        demo_expect($partial['state']==='OPEN'&&acts_demo_fill_units($partial['filled_quantity'])===acts_demo_fill_units('0.0001')&&
-            acts_demo_gateway($db,$admin,$provider,'cancel',$order,$transport)['state']==='CANCEL_REQUESTED_CHECK_STATUS','Partial fixture status/cancel stopped by order OFF.');
-        $phase='canceled';$terminal=acts_demo_gateway($db,$admin,$provider,'status',$order,$transport);
-        $matched=acts_demo_reconcile_fills($db,$admin,$provider,$res['client_id'],$transport);
-        demo_expect($terminal['state']==='TERMINAL'&&$matched['state']==='FILL_EVIDENCE_MATCHED'&&$matched['fill_count']===1&&
-            $matched['filled_quantity']==='0.00010000'&&acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['open_quantity']==='0.00089900',
-            'Partial canceled fixture fill reconciliation or oldest lot residual failed.');
+        $phase='status_unknown';usleep(1100000);$before=count($protectiveCalls);
+        $unknown=acts_demo_fixture_scheduler_one($db,$admin,$job,$transport);
+        demo_expect($unknown['state']==='REVIEW_REQUIRED'&&array_slice($protectiveCalls,$before)===['status'],'Unknown recovery did not remain status-only.');
+        $phase='partial';usleep(1100000);$before=count($protectiveCalls);
+        $partial=acts_demo_fixture_scheduler_one($db,$admin,$job,$transport);
+        demo_expect($partial['state']==='CANCEL_REQUESTED_CHECK_STATUS'&&array_slice($protectiveCalls,$before)===['status','cancel']&&
+            DemoExchangeOrder($db,$owner,$provider,$res['client_id'])['filled_quantity']==='0.00010000','Partial status/cancel stopped by order OFF.');
+        usleep(1100000);$before=count($protectiveCalls);
+        demo_expect(acts_demo_fixture_scheduler_one($db,$admin,$job,$transport)['state']==='OPEN'&&array_slice($protectiveCalls,$before)===['status'],
+            'Pending cancel was automatically repeated.');
+        $phase='canceled';usleep(1100000);
+        $terminal=acts_demo_fixture_scheduler_one($db,$admin,$job,$transport);
+        usleep(1100000);$matched=acts_demo_fixture_scheduler_one($db,$admin,$job,$transport);
+        $finalOrder=DemoExchangeOrder($db,$owner,$provider,$res['client_id']);$fill=DemoFillReconciliation($db,$owner,(int)$finalOrder['id']);
+        demo_expect($terminal['state']==='TERMINAL'&&$matched['state']==='RECONCILED'&&$fill!==null&&(int)$fill['fill_count']===1&&
+            $fill['filled_quantity']==='0.00010000'&&acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['open_quantity']==='0.00089900',
+            'Scheduled partial canceled fill reconciliation or oldest lot residual failed.');
+        $before=count($protectiveCalls);$chain=acts_demo_fixture_job_chain($db,$jobRow);
+        demo_expect($chain!==null&&$chain['submit']===1&&$chain['cancel']===1&&$chain['phase']==='RECONCILED'&&
+            acts_demo_fixture_scheduler_tick($db,$admin,$transport)['jobs']===[]&&
+            acts_demo_fixture_scheduler_one($db,$admin,$job,$transport)['state']==='RECONCILED'&&count($protectiveCalls)===$before&&
+            !DemoFixtureJobUpdate($db,$job,[])&&!DemoFixtureJobStat($db,$job,0),'Closed scheduler job retried.');
         putenv('ACTS_ENABLE_DEMO_ORDERS=1');
     }
+    echo "PASS: durable fixture schedule default OFF, dynamic due/poll/cancel settings, owner/lock/replay/crash-before-journal/tamper refusal, one submit+one cancel, unknown status-only and reconciled terminal recovery.\n";
     echo "PASS: fixture-only explicit one-attempt consent, current trigger revalidation, atomic stable journal link, timeout UNKNOWN and ACK, no retry, partial status/cancel/fill reconciliation, local transport isolation.\n";
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";
 } finally {
