@@ -266,6 +266,9 @@ try {
         $e=DemoInstrumentEvidence($db,$owner,$provider,$plan['symbol'],hash('sha256',$provider.':'.$creds['key']));
         auto_demo_expect((int)$j['instrument_evidence_id']===(int)$e['id']&&$j['instrument_evidence_sha256']===$e['evidence_sha256']&&$e['band_response_body']!==null&&$e['fee_response_body']!==null,'Auto order not bound to exact instrument, band and fee evidence.');
         auto_demo_expect(acts_demo_protection_rule($j)!==null,'Automatic BUY missing frozen protection rule.');
+        $creation=acts_demo_order_creation_scope_verify($j);
+        auto_demo_expect($creation!==null&&$creation['origin']==='DEMO_GATEWAY'&&$creation['mode']==='TEST_FIXTURE_ONLY'&&
+            !$creation['execution_authority'],'Automatic BUY missing creation provenance.');
         auto_demo_expect(RiskControlStat($db,0,$owner,1),'Pause with an unresolved auto order.');
         $r=acts_demo_auto_tick_logged($db,$session,$id,$market,$order,$now);
         auto_demo_expect($r['state']==='TERMINAL'&&$r['auto_recovery'],'Automatic status-only recovery failed while entries paused.');

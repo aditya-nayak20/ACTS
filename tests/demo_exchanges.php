@@ -237,6 +237,18 @@ try {
     foreach(['binance_testnet'=>$bin,'bybit_demo'=>$byb] as $provider=>$intent){
         $owner=$admin['acts_user_id'];$digest=hash('sha256',$provider.':'.$credentials['key']);
         $row=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);$e=DemoInstrumentEvidence($db,$owner,$provider,$intent['symbol'],$digest);
+        $scope=acts_demo_order_creation_scope_verify($row);
+        $profile=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT id,profile_revision,SHA2(encrypted_credentials,256) AS seal FROM app_api_profile WHERE user=0 AND provider=?',[$provider]));
+        $base=DemoWalletBaseline($db,$owner,$provider,$digest);
+        demo_expect($scope!==null&&$scope['mode']==='TEST_FIXTURE_ONLY'&&$scope['origin']==='DEMO_GATEWAY'&&
+            !$scope['execution_authority']&&$scope['opening_sha256']===$base['evidence_sha256']&&
+            acts_demo_order_creation_scope_classify($row,$profile,$base['evidence_sha256'],'TEST_FIXTURE_ONLY')==='CURRENT_FIXTURE_ONLY'&&
+            acts_demo_order_creation_scope_classify($row,$profile,$base['evidence_sha256'],'LOCAL_READ_ONLY')==='MODE_REVIEW_REQUIRED'&&
+            acts_demo_order_creation_scope_verify(array_replace($row,['user'=>$owner+1]))===null&&
+            acts_demo_order_creation_scope_verify(array_replace($row,['quantity'=>'0.002']))===null&&
+            acts_demo_order_creation_scope_verify(array_replace($row,['creation_scope_body'=>'{}']))===null&&
+            !str_contains($row['creation_scope_body'],$credentials['key'])&&!str_contains($row['creation_scope_body'],$credentials['secret']),
+            'Immutable creation provenance missing, leaked key or accepted foreign/tampered intent.');
         demo_expect((int)$row['instrument_evidence_id']===(int)$e['id']&&$row['instrument_evidence_sha256']===$e['evidence_sha256']&&
             acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_PRICE_FEE_MATCH','Journal lost exact instrument evidence.');
         demo_expect(acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms'])!==null&&
@@ -799,6 +811,19 @@ try {
                         !$ev['actual_current_remote_balance_verified']&&!$ev['execution_allowed']&&!$ev['live']&&$ev['external_requests']===0&&
                         $ev['groups'][0]['open_quantity']==='0.00059800'&&$ev['groups'][0]['disposed_quantity']==='0.00040100',
                         'Current-account scoped P&L evidence failed: '.json_encode($ev));
+                    demo_expect($ev['order_creation_scope_counts']===['CURRENT_FIXTURE_ONLY'=>1,'EARLIER_PROFILE_GENERATION'=>1],
+                        'Current revision account evidence misclassified previous generation BUY/same-generation SELL: '.json_encode($ev['order_creation_scope_counts']));
+                    // Tamper only creation receipt; historical economic fills remain valid,
+                    // but current-generation readiness must display integrity review.
+                    $sellRow=DemoExchangeOrder($db,$owner,$provider,$sellIntent['client_id']);
+                    $receipt=acts_demo_order_creation_scope_verify($sellRow);
+                    demo_expect($receipt!==null&&$receipt['mode']==='TEST_FIXTURE_ONLY'&&$receipt['side']==='sell','Terminal SELL lost creation proof.');
+                    mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET creation_scope_body=? WHERE id=?',['{}',$sellRow['id']]);
+                    try{
+                        $bad=acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]]);
+                        demo_expect($bad['order_creation_scope_counts']===['EARLIER_PROFILE_GENERATION'=>1,'INTEGRITY_REVIEW_REQUIRED'=>1]&&
+                            !$bad['current_revision_order_provenance_verified']&&$bad['current_key_pnl_records_match'],'Tampered scope falsely accepted or changed economic history.');
+                    }finally{mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET creation_scope_body=? WHERE id=?',[$sellRow['creation_scope_body'],$sellRow['id']]);}
                     $encoded=json_encode($ev,JSON_THROW_ON_ERROR);
                     demo_expect(!str_contains($encoded,$credentials['key'])&&!str_contains($encoded,$credentials['secret'])&&
                         !str_contains($encoded,'key_digest')&&!str_contains($encoded,'profile_seal_sha256')&&
@@ -815,6 +840,8 @@ try {
                         $old=array_replace($intent,['client_id'=>'acts-demo-'.str_repeat('8',24)]);
                         demo_expect(DemoExchangeOrderNew($db,$owner,$provider,str_repeat('f',64),$old),'Other key history fixture failed.');
                         $oldRow=DemoExchangeOrder($db,$owner,$provider,$old['client_id']);
+                        demo_expect(acts_demo_order_creation_scope_classify($oldRow,['id'=>1,'profile_revision'=>1,'seal'=>''], '', 'TEST_FIXTURE_ONLY')==='LEGACY_UNATTESTED',
+                            'Legacy unrelated record retrofitted.');
                         demo_expect(DemoExchangeOrderUpdate($db,$oldRow,['state'=>'TERMINAL','exchange_id'=>'old','exchange_state'=>'CANCELED','filled_quantity'=>'0']),'Other key terminal fixture failed.');
                         demo_expect(acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]])===$ev,'Foreign key altered current account evidence.');
                     }finally{mysqli_query($db,'ROLLBACK TO SAVEPOINT account_other_key');}
@@ -837,6 +864,7 @@ try {
                 'Same-key revision change retained current receipt.');
         }finally{putenv('ACTS_ENABLE_DEMO_ORDERS=1');mysqli_rollback($db);}
     }
+    echo "PASS: immutable future journal mode/profile/owner/baseline intent proof, timeout/status/fill persistence, old generation and legacy/tamper classifications, fixture never local.\n";
     echo "PASS: locked live current-account scope, exact receipt/baseline/history, fee-adjusted disposal, foreign/other-key exclusion, tamper/open-order/rotation refusal; fixture never actual.\n";
     echo "PASS: owner/key matched SELL inventory excludes opening/unrelated holdings, subtracts quantity and base fees, pause-safe status/cancel, receipt binding, global OFF and exact base limit.\n";
     // Synthetic backlog is transaction-isolated; no real API or persistent test rows.
@@ -1010,6 +1038,9 @@ try {
         demo_expect($order!==null&&$order['state']===($phase==='timeout'?'UNKNOWN':'ACKNOWLEDGED')&&$link!==null&&(int)$link['order_id']===(int)$order['id']&&
             hash('sha256',$link['evidence_body'])===$link['evidence_sha256']&&!DemoProtectionFixtureSubmitUpdate($db,(int)$link['id'],[])&&!DemoProtectionFixtureSubmitStat($db,(int)$link['id'],0),
             'Durable fixture journal or immutable link missing.');
+        $creation=acts_demo_order_creation_scope_verify($order);
+        demo_expect($creation!==null&&$creation['mode']==='TEST_FIXTURE_ONLY'&&$creation['origin']==='PROTECTIVE_FIXTURE'&&
+            !$creation['execution_authority'],'Protective fixture journal lost provenance.');
         $fbody=json_decode($link['evidence_body'],true,32,JSON_THROW_ON_ERROR);
         demo_expect($fbody['version']===($trailFlow?'demo_protection_fixture_submit_v2':'demo_protection_fixture_submit_v1')&&
             ($trailFlow?acts_demo_trailing_binding_continues($cbody['trailing'],$fbody['trailing']):!isset($fbody['trailing'])),

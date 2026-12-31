@@ -152,7 +152,20 @@ fixture/legacy or missing receipt means review required, no older fallback.
 Current-key P&L means historical matched ACTS fills for **that key only**,
 not current remote balance or current profile revision execution evidence.
 Per-pair inventory is replayed, and disposal must be on an enabled pair;
-older other-account profits cannot satisfy it. Existing order journals
-do not bind creation mode/profile revision, so this remains an explicit
-unattested blocker. New genuine order provenance and actual authorized
-local pilot are separate future steps; Live OFF.
+older other-account profits cannot satisfy it. Old order journals do not bind creation mode/profile revision, so those remain an explicit unattested blocker. Actual authorized local pilot remains a separate step; Live OFF.
+
+### Future journal creation provenance (091)
+
+Existing manual/automatic sandbox gateway and isolated protective fixture
+gateway now record immutable creation mode, owner/provider/key digest,
+profile revision/seal, opening baseline hash and exact journal intent
+with structurally hashed evidence at the already-existing journal stage.
+No new permission, transport, order path or live enable. Ordinary status/
+cancel/fill processing leaves these creation fields unchanged. Existing
+rows have NULL proof, never retroactively tagged. If same key is re-enabled,
+earlier revision remains historical. The Live advisory counts current-local,
+current-fixture, earlier, legacy, changed-baseline and integrity/mode review
+separately; only complete current local journal provenance qualifies its
+narrow evidence check, never actual remote activity or release approval.
+Do not clear old account history to make the report pass. Backup/restore
+before migration and actual local operator acceptance still required.

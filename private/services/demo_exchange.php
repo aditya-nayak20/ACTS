@@ -5,6 +5,7 @@ require_once __DIR__.'/../models/demo_exchange_order.php';
 require_once __DIR__.'/api_profile.php';
 require_once __DIR__.'/paper_risk_rules.php';
 require_once __DIR__.'/live_fixture_risk.php';
+require_once __DIR__.'/demo_order_provenance.php';
 
 function acts_demo_result(string $state,bool $requested=false,?string $client=null): array
 {
@@ -159,9 +160,10 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
             }
             if(!$buy&&$entryRecheck!==null&&!$entryRecheck()){return acts_demo_result('SELL_PLAN_CHANGED_REVIEW_REQUIRED',true,$client)+['submit_attempted'=>false];}
             // Reserve client identity before any submit. A crash leaves UNKNOWN; status only.
-            if (!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument,$sellEvidence,$protection)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
+            $creation=acts_demo_order_creation_scope($db,$owner,$provider,$digest,$intent,$baseline,$credentials,$fixture!==null,'DEMO_GATEWAY');
+            if ($creation===null||!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,$instrument,$sellEvidence,$protection,$creation)) { return acts_demo_result('JOURNAL_UNAVAILABLE',false,$client); }
             $row=DemoExchangeOrder($db,$owner,$provider,$client);
-            if ($row===null||getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||!acts_demo_account_observation_fresh($started,hrtime(true))||
+            if ($row===null||($row['creation_scope_sha256']??null)!==$creation['sha']||acts_demo_order_creation_scope_verify($row)===null||getenv('ACTS_ENABLE_DEMO_ORDERS')!=='1'||!acts_demo_account_observation_fresh($started,hrtime(true))||
                 (!$buy&&(!acts_demo_sell_receipt_current($row,$sellEvidence,(int)floor(microtime(true)*1000))||($entryRecheck!==null&&!$entryRecheck())))||
                 ($buy&&(int)(RiskControl($db,'paper_entries')['status']??0)!==1)||
                 ($buy&&(!acts_demo_account_observation_fresh($started,hrtime(true))||($entryRecheck!==null&&!$entryRecheck())||

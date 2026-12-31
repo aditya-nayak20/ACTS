@@ -2,12 +2,13 @@
 declare(strict_types=1);
 require_once __DIR__.'/demo_capability_receipt.php';
 require_once __DIR__.'/demo_pnl.php';
+require_once __DIR__.'/demo_order_provenance.php';
 
 // Snapshot-only advisory evidence. The current credential is NOT decrypted:
 // bind a latest successful exact-plan capability receipt to current profile
 // metadata/seal, then independently reconstruct its owner/account history.
-// Orders presently store key digest, NOT immutable creation mode/revision;
-// a same-key re-enable can NOT prove earlier orders occurred in that revision.
+// Only future journals bind creation mode/revision. A same-key re-enable
+// can NOT prove earlier orders occurred in that revision.
 function acts_live_demo_account_evidence($db,array $session,string $provider,array $plans):?array
 {
     $owner=$session['acts_user_id']??0;$env=getenv('ACTS_ENV');
@@ -15,7 +16,7 @@ function acts_live_demo_account_evidence($db,array $session,string $provider,arr
         !acts_can($db,$session,'risk.control')){return null;}
     $deny=static fn(string $s):array=>['state'=>$s,'receipt_mode'=>null,'receipt_observed_ms'=>null,
         'account_history_matched'=>false,'current_key_pnl_records_match'=>false,'current_key_disposal_present'=>false,
-        'current_revision_order_provenance_verified'=>false,'actual_local_receipt_matched'=>false,
+        'current_revision_order_provenance_verified'=>false,'order_creation_scope_counts'=>[],'actual_local_receipt_matched'=>false,
         'actual_current_remote_balance_verified'=>false,'checked_orders'=>0,'groups'=>[],
         'external_requests'=>0,'execution_allowed'=>false,'live'=>false];
     if(!$plans||count($plans)>12||!array_is_list($plans)||!in_array($env,['local','test'],true)||acts_api_source()!=='database'){
@@ -59,7 +60,14 @@ function acts_live_demo_account_evidence($db,array $session,string $provider,arr
         }
         $history=acts_demo_wallet_history($db,$owner,$provider,$digest,$baseline,true,null,true);
         if($history['state']!=='EXPECTED_BALANCES_VERIFIED'){return $deny('CURRENT_ACCOUNT_HISTORY_CHANGED');}
-        $pairs=[];foreach($history['position_rows'] as $r){$pairs[$r['symbol']][]=$r;}
+        $pairs=[];$creationCounts=[];$allCurrent=$history['position_rows']!==[]&&$mode==='LOCAL_READ_ONLY';
+        foreach($history['position_rows'] as $r){
+            $pairs[$r['symbol']][]=$r;
+            $classification=acts_demo_order_creation_scope_classify($r,$profile,$baseline['evidence_sha256'],$mode);
+            $creationCounts[$classification]=($creationCounts[$classification]??0)+1;
+            if($classification!=='CURRENT_LOCAL_JOURNAL_ONLY'){$allCurrent=false;}
+        }
+        ksort($creationCounts,SORT_STRING);
         $groups=[];$allMatched=$pairs!==[];$disposal=false;
         foreach($pairs as $symbol=>$orders){
             // Cross-symbol base fees and duplicate execution IDs cannot be
@@ -80,6 +88,7 @@ function acts_live_demo_account_evidence($db,array $session,string $provider,arr
         $result=$deny($mode==='TEST_FIXTURE_ONLY'?'FIXTURE_ACCOUNT_HISTORY_MATCHED_NOT_LOCAL':'LOCAL_RECEIPT_HISTORY_MATCHED_NOT_CURRENT_BALANCE');
         return array_replace($result,['receipt_mode'=>$mode,'receipt_observed_ms'=>$latestAt,'account_history_matched'=>true,
             'current_key_pnl_records_match'=>$allMatched,'current_key_disposal_present'=>$allMatched&&$disposal,
+            'current_revision_order_provenance_verified'=>$allCurrent,'order_creation_scope_counts'=>$creationCounts,
             'actual_local_receipt_matched'=>$mode==='LOCAL_READ_ONLY','checked_orders'=>$history['checked_orders'],'groups'=>$groups]);
     }catch(Throwable $e){return $deny('CURRENT_ACCOUNT_EVIDENCE_REVIEW_REQUIRED');}
 }

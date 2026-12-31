@@ -117,10 +117,11 @@ function acts_demo_protection_fixture_execute($db,array $session,string $provide
                 acts_demo_exit_observation_verify(DemoExitObservation($db,$owner,(int)$obs['id']),$owner,$provider,$symbol,$digest,$now,true)===$v&&
                 ($trailing===null||acts_demo_trailing_head_still_matches($db,$owner,$provider,$symbol,$digest,$x['buy_order_id'],$trailing));
         };
-        if(!$recheck()||$pending()!==0||!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,null,$sell)){
+        $creation=acts_demo_order_creation_scope($db,$owner,$provider,$digest,$intent,$base,$keys,true,'PROTECTIVE_FIXTURE');
+        if(!$recheck()||$pending()!==0||$creation===null||!DemoExchangeOrderNew($db,$owner,$provider,$digest,$intent,null,$sell,null,$creation)){
             return $deny('FIXTURE_JOURNAL_REVIEW_REQUIRED',$client);}
         $order=DemoExchangeOrder($db,$owner,$provider,$client);
-        if($order===null||$order['state']!=='UNKNOWN'||!acts_demo_sell_receipt_current($order,$sell,(int)floor(microtime(true)*1000))){
+        if($order===null||($order['creation_scope_sha256']??null)!==$creation['sha']||acts_demo_order_creation_scope_verify($order)===null||$order['state']!=='UNKNOWN'||!acts_demo_sell_receipt_current($order,$sell,(int)floor(microtime(true)*1000))){
             return $deny('FIXTURE_JOURNAL_REVIEW_REQUIRED',$client);}
         // Journal + one-time immutable consent/observation link commit
         // atomically BEFORE fixture transport. Crash -> UNKNOWN, no retry.
