@@ -12,6 +12,7 @@ require_once __DIR__.'/../private/services/demo_protection_control.php';
 require_once __DIR__.'/../private/services/demo_protection_consumption.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php';
+require_once __DIR__.'/../private/services/demo_protection_fixture_monitor.php';
 require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
@@ -952,6 +953,93 @@ try {
             !DemoFixtureJobUpdate($db,$job,[])&&!DemoFixtureJobStat($db,$job,0),'Closed scheduler job retried.');
         putenv('ACTS_ENABLE_DEMO_ORDERS=1');
     }
+    // Bounded monitor runs on the actual remaining partial FIFO fixture
+    // position, after previous scheduled order/fill lifecycle completed.
+    foreach(['binance_testnet','bybit_demo'] as $provider){
+        $owner=$admin['acts_user_id'];$walletMode=$provider==='binance_testnet'?'partial_trailing_high':'partial_trailing';
+        $before=count($exitCalls);$orders=count(DemoExchangeOrders($db,$owner,$provider));
+        demo_expect(acts_demo_fixture_monitor_tick($db,$admin,$exitFixture)['monitors']===[]&&
+            acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,3,1,0,'')['state']==='DISABLED_OR_CONFIRMATION_REQUIRED'&&
+            acts_demo_fixture_monitor_start($db,$otherAdmin,$provider,'BTCUSDT',1,5,3,1,0,'MONITOR PROTECTIVE FIXTURE ONLY')['state']==='PROFILE_OR_OWNER_REVIEW_REQUIRED'&&
+            count($exitCalls)===$before,'Default OFF/foreign monitor contacted fixture.');
+        $plan=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,3,1,0,'MONITOR PROTECTIVE FIXTURE ONLY');
+        demo_expect($plan['state']==='MONITOR_SAVED','Monitor plan failed: '.$plan['state']);$mid=$plan['monitor_id'];
+        $m=DemoFixtureMonitor($db,$owner,$mid);$mb=acts_demo_fixture_monitor_body($m,$owner);
+        demo_expect(acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,3,1,0,'MONITOR PROTECTIVE FIXTURE ONLY')['state']==='MONITOR_ALREADY_ACTIVE'&&
+            acts_demo_fixture_monitor_one($db,$otherAdmin,$mid,$exitFixture)['state']==='MONITOR_NOT_FOUND','Duplicate or foreign monitor.');
+        $lock='acts_demo_'.substr(hash('sha256','acts_test:'.$provider),0,40);
+        demo_expect((int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT GET_LOCK(?,0)',[$lock]))[0]===1,'Monitor lock failed.');
+        $otherDb=acts_app_db();
+        try{demo_expect(acts_demo_fixture_monitor_one($otherDb,$admin,$mid,$exitFixture)['state']==='BUSY','Concurrent monitor bypassed provider lock.');}
+        finally{mysqli_close($otherDb);mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]);}
+        $exitMode='hold';usleep(3000);
+        $first=acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture);
+        demo_expect($first['state']==='TRAILING_THRESHOLD'&&!$first['coverage_gap']&&!$first['closed']&&
+            acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture)['state']==='NOT_DUE','Monitor first sample or cadence failed: '.$first['state']);
+        $buy=acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['lots'][0]['buy_order_id'];
+        $head=DemoTrailingHead($db,$buy);$exitMode='book_unavailable';usleep(1100000);
+        $gap=acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture);
+        demo_expect($gap['state']==='BOOK_REVIEW_REQUIRED'&&$gap['coverage_gap']&&DemoTrailingHead($db,$buy)===$head,
+            'Missing observation inferred a sampled peak.');
+        $firstEvent=DemoFixtureMonitorEvent($db,$owner,$mid,1);
+        mysqli_execute_query($db,'UPDATE app_demo_fixture_monitor_event SET evidence_body=? WHERE id=?',['{}',$firstEvent['id']]);
+        demo_expect(acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture)['state']==='MONITOR_EVIDENCE_REVIEW_REQUIRED','Tampered monitor event accepted.');
+        mysqli_execute_query($db,'UPDATE app_demo_fixture_monitor_event SET evidence_body=? WHERE id=?',[$firstEvent['evidence_body'],$firstEvent['id']]);
+        $exitMode='hold';usleep(1100000);
+        $last=acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture);$mc=acts_demo_fixture_monitor_chain($db,$m,$mb);
+        demo_expect($last['state']==='TRAILING_THRESHOLD'&&$last['coverage_gap']&&$last['closed']&&$mc['cycles']===3&&$mc['terminal']&&
+            DemoTrailingHead($db,$buy)['peak_price_units']===$head['peak_price_units']&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+            'Monitor gap continuity/finite budget or no-order guarantee failed.');
+        $crash=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,2,1,0,'MONITOR PROTECTIVE FIXTURE ONLY');
+        $cm=DemoFixtureMonitor($db,$owner,$crash['monitor_id']);$cp=acts_demo_fixture_monitor_body($cm,$owner);
+        $cc=acts_demo_fixture_monitor_chain($db,$cm,$cp);$before=count($exitCalls);
+        demo_expect(acts_demo_fixture_monitor_append($db,$cm,$cp,$cc,'START',['due_ms'=>$cc['due_ms'],'late'=>false])&&
+            acts_demo_fixture_monitor_one($db,$admin,(int)$cm['id'],$exitFixture)['state']==='INTERRUPTED_REVIEW_REQUIRED'&&count($exitCalls)===$before,
+            'Interrupted monitor START was retried.');
+        putenv('ACTS_ENV=local');
+        try{demo_expect(acts_demo_fixture_monitor_tick($db,$admin,$exitFixture)['state']==='FIXTURE_ONLY_DISABLED'&&count($exitCalls)===$before,'Local monitor transport not isolated.');}
+        finally{putenv('ACTS_ENV=test');}
+        // Grant permits one fixture queue only. A gap suppresses that grant
+        // for remainder of its finite plan, even with later fresh trigger.
+        $grant='MONITOR AND QUEUE ONE PROTECTIVE FIXTURE';
+        $latePlan=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,1,1,1,0,$grant);
+        demo_expect($latePlan['state']==='MONITOR_SAVED','Late sample plan setup failed.');
+        $exitMode='hold';usleep(1200000);
+        $late=acts_demo_fixture_monitor_one($db,$admin,$latePlan['monitor_id'],$exitFixture);
+        demo_expect($late['closed']&&$late['coverage_gap']&&$late['job_id']===null,'Late cadence silently authorized queue.');
+        $plan=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,2,1,0,$grant);
+        demo_expect($plan['state']==='MONITOR_SAVED','Bounded queue grant failed: '.$plan['state']);
+        $mid=$plan['monitor_id'];$exitMode='book_unavailable';
+        demo_expect(acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture)['coverage_gap'],'Queue plan did not retain missing-source gap.');
+        $exitMode='hold';usleep(1100000);
+        $gap2=acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture);
+        demo_expect($gap2['closed']&&$gap2['coverage_gap']&&$gap2['job_id']===null&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+            'Later fresh sample silently restored gap-restricted queue authorization.');
+        // A profile generation change stops plan before transport; new
+        // explicit consent is required, even for identical credentials.
+        $plan=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,2,1,0,$grant);
+        demo_expect($plan['state']==='MONITOR_SAVED','Rotation monitor plan failed.');
+        $mid=$plan['monitor_id'];$before=count($exitCalls);
+        demo_expect(acts_api_profile_change($db,$admin,$provider,'disable')&&acts_api_profile_change($db,$admin,$provider,'enable')&&
+            acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture)['state']==='PROFILE_OR_CONTROL_CHANGED'&&count($exitCalls)===$before,
+            'Rotated monitor grant reused or called transport.');
+        demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON'&&
+            acts_demo_execution_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION EXECUTION PREPARATION')['state']==='EXECUTION_PREPARATION_ON',
+            'New profile generation controls failed.');
+        $plan=acts_demo_fixture_monitor_start($db,$admin,$provider,'BTCUSDT',1,5,2,1,0,$grant);
+        demo_expect($plan['state']==='MONITOR_SAVED','Fresh monitor grant failed.');
+        $mid=$plan['monitor_id'];$exitMode='hold';usleep(3000);$queued=acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture);
+        demo_expect($queued['state']==='QUEUED'&&$queued['closed']&&$queued['job_id']!==null&&!$queued['coverage_gap']&&
+            count(DemoExchangeOrders($db,$owner,$provider))===$orders,'Monitor could not create one new consumed fixture queue: '.$queued['state']);
+        $j=DemoFixtureJob($db,$owner,$queued['job_id']);$mr=DemoFixtureMonitorEvent($db,$owner,$mid,2);
+        $me=json_decode($mr['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        demo_expect($j!==null&&$me['result']['job_sha256']===$j['evidence_sha256']&&count($me['result']['observations'])===2&&
+            acts_demo_fixture_monitor_one($db,$admin,$mid,$exitFixture)['state']==='MONITOR_CLOSED'&&
+            !DemoFixtureMonitorUpdate($db,$mid,[])&&!DemoFixtureMonitorEventUpdate($db,(int)$mr['id'],[]),'Monitor queue durable evidence/one-shot failure.');
+        // No execution of this new queued fixture: monitor is only a
+        // preparation layer; existing one-shot scheduler handles execution.
+    }
+    echo "PASS: bounded persistent fixture monitoring, dynamic cadence, explicit default OFF, owner/provider lock, missing data gap no inferred peak, gap blocks one-shot queue, profile generation stop, fresh two-observation consumed queue with no order.\n";
     echo "PASS: explicit trailing reservation, current head only, same fixed/trajectory claim, fresh consumption and atomic fixture journal with trail evidence; fixed SL priority, tampered head and changed trigger blocked.\n";
     echo "PASS: future-only frozen dynamic trailing rule, actual sampled peak rise/fall, stale/tamper/foreign/replay, checkpoint integrity, same-key rotation and partial FIFO continuity; preview only.\n";
     echo "PASS: durable fixture schedule default OFF, dynamic due/poll/cancel settings, owner/lock/replay/crash-before-journal/tamper refusal, one submit+one cancel, unknown status-only and reconciled terminal recovery.\n";

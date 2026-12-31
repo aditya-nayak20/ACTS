@@ -344,3 +344,17 @@ atomically before its fixture callback. Fixed v1 paths and independent
 status/cancel remain unchanged. Actual runtime order execution still not
 authorized; continuous sampling/longer continuity and actual provider
 access/local scheduler/pilot remain pending. No Live activation.
+
+Finite protective fixture monitor (086–087): explicit owner/profile-bound
+test-only monitor plan, dynamic interval/lag/cycle budget/poll/cancel,
+default no plan. Provider-lock, immutable START/RESULT/STOP chain records
+source observation and sampled peak evidence, finite cycle count, no
+catch-up or inferred peak during source/cadence gaps. A separate explicit
+fixture-only grant can prepare/queue at most ONE newly verified unchanged-
+lot claim, with two fresh observations and existing reservation/consumption
+controls, never submit from monitor itself; any observed gap prevents
+queueing for the rest of that plan. Profile/control generation change
+stops before reading. Interrupted START ends in review rather than retry.
+Existing fixture scheduler handles pending recovery (no real transport).
+Actual local/provider access, operator authorization, real demo pilot,
+unbounded/continuous sampling and live readiness remain pending.
