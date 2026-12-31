@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../services/paper_decision_evidence.php';
 
 function AutoPaperEvent($db,int $owner,int $id): ?array
 {
@@ -27,14 +28,17 @@ function AutoPaperEvents($db,array $f): array
 
 function AutoPaperEventNew($db,array $f): bool
 {
+    // Evidence is optional for older/direct callers. Never reconstruct it
+    // from current rows or weaken an existing settlement if capture fails.
+    try{$e=acts_paper_decision_receipt($f);}catch(Throwable $ignored){$e=null;}
     // Append-only: replays leave the first record and its timestamp untouched.
     mysqli_execute_query($db,"INSERT INTO app_auto_paper_event
         (user,status,created,created_at,modified,modified_at,`by`,plan_id,strategy_id,pair,bucket_kind,bucket_ms,
-         outcome,reason,side,fill_id)
-        VALUES (?,4,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),0,?,?,?,?,?,?,?,?,?)
+         outcome,reason,side,fill_id,decision_body,decision_sha256)
+        VALUES (?,4,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),0,?,?,?,?,?,?,?,?,?,?,?)
         ON DUPLICATE KEY UPDATE id=id",
         [$f['owner'],$f['plan'],$f['strategy'],$f['pair'],$f['kind'],$f['bucket'],
-            $f['outcome'],$f['reason'],$f['side']??null,$f['fill']??null]);
+            $f['outcome'],$f['reason'],$f['side']??null,$f['fill']??null,$e['body']??null,$e['sha']??null]);
     return mysqli_affected_rows($db)===1;
 }
 

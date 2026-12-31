@@ -8,6 +8,7 @@ require __DIR__ . '/../private/services/auto_paper_dry_run.php';
 require __DIR__ . '/../private/services/auto_paper_batch.php';
 require __DIR__ . '/../private/services/paper_cycle.php';
 require_once __DIR__ . '/../private/services/market_worker.php';
+require_once __DIR__ . '/../private/services/paper_decision_report.php';
 
 function verify_auto(bool $ok,string $message): void
 {
@@ -74,6 +75,11 @@ verify_auto(acts_auto_paper_tick($db,$id,$buy,$now)['reason']==='AUTO_FEED_UNVER
 verify_auto(acts_auto_paper_tick($db,$id,$stale,$now)['reason']==='MARKET_UNVERIFIED' &&
     acts_auto_paper_tick($db,$id,$gap,$now)['reason']==='MARKET_UNVERIFIED' &&
     PricedWallet($db,$a,$pair)===null,'Stale or gapped data created a fill.');
+// Distinct later check bucket preserves the gap evidence; the same-bucket
+// stale+gap replay intentionally retains the first reason record.
+$gapNext=$quote($now+60000,['41000.00','39000.00','40000.00'],60000);
+verify_auto(acts_auto_paper_tick($db,$id,$gapNext,$now+60000)['reason']==='MARKET_UNVERIFIED','Gap-specific later decision missing.');
+
 $beforeDry=[AutoPaperPlans($db,['owner'=>$a]),AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a])];
 $ready=acts_auto_paper_dry_run($db,$now);
 $staleDry=acts_auto_paper_dry_run($db,$now+181000);
@@ -140,7 +146,7 @@ $events=AutoPaperEvents($db,['owner'=>$a]);
 $fills=array_values(array_filter($events,static fn(array $e):bool=>$e['outcome']==='fill'));
 $reasons=array_count_values(array_column($events,'reason'));
 verify_auto(count($fills)===3 && count(array_unique(array_column($fills,'fill_id')))===3 &&
-    ($reasons['MARKET_UNVERIFIED']??0)===1 && ($reasons['PAPER_PAUSED']??0)===1 &&
+    ($reasons['MARKET_UNVERIFIED']??0)===2 && ($reasons['PAPER_PAUSED']??0)===1 &&
     ($reasons['NO_DEMO_SIGNAL']??0)===1 && ($reasons['STRATEGY_UNAPPROVED_OR_DISABLED']??0)===1 &&
     ($reasons['AUTO_SIGNAL_PRICE_CHANGED']??0)===1,'Decision history duplicated, lost an event, or showed the wrong outcome.');
 foreach ($fills as $event) {
@@ -152,6 +158,41 @@ foreach ($fills as $event) {
 }
 verify_auto(AutoPaperEvents($db,['owner'=>$b])===[] && AutoPaperEvents($db,['owner'=>$admin])===[] &&
     AutoPaperEvent($db,$b,(int)$fills[0]['id'])===null,'Decision history leaked across accounts.');
+$beforeEvidence=[AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a]),AutoPaperPlans($db,['owner'=>$a])];
+$report=acts_paper_decision_report($db,$sa);
+verify_auto($report!==null&&!$report['live']&&!$report['execution_allowed']&&$report['external_requests']===0&&
+    $beforeEvidence===[AutoPaperEvents($db,['owner'=>$a]),PricedFills($db,['owner'=>$a]),AutoPaperPlans($db,['owner'=>$a])],
+    'Decision report modified simulated orders or plans.');
+$checks=array_column($report['events'],'data_check');$byReason=[];
+foreach($report['events'] as $e){$byReason[$e['reason']][]=$e;}
+verify_auto(in_array('STALE_CLOSED_CANDLE',$checks,true)&&in_array('GAPPED_CLOSED_CANDLES',$checks,true)&&
+    $byReason['NO_DEMO_SIGNAL'][0]['data_check']==='THREE_FRESH_CONTIGUOUS_CLOSES'&&
+    $byReason['NO_DEMO_SIGNAL'][0]['decision_context']['signal_evaluated']&&$byReason['NO_DEMO_SIGNAL'][0]['decision_context']['signal_side']===null&&
+    $byReason['NO_DEMO_SIGNAL'][0]['verified_simulated_fill']===null&&$byReason['PAPER_PAUSED'][0]['decision_context']['market']===null,
+    'Exact data/gap/no-signal/pause facts not displayed.');
+foreach($report['events'] as $e){
+    if($e['outcome']==='fill'){
+        verify_auto($e['evidence_state']==='SAVED_DECISION_EVIDENCE'&&$e['fill_state']==='VERIFIED_SIMULATED_FILL_LINK'&&
+            $e['decision_context']['mode']==='TEST_FIXTURE_ONLY'&&$e['decision_context']['settlement']['checks']==='PAPER_CHECKS_PASSED'&&
+            $e['verified_simulated_fill']!==null,'Exact committed fill evidence missing: '.json_encode($e));
+    }
+}
+verify_auto(count($byReason['ALREADY_SIMULATED']??[])===2&&
+    $byReason['ALREADY_SIMULATED'][0]['fill_state']==='EXISTING_SIMULATED_FILL_NO_NEW_ORDER'&&
+    $byReason['ALREADY_SIMULATED'][0]['outcome']==='no_trade'&&
+    acts_paper_decision_report($db,$sb,(int)$fills[0]['id'])===null&&acts_paper_decision_report($db,$sc,(int)$fills[0]['id'])===null,
+    'Replay evidence was treated as a new fill or leaked to foreign owner.');
+$event=(int)$fills[0]['id'];$row=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT decision_body,fill_id FROM app_auto_paper_event WHERE id=? AND user=?',[$event,$a]));
+mysqli_execute_query($db,'UPDATE app_auto_paper_event SET decision_body=? WHERE id=?',['{}',$event]);
+try{$bad=acts_paper_decision_report($db,$sa,$event)['events'][0];
+    verify_auto($bad['evidence_state']==='DECISION_EVIDENCE_REVIEW_REQUIRED'&&$bad['verified_simulated_fill']===null,'Tampered event displayed a fill.');}
+finally{mysqli_execute_query($db,'UPDATE app_auto_paper_event SET decision_body=? WHERE id=?',[$row['decision_body'],$event]);}
+verify_auto(AutoPaperEventNew($db,['owner'=>$a,'plan'=>$id,'strategy'=>$inr,'pair'=>$pair,'kind'=>'check','bucket'=>$now+240000,
+    'outcome'=>'no_trade','reason'=>'LEGACY_FIXTURE_REVIEW']),'Legacy decision fixture failed.');
+$legacy=acts_paper_decision_report($db,$sa)['events'][0];
+verify_auto($legacy['evidence_state']==='LEGACY_INPUTS_NOT_RECORDED'&&$legacy['decision_context']===null&&$legacy['verified_simulated_fill']===null,
+    'Legacy decision invented current strategy/candle evidence.');
+echo "PASS: owner-only saved trader decision evidence stale/gapped/no-signal/pause, exact simulated fill and replay link, tampered/legacy no invented evidence.\n";
 $interrupted=PaperCycleRunNew($db,['mode'=>'paper']);
 verify_auto($interrupted>0 && RiskControlStat($db,1,$admin,0),'Recovery fixture failed.');
 $history=AutoPaperEvents($db,['owner'=>$a]);

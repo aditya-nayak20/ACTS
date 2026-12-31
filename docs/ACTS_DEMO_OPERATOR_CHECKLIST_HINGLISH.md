@@ -186,3 +186,21 @@ checks). Source evidence is DB-structural, not cryptographic attestation
 against a privileged DB administrator altering all records. No new order
 permission or live access. CI also checks an isolated local-named DB copy
 with curl_exec disabled, never the user's local database or actual API.
+
+### Rule-based trader paper decision visibility (093)
+
+My paper plans se **Detailed saved trader decision evidence** page open.
+Har owner ke latest 50 saved events: exact saved strategy version/rule and
+min movement, decision time three normalized candle closes (1m) with
+IST-first/UTC labels, actual feed/data check (stale, gap, incomplete),
+rule signal, fixed protective override, selected side, NO TRADE reason.
+Successful new simulated fills only link if exact owner/plan/strategy/
+pair/candle/idempotency identity and settlement fields match. A replay
+records one NO TRADE per candle/reason with an existing fill link, never
+a new fill. Successful locked settlement stores actually used risk
+settings, order cap and drawdown gate state. Failed risk decisions show
+saved reason only, not guessed values. Same check-bucket reason retains
+first event; later repeated input not retrofitted. Legacy records before
+093 show explicit missing inputs; corrupt proof shows review required.
+No AI, rule mutation, data recapture, network, order execution or new
+authorization; source fixture label never actual local proof.

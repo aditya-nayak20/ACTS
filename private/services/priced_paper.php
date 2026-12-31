@@ -322,8 +322,17 @@ function acts_priced_paper_trade($db,array $session,int $strategy,string $pair,i
             throw new RuntimeException('Priced order state mismatch.');
         }
         if ($auto!==null) {
+            $decision=$auto['decision']??null;
+            if(is_array($decision)){
+                // Exact successful settlement evidence under existing locks;
+                // failed settlement reasons are recorded without invented
+                // risk inputs. This snapshot has no execution authority.
+                $decision['settlement']=['checks'=>'PAPER_CHECKS_PASSED','close_micros'=>$close,'observed_ms'=>$market['fetched_at_ms'],
+                    'notional_minor'=>$amount,'fee_minor'=>$fee,'order_limit'=>$cfg['paper_max_notional'],
+                    'risk_rules'=>$rules,'drawdown_buy_gate_active'=>$buy?$drawdownActive:null];
+            }
             if (!AutoPaperEventNew($db,['owner'=>$owner,'plan'=>$autoId,'strategy'=>$strategy,'pair'=>$pair,
-                'kind'=>'candle','bucket'=>$auto['candle'],'outcome'=>'fill','reason'=>$fillReason,'side'=>$side,'fill'=>$id])) {
+                'kind'=>'candle','bucket'=>$auto['candle'],'outcome'=>'fill','reason'=>$fillReason,'side'=>$side,'fill'=>$id,'evidence'=>$decision])) {
                 throw new RuntimeException('Automatic fill audit mismatch.');
             }
         }

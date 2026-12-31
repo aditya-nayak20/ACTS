@@ -89,13 +89,14 @@ $reasonText=[
 <?php endforeach; ?>
 <section id="decision-history">
 <h2>Decision history</h2>
+<p><a href="paper-decision-evidence.php">Detailed saved trader decision evidence (read only)</a></p>
 <p>Recent automatic checks for your plans. A repeated check does not duplicate the record.</p>
 <?php if (!$events): ?><p>No decisions recorded yet.</p><?php endif; ?>
 <?php foreach ($events as $e): ?>
 <article>
 <p><strong><?=acts_auto_html(['fill'=>'Demo fill','no_signal'=>'No signal','no_trade'=>'No trade'][$e['outcome']]??'Unknown')?></strong>
 · Plan #<?=(int)$e['plan_id']?> · <?=acts_auto_html($e['pair'])?></p>
-<p><?=acts_auto_html($reasonText[$e['reason']]??$e['reason'])?>
+<p><a href="paper-decision-evidence.php?event=<?=(int)$e['id']?>">View evidence</a> · <?=acts_auto_html($reasonText[$e['reason']]??$e['reason'])?>
 <?php if ($e['side']!==null): ?> · <?=acts_auto_html(strtoupper($e['side']))?><?php endif; ?>
 <?php if ($e['fill_id']!==null): ?> · Fill #<?=(int)$e['fill_id']?><?php endif; ?>
 · <?=acts_auto_html($e['created'])?> UTC</p>

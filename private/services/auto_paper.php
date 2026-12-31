@@ -73,15 +73,17 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         $owner=(int)$plan['user']; $strategy=(int)$plan['strategy_id']; $session=['acts_user_id'=>$owner];
         $checkedAt=$fixtureNow ?? (int)floor(microtime(true)*1000);
         $pair=$plan['pair'];
-        $log=static function(array $out,?int $candle=null,?string $side=null) use ($db,$id,$owner,$strategy,$pair,$checkedAt): array {
+        $decision=['mode'=>getenv('ACTS_ENV')==='test'?'TEST_FIXTURE_ONLY':'LOCAL_PAPER','checked_at_ms'=>$checkedAt,
+            'feed_check'=>'NOT_CHECKED','market'=>null,'setup'=>null,'signal_evaluated'=>false,'signal_side'=>null,'exit_override'=>null];
+        $log=static function(array $out,?int $candle=null,?string $side=null) use ($db,$id,$owner,$strategy,$pair,$checkedAt,&$decision): array {
             // Successful fills already have their journal row in the settlement transaction.
             try {
-                if (!$out['filled']) {
+                if (!$out['filled']||$out['reason']==='ALREADY_SIMULATED') {
                     AutoPaperEventNew($db,['owner'=>$owner,'plan'=>$id,'strategy'=>$strategy,'pair'=>$pair,
                         'kind'=>$candle===null ? 'check' : 'candle',
                         'bucket'=>$candle??intdiv($checkedAt,60000)*60000,
                         'outcome'=>$out['reason']==='NO_DEMO_SIGNAL' ? 'no_signal' : 'no_trade',
-                        'reason'=>$out['reason'],'side'=>$side]);
+                        'reason'=>$out['reason'],'side'=>$side,'evidence'=>$decision]);
                 }
                 AutoPaperPlanUpdate($db,['id'=>$id,'owner'=>$owner,'strategy'=>$strategy,'reason'=>$out['reason'],'candle'=>$candle]);
             } catch (Throwable $e) {
@@ -93,10 +95,15 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         if (!acts_can($db,$session,'strategy.enable')) { return $log($deny('AUTO_NOT_AUTHORIZED')); }
         if ((int)(RiskControl($db,'paper_entries')['status']??0)!==1) { return $log($deny('PAPER_PAUSED')); }
         $feedBlock=acts_auto_feed_reason($db,$pair,$checkedAt);
+        $decision['feed_check']=$feedBlock??'PASSED';
         if ($feedBlock!==null) { return $log($deny($feedBlock)); }
         try { $market=acts_market_candles($plan['pair'],'1m',3,$fixture,$fixtureNow); }
         catch (Throwable $e) { return $log($deny('MARKET_UNAVAILABLE')); }
+        $decision['market']=acts_paper_decision_market($market);
         $version=Strategy($db,$strategy);
+        if($version!==null){$decision['setup']=['id'=>(int)$version['id'],'version'=>(int)$version['version'],'title'=>$version['title'],
+            'status'=>(int)$version['status'],'auto_paper_allowed'=>(int)$version['auto_paper_allowed'],
+            'signal_rule'=>$version['signal_rule'],'signal_min_move_bps'=>(int)$version['signal_min_move_bps']];}
         if ($version===null || (int)$version['status']!==11 || (int)$version['auto_paper_allowed']!==1) {
             return $log($deny('STRATEGY_UNAPPROVED_OR_DISABLED'));
         }
@@ -104,12 +111,14 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
         if ($rule===null) { return $log($deny('AUTO_RULE_UNVERIFIED')); }
         $signal=acts_auto_paper_signal($market,$rule);
         if ($signal===null) { return $log($deny('MARKET_UNVERIFIED')); }
+        $decision['signal_evaluated']=true;$decision['signal_side']=$signal['side'];
         $exit=null;
         if ((int)$plan['exit_enabled']===1) {
             $candidate=acts_auto_exit_candidate($db,$owner,$pair,$signal['close']);
             if ($candidate==='REVIEW_REQUIRED') { return $log($deny('AUTO_EXIT_POSITION_UNVERIFIED'),$signal['candle']); }
             if (in_array($candidate,['STOP_LOSS_THRESHOLD','TAKE_PROFIT_THRESHOLD'],true)) { $exit=$candidate; }
         }
+        $decision['exit_override']=$exit;
         $side=$exit===null?$signal['side']:'sell';
         if ($side===null) { return $log($deny('NO_DEMO_SIGNAL'),$signal['candle']); }
         $key=substr(hash('sha256','acts:paper:auto:'.$id.':'.$signal['candle']),0,32);
@@ -125,7 +134,7 @@ function acts_auto_paper_tick($db,int $id,?callable $fixture=null,?int $fixtureN
             } catch(Throwable $e) { /* Actual settlement independently fails closed. */ }
         }
         $out=acts_priced_paper_trade($db,$session,$strategy,$plan['pair'],1,$key,$side,
-            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit,'rule'=>$rule]);
+            $fixture,$fixtureNow,auto:['id'=>$id,'candle'=>$signal['candle'],'close'=>$signal['close'],'exit'=>$exit,'rule'=>$rule,'decision'=>$decision]);
         return $log($out,$signal['candle'],$side);
     } finally {
         try { mysqli_execute_query($db,'SELECT RELEASE_LOCK(?)',[$lock]); }
