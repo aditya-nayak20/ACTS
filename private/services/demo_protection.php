@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/demo_wallet_reconciliation.php';
 require_once __DIR__.'/paper_risk_rules.php';
+require_once __DIR__.'/demo_trailing_rule.php';
 
 // Record validated current DB settings at new BUY admission, not at a later fill.
 // No retrofit to earlier buys; never read current risk values for old position lots.
@@ -14,11 +15,16 @@ function acts_demo_protection_snapshot($db,int $owner,string $provider,string $d
     $source=PaperRiskRule($db,$owner,'USDT')??PaperRiskRule($db,0,'USDT');
     if($current===null||$current!==$rules||$source===null||(int)$source['status']!==1||
         acts_paper_rule_validate($source,'USDT')!==$rules){return null;}
-    $body=json_encode(['version'=>'demo_buy_protection_v1','owner'=>$owner,'provider'=>$provider,'key_digest'=>$digest,'quote'=>'USDT',
+    $trailing=acts_demo_trailing_rule_chain($db,$owner,$provider,$intent['symbol']);
+    if($trailing===null){return null;}
+    $frozen=$trailing['latest'];
+    // v1 remains unchanged when no explicit future rule was recorded. An
+    // explicit OFF rule also remains frozen in v2, never auto-upgrades.
+    $body=json_encode(['version'=>$frozen===null?'demo_buy_protection_v1':'demo_buy_protection_v2','owner'=>$owner,'provider'=>$provider,'key_digest'=>$digest,'quote'=>'USDT',
         'symbol'=>$intent['symbol'],'client_id'=>$intent['client_id'],'quantity'=>$intent['quantity'],'limit_price'=>$intent['limit_price'],
         'instrument_id'=>(int)$instrument['id'],'instrument_sha256'=>$instrument['evidence_sha256'],
         'risk_source_id'=>(int)$source['id'],'risk_source_owner'=>(int)$source['user'],'risk_source_modified_at'=>(int)$source['modified_at'],
-        'rules'=>$rules],JSON_THROW_ON_ERROR);
+        'rules'=>$rules]+($frozen===null?[]:['trailing'=>$frozen]),JSON_THROW_ON_ERROR);
     return ['body'=>$body,'sha'=>hash('sha256',$body)];
 }
 function acts_demo_protection_rule(array $row):?array
@@ -26,7 +32,7 @@ function acts_demo_protection_rule(array $row):?array
     $body=$row['protection_rule_body']??null;$sha=$row['protection_rule_sha256']??null;
     if(!is_string($body)||strlen($body)>8192||!is_string($sha)||!hash_equals($sha,hash('sha256',$body))){return null;}
     try{$r=json_decode($body,true,16,JSON_THROW_ON_ERROR);}catch(Throwable $e){return null;}
-    if(!is_array($r)||($r['version']??null)!=='demo_buy_protection_v1'||($r['quote']??null)!=='USDT'||($row['side']??null)!=='buy'||
+    if(!is_array($r)||!in_array($r['version']??null,['demo_buy_protection_v1','demo_buy_protection_v2'],true)||($r['quote']??null)!=='USDT'||($row['side']??null)!=='buy'||
         ($r['owner']??null)!==(int)$row['user']||($r['provider']??null)!==$row['provider']||($r['key_digest']??null)!==$row['key_digest']||
         ($r['symbol']??null)!==$row['symbol']||($r['client_id']??null)!==$row['client_id']||($r['quantity']??null)!==$row['quantity']||
         ($r['limit_price']??null)!==$row['limit_price']||($r['instrument_id']??null)!==(int)$row['instrument_evidence_id']||
@@ -34,8 +40,15 @@ function acts_demo_protection_rule(array $row):?array
         !is_int($r['risk_source_id']??null)||$r['risk_source_id']<1||!in_array($r['risk_source_owner']??null,[0,(int)$row['user']],true)||
         !is_int($r['risk_source_modified_at']??null)||$r['risk_source_modified_at']<1||
         !is_array($r['rules']??null)||acts_paper_rule_validate($r['rules'],'USDT')!==$r['rules']){return null;}
+    $trailing=null;
+    if($r['version']==='demo_buy_protection_v2'){
+        $trailing=$r['trailing']??null;
+        if(!is_array($trailing)||!is_int($trailing['rule_id']??null)||$trailing['rule_id']<1||
+            !is_string($trailing['rule_sha256']??null)||!preg_match('/\A[a-f0-9]{64}\z/',$trailing['rule_sha256'])||
+            !is_int($trailing['trailing_bps']??null)||$trailing['trailing_bps']<0||$trailing['trailing_bps']>=10000){return null;}
+    }elseif(array_key_exists('trailing',$r)){return null;}
     return ['stop_loss_bps'=>$r['rules']['stop_loss_bps'],'take_profit_bps'=>$r['rules']['take_profit_bps'],
-        'risk_source_id'=>$r['risk_source_id'],'risk_source_modified_at'=>$r['risk_source_modified_at']];
+        'risk_source_id'=>$r['risk_source_id'],'risk_source_modified_at'=>$r['risk_source_modified_at']]+($trailing===null?[]:['trailing'=>$trailing]);
 }
 
 // Exact FIFO protection lots retain their own frozen rules. Partial disposal

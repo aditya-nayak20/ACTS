@@ -12,6 +12,7 @@ require_once __DIR__.'/../private/services/demo_protection_control.php';
 require_once __DIR__.'/../private/services/demo_protection_consumption.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_execute.php';
 require_once __DIR__.'/../private/services/demo_protection_fixture_scheduler.php';
+require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
 $db=acts_app_db();
 $ids=array_column(mysqli_fetch_all(mysqli_query($db,"SELECT id,email FROM app_user WHERE email IN ('a@example.invalid','c@example.invalid')"),MYSQLI_ASSOC),'id','email');
@@ -39,12 +40,16 @@ try {
     demo_expect($r['url']==='https://api-demo.bybit.com/v5/account/fee-rate?category=spot&symbol=BTCUSDT'&&$r['method']==='GET'&&$r['body']==='','Bybit signed fee route incorrect.');
     foreach (['binance_testnet','bybit_demo'] as $provider) {
         demo_expect(acts_api_profile_change($db,$admin,$provider,'save',$credentials)&&acts_api_profile_change($db,$admin,$provider,'enable'),'Demo profile failed.');
+        demo_expect(acts_demo_trailing_rule_chain($db,$admin['acts_user_id'],$provider,'BTCUSDT')['latest']===null&&
+            acts_demo_trailing_rule_save($db,$admin,$provider,'BTCUSDT',500,'')['state']==='CONFIRMATION_REQUIRED'&&
+            acts_demo_trailing_rule_save($db,$admin,$provider,'BTCUSDT',500,'SET FUTURE DEMO TRAILING RULE')['state']==='FUTURE_RULE_SAVED',
+            'Default OFF or explicit dynamic trailing rule failed.');
     }
     $walletMode='opening';$walletCalls=0;
     $walletFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$walletMode,&$walletCalls):array{
         demo_expect($action==='account','Wallet check attempted non-read request.');
         $walletCalls++;
-        $balances=$walletMode==='opening'?['USDT'=>'100']:($walletMode==='mismatch'?['USDT'=>'50.38','BTC'=>'0.000999']:['USDT'=>'50.39','BTC'=>'0.000999']);
+        $balances=$walletMode==='opening'?['USDT'=>'100']:($walletMode==='mismatch'?['USDT'=>'50.38','BTC'=>'0.000999']:($walletMode==='partial_trailing'?['USDT'=>'54.989','BTC'=>'0.000899']:['USDT'=>'50.39','BTC'=>'0.000999']));
         $coins=[];
         foreach($balances as $asset=>$v){
             $coins[]=$provider==='binance_testnet'?['asset'=>$asset,'free'=>$v,'locked'=>'0']:
@@ -241,6 +246,11 @@ try {
             acts_demo_instrument_verified(array_replace($e,['verified_free_quote_units'=>'1']),$owner,$provider,$intent['symbol'],$digest,time())===null,
             'Signed fee source, amount, currency or quote evidence binding failed.');
         $pr=acts_demo_protection_rule($row);
+        demo_expect($pr['trailing']['trailing_bps']===500,'Explicit future rule not frozen in new BUY.');
+        $v1=json_decode($row['protection_rule_body'],true,16,JSON_THROW_ON_ERROR);$v1['version']='demo_buy_protection_v1';unset($v1['trailing']);
+        $old=json_encode($v1,JSON_THROW_ON_ERROR);
+        $legacy=acts_demo_protection_rule(array_replace($row,['protection_rule_body'=>$old,'protection_rule_sha256'=>hash('sha256',$old)]));
+        demo_expect($legacy!==null&&!isset($legacy['trailing']),'Historical v1 rule silently retrofitted.');
         demo_expect($pr!==null&&$pr['stop_loss_bps']===acts_paper_rule_current($db,$owner,'USDT')['stop_loss_bps']&&
             $pr['take_profit_bps']===acts_paper_rule_current($db,$owner,'USDT')['take_profit_bps'],'BUY journal missing frozen dynamic protective rule.');
 
@@ -450,6 +460,40 @@ try {
                 'Dynamic depth/notional/tick rounded candidate invalid: '.$mode);
         }
         demo_expect(count(DemoExitObservations($db,$owner,$provider,'BTCUSDT'))===$prior+6,'Exit observation durable record count mismatch.');
+        demo_expect(acts_demo_trailing_rule_save($db,$admin,$provider,'BTCUSDT',0,'SET FUTURE DEMO TRAILING RULE')['state']==='FUTURE_RULE_SAVED'&&
+            acts_demo_trailing_rule_chain($db,$owner,$provider,'BTCUSDT')['latest']['trailing_bps']===0,'Future trailing OFF edit failed.');
+        // Current setting OFF does not rewrite an already frozen 5% lot.
+        $exitMode='hold';usleep(3000);$tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
+        demo_expect($t['state']==='TRAILING_HOLD'&&$t['sampled_peak_price']==='50000.00000000'&&$t['trailing_bps']===500&&
+            !$t['execution_allowed']&&$t['sampled_only'],'Initial actual observed price/frozen rule failed: '.$t['state']);
+        $buy=$t['buy_order_id'];$first=DemoTrailingSample($db,$buy,1);
+        $exitMode='tp';usleep(3000);$tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
+        demo_expect($t['state']==='TRAILING_HOLD'&&$t['sampled_peak_price']==='55000.00000000'&&$t['threshold_price_exact']==='52250.000000000000','Rising sampled peak failed: '.$t['state']);
+        demo_expect(acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id'])['state']==='OBSERVATION_ALREADY_USED_OR_OLD'&&
+            acts_demo_trailing_record($db,$otherAdmin,$provider,'BTCUSDT',$tr['observation_id'])['state']==='ACCOUNT_SCOPE_REVIEW_REQUIRED','Replay or foreign sample accepted.');
+        $exitMode='hold';usleep(3000);$tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $sampleBefore=DemoTrailingHead($db,$buy);
+        mysqli_execute_query($db,'UPDATE app_demo_trailing_sample SET evidence_body=? WHERE id=?',['{}',$first['id']]);
+        demo_expect(acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id'])['state']==='TRAILING_HISTORY_REVIEW_REQUIRED','Tampered historical sample accepted.');
+        mysqli_execute_query($db,'UPDATE app_demo_trailing_sample SET evidence_body=? WHERE id=?',[$first['evidence_body'],$first['id']]);
+        mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=sample_count+1 WHERE id=?',[$sampleBefore['id']]);
+        demo_expect(acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id'])['state']==='TRAILING_HISTORY_REVIEW_REQUIRED','Truncated sample chain reset peak.');
+        mysqli_execute_query($db,'UPDATE app_demo_trailing_head SET sample_count=? WHERE id=?',[$sampleBefore['sample_count'],$sampleBefore['id']]);
+        $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
+        demo_expect($t['state']==='TRAILING_THRESHOLD'&&$t['sampled_peak_price']==='55000.00000000'&&
+            $t['fixed_decision']==='HOLD_THRESHOLD_NOT_REACHED'&&count(DemoExchangeOrders($db,$owner,$provider))===$orders,
+            'Falling trailing trigger changed fixed decision or sent order: '.$t['state']);
+        $staleObs=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);$stale=DemoExitObservation($db,$owner,$staleObs['observation_id']);
+        $o=json_decode($stale['evidence_body'],true,32,JSON_THROW_ON_ERROR);
+        foreach(['account_ms','metadata_ms','fee_ms','band_ms','book_ms'] as $field){$o[$field]-=20000;}
+        $oldBody=json_encode($o,JSON_THROW_ON_ERROR);
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=?,evidence_sha256=?,observed_ms=? WHERE id=?',
+            [$oldBody,hash('sha256',$oldBody),$o['book_ms'],$stale['id']]);
+        demo_expect(acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$staleObs['observation_id'])['state']==='OBSERVATION_REVIEW_REQUIRED','Stale observation raised peak.');
+        mysqli_execute_query($db,'UPDATE app_demo_exit_observation SET evidence_body=?,evidence_sha256=?,observed_ms=? WHERE id=?',
+            [$stale['evidence_body'],$stale['evidence_sha256'],$stale['observed_ms'],$stale['id']]);
         // Explicit current-generation control is OFF by default. Neither a
         // valid observation nor any prior legacy receipt authorizes an order.
         $last=$r['observation_id'];
@@ -579,6 +623,10 @@ try {
         demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','on','ENABLE DEMO PROTECTION RESERVATIONS')['state']==='RESERVATIONS_ON'&&
             acts_demo_protection_reserve($db,$admin,$provider,'BTCUSDT',$new['observation_id'])['state']==='OBSERVATION_GENERATION_OR_CONTROL_REVIEW_REQUIRED','New consent reused old observation.');
         demo_expect(acts_demo_protection_control($db,$admin,$provider,'BTCUSDT','off')['state']==='RESERVATIONS_OFF','Fixture opt-out failed.');
+        usleep(3000);$exitMode='hold';$tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
+        demo_expect($t['state']==='TRAILING_THRESHOLD'&&$t['sampled_peak_price']==='55000.00000000'&&$t['sample_count']===4,
+            'Profile generation reset sampled peak: '.$t['state']);
         demo_expect(!DemoProtectionControlUpdate($db,(int)$ctrl['id'],[])&&!DemoProtectionControlStat($db,(int)$ctrl['id'],0)&&
             !DemoProtectionReservationUpdate($db,$reserved['reservation_id'],[])&&!DemoProtectionReservationStat($db,$reserved['reservation_id'],0),
             'Append-only control/reservation mutation allowed.');
@@ -836,6 +884,14 @@ try {
         demo_expect($terminal['state']==='TERMINAL'&&$matched['state']==='RECONCILED'&&$fill!==null&&(int)$fill['fill_count']===1&&
             $fill['filled_quantity']==='0.00010000'&&acts_demo_protection_positions($db,$admin,$provider,'BTCUSDT')['open_quantity']==='0.00089900',
             'Scheduled partial canceled fill reconciliation or oldest lot residual failed.');
+        // Actual fixture partial fill has changed lot quantity and cost;
+        // historical prefix replay must retain the same sampled peak.
+        $walletMode='partial_trailing';$exitMode='hold';usleep(3000);
+        $tr=acts_demo_exit_observe($db,$admin,$provider,'BTCUSDT',$exitFixture);
+        $t=acts_demo_trailing_record($db,$admin,$provider,'BTCUSDT',$tr['observation_id']);
+        demo_expect($t['state']==='TRAILING_THRESHOLD'&&$t['sampled_peak_price']==='55000.00000000'&&$t['sample_count']===5&&
+            !$t['execution_allowed'],'Partial FIFO disposal reset sampled peak: '.$t['state']);
+        $walletMode='normal';
         $before=count($protectiveCalls);$chain=acts_demo_fixture_job_chain($db,$jobRow);
         demo_expect($chain!==null&&$chain['submit']===1&&$chain['cancel']===1&&$chain['phase']==='RECONCILED'&&
             acts_demo_fixture_scheduler_tick($db,$admin,$transport)['jobs']===[]&&
@@ -843,6 +899,7 @@ try {
             !DemoFixtureJobUpdate($db,$job,[])&&!DemoFixtureJobStat($db,$job,0),'Closed scheduler job retried.');
         putenv('ACTS_ENABLE_DEMO_ORDERS=1');
     }
+    echo "PASS: future-only frozen dynamic trailing rule, actual sampled peak rise/fall, stale/tamper/foreign/replay, checkpoint integrity, same-key rotation and partial FIFO continuity; preview only.\n";
     echo "PASS: durable fixture schedule default OFF, dynamic due/poll/cancel settings, owner/lock/replay/crash-before-journal/tamper refusal, one submit+one cancel, unknown status-only and reconciled terminal recovery.\n";
     echo "PASS: fixture-only explicit one-attempt consent, current trigger revalidation, atomic stable journal link, timeout UNKNOWN and ACK, no retry, partial status/cancel/fill reconciliation, local transport isolation.\n";
     echo "PASS: both isolated demo gateways, profiles, signatures, virtual spot order lifecycle and no retry.\n";

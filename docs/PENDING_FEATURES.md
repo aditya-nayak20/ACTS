@@ -313,3 +313,20 @@ continues under order OFF. No local/prod scheduler or HTTP fallback. Actual
 exchange operator authorization/credentials/account access, persistent
 trailing high-water, full local schedules/pilot and Live readiness remain
 pending; no live activation.
+
+Demo sampled trailing high-water preview (083–085): explicit owner/provider/
+symbol future-only DB trailing bps, default absent/OFF; setting changes
+require entry pause and never rewrite a frozen BUY. Existing v1 snapshots
+are not retrofitted. Dedicated DB-only preview consumes a fresh verified
+v3 executable limit observation, uses exact price-based sampled peak per
+original reconciled FIFO buy lot and immutable frozen rule (fees still
+validated in existing fixed SL/TP source). Append-only source/peak samples
+and independent CAS head prove count, first/latest hashes and monotonic
+peak; historical fill prefixes replay after partial disposal, same-key
+profile revision retains previous peak. Missing anchor for already-partial
+lot requires review; stale/foreign/tamper/replay refuse. This is sampled
+price high-water only, not continuous or historical-before-first-sample
+coverage, no automatic SELL, no reservation trigger changes. Pending
+trailing trigger/reservation integration and longer continuity/pilot,
+actual demo operator authorization/provider access, local scheduler and
+Live readiness. No actual orders/network/keys/PC/live changes in tests.
