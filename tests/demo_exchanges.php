@@ -249,6 +249,15 @@ try {
             acts_demo_order_creation_scope_verify(array_replace($row,['creation_scope_body'=>'{}']))===null&&
             !str_contains($row['creation_scope_body'],$credentials['key'])&&!str_contains($row['creation_scope_body'],$credentials['secret']),
             'Immutable creation provenance missing, leaked key or accepted foreign/tampered intent.');
+        demo_expect($row['creation_transport_mode']==='TEST_FIXTURE_ONLY'&&acts_demo_fixture_journal_transport_allowed($db,$row,$fixture),
+            'Regular fixture source tag or exact test guard missing.');
+        $beforeCalls=count($calls);
+        mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET creation_scope_body=? WHERE id=?',['{}',$row['id']]);
+        try{
+            demo_expect(acts_demo_gateway($db,$admin,$provider,'status',$intent,$fixture)['state']==='FIXTURE_JOURNAL_ISOLATED'&&
+                acts_demo_gateway($db,$admin,$provider,'cancel',$intent,$fixture)['state']==='FIXTURE_JOURNAL_ISOLATED'&&count($calls)===$beforeCalls,
+                'Tampered regular journal reached fixture transport.');
+        }finally{mysqli_execute_query($db,'UPDATE app_demo_exchange_order SET creation_scope_body=? WHERE id=?',[$row['creation_scope_body'],$row['id']]);}
         demo_expect((int)$row['instrument_evidence_id']===(int)$e['id']&&$row['instrument_evidence_sha256']===$e['evidence_sha256']&&
             acts_demo_instrument_admission($db,$e,$owner,$provider,$intent['symbol'],$digest,$intent)==='INSTRUMENT_PRICE_FEE_MATCH','Journal lost exact instrument evidence.');
         demo_expect(acts_demo_instrument_band_verified($e,(int)$e['band_observed_ms'])!==null&&

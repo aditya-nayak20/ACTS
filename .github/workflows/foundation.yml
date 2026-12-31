@@ -124,6 +124,7 @@ jobs:
           grep -F "Applied and verified 20261231_089_add_demo_plan_generation.sql" first.log
           grep -F "Applied and verified 20261231_090_add_demo_pilot_scope.sql" first.log
           grep -F "Applied and verified 20261231_091_add_demo_order_creation_scope.sql" first.log
+          grep -F "Applied and verified 20261231_092_add_demo_order_transport_mode.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation

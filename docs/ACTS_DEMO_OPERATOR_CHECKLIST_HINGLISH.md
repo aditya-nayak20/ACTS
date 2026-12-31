@@ -169,3 +169,20 @@ separately; only complete current local journal provenance qualifies its
 narrow evidence check, never actual remote activity or release approval.
 Do not clear old account history to make the report pass. Backup/restore
 before migration and actual local operator acceptance still required.
+
+
+### Fixture transport isolation (092)
+
+New demo journal has an independent source-mode marker and scope hash.
+Ordinary status/cancel, fill reconciliation, automatic status recovery and
+hourly queue all refuse TEST_FIXTURE_ONLY records outside the exact
+disposable fixture environment. A copied local DB cannot use them as
+exchange orders. If source marker and scope disagree or hash/intent is
+corrupt, review required; never guess a new order or retry. The separate
+older protective fixture link remains effective. Existing legacy rows
+without a mode/receipt are not rewritten; valid local legacy and local
+journal status/cancel keep their existing path (still require owner/key
+checks). Source evidence is DB-structural, not cryptographic attestation
+against a privileged DB administrator altering all records. No new order
+permission or live access. CI also checks an isolated local-named DB copy
+with curl_exec disabled, never the user's local database or actual API.

@@ -15,6 +15,8 @@ ci_mysql() {
 ci_mysql <<'SQL'
 CREATE DATABASE acts_test_demo_restore;
 GRANT ALL ON acts_test_demo_restore.* TO 'acts_test'@'%';
+CREATE DATABASE acts_dev_transport_fixture_ci;
+GRANT ALL ON acts_dev_transport_fixture_ci.* TO 'acts_test'@'%';
 SQL
 before=$(php tests/demo_protection_restore.php)
 [[ "$before" =~ ^[a-f0-9]{64}$ ]]
@@ -24,6 +26,9 @@ MYSQL_PWD="$ACTS_CI_ROOT_PASSWORD" docker exec -e MYSQL_PWD "$ACTS_MYSQL_CONTAIN
 [[ "$(ci_mysql -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='acts_test_demo_restore'")" == 0 ]]
 ci_mysql acts_test_demo_restore <"$work/demo.sql"
 restored=$(ACTS_DB_NAME=acts_test_demo_restore php tests/demo_protection_restore.php)
+[[ "$(ci_mysql -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='acts_dev_transport_fixture_ci'")" == 0 ]]
+ci_mysql acts_dev_transport_fixture_ci <"$work/demo.sql"
+ACTS_ENV=local ACTS_DB_NAME=acts_dev_transport_fixture_ci php -d disable_functions=curl_exec tests/demo_transport_isolation_restore.php
 [[ "$restored" == "$before" ]]
 [[ "$(php tests/demo_protection_restore.php)" == "$before" ]]
 echo 'PASS: actual disposable demo dump/restore preserves exact owner/profile/lot/peak/reservation/queue/monitor evidence; restored worker remains disabled.'

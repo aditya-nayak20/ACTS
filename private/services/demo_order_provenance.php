@@ -22,7 +22,7 @@ function acts_demo_order_creation_scope($db,int $owner,string $provider,string $
         'profile_revision'=>(int)$profile['profile_revision'],'profile_seal_sha256'=>hash('sha256',$profile['encrypted_credentials']),
         'opening_sha256'=>$baseline['evidence_sha256'],'client_id'=>$intent['client_id'],'symbol'=>$intent['symbol'],'side'=>$intent['side'],
         'quantity'=>$intent['quantity'],'limit_price'=>$intent['limit_price'],'execution_authority'=>false],JSON_THROW_ON_ERROR);
-    return ['body'=>$body,'sha'=>hash('sha256',$body)];
+    return ['body'=>$body,'sha'=>hash('sha256',$body),'mode'=>$fixture?'TEST_FIXTURE_ONLY':'LOCAL_SANDBOX_GATEWAY'];
 }
 // Historical structural verification; no decrypted credentials or current
 // generation assumption. Missing/invalid old records never get retrofitted.
@@ -33,6 +33,7 @@ function acts_demo_order_creation_scope_verify(array $r):?array
     try{$x=json_decode($body,true,16,JSON_THROW_ON_ERROR);}catch(Throwable $e){return null;}
     if(!is_array($x)||($x['version']??null)!=='demo_order_creation_scope_v1'||($x['execution_authority']??null)!==false||
         !in_array($x['mode']??null,['LOCAL_SANDBOX_GATEWAY','TEST_FIXTURE_ONLY'],true)||
+        (($r['creation_transport_mode']??null)!==null&&$r['creation_transport_mode']!==$x['mode'])||
         !in_array($x['origin']??null,['DEMO_GATEWAY','PROTECTIVE_FIXTURE'],true)||
         ($x['origin']==='PROTECTIVE_FIXTURE'&&$x['mode']!=='TEST_FIXTURE_ONLY')||
         ($x['owner']??null)!==(int)$r['user']||(int)$r['user']<1||(int)$r['by']!==(int)$r['user']||
@@ -46,7 +47,7 @@ function acts_demo_order_creation_scope_verify(array $r):?array
 // No generation is promoted merely because the key digest stays the same.
 function acts_demo_order_creation_scope_classify(array $r,array $profile,string $opening,string $mode):string
 {
-    if(($r['creation_scope_body']??null)===null&&($r['creation_scope_sha256']??null)===null){return 'LEGACY_UNATTESTED';}
+    if(($r['creation_scope_body']??null)===null&&($r['creation_scope_sha256']??null)===null&&($r['creation_transport_mode']??null)===null){return 'LEGACY_UNATTESTED';}
     $x=acts_demo_order_creation_scope_verify($r);
     if($x===null){return 'INTEGRITY_REVIEW_REQUIRED';}
     if($x['opening_sha256']!==$opening){return 'BASELINE_REVIEW_REQUIRED';}

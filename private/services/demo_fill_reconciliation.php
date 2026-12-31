@@ -75,6 +75,9 @@ function acts_demo_reconcile_fills($db,array $session,string $provider,string $c
         !in_array($env,['local','test'],true)||($env==='test'&&$fixture===null)||($env==='local'&&$fixture!==null)||
         getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1'||!acts_can($db,$session,'admin.status.view')||!acts_can($db,$session,'risk.control')||
         acts_api_source()!=='database'){return $deny('DISABLED_OR_DENIED');}
+    $owner=$session['acts_user_id'];
+    $candidate=DemoExchangeOrder($db,$owner,$provider,$client);
+    if($candidate!==null&&!acts_demo_fixture_journal_transport_allowed($db,$candidate,$fixture)){return $deny('FIXTURE_JOURNAL_ISOLATED');}
     $keys=acts_api_credentials($provider);if($keys===null){return $deny('DEMO_PROFILE_NOT_CONFIGURED');}
     $owner=$session['acts_user_id'];$name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
     $lock='acts_demo_'.substr(hash('sha256',$name.':'.$provider),0,40);

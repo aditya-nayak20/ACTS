@@ -100,7 +100,7 @@ function acts_demo_wallet_history($db,int $owner,string $provider,string $digest
         ($opening=acts_demo_wallet_baseline_data($baseline,$requireOwnerBound))===null){return $deny('BASELINE_REVIEW_REQUIRED');}
     $rows=mysqli_fetch_all(mysqli_execute_query($db,'SELECT o.id,o.user,o.`by`,o.provider,o.key_digest,o.client_id,o.symbol,o.side,o.state,o.status,o.quantity,o.limit_price,o.filled_quantity,
         o.instrument_evidence_id,o.instrument_evidence_sha256,
-        CASE WHEN OCTET_LENGTH(o.creation_scope_body)<=4096 THEN o.creation_scope_body ELSE NULL END AS creation_scope_body,o.creation_scope_sha256,
+        CASE WHEN OCTET_LENGTH(o.creation_scope_body)<=4096 THEN o.creation_scope_body ELSE NULL END AS creation_scope_body,o.creation_scope_sha256,o.creation_transport_mode,
         CASE WHEN OCTET_LENGTH(o.protection_rule_body)<=8192 THEN o.protection_rule_body ELSE NULL END AS protection_rule_body,o.protection_rule_sha256,
         r.filled_quantity AS matched_quantity,r.quote_total,r.fill_count,
         CASE WHEN OCTET_LENGTH(r.fee_totals)<=4096 THEN r.fee_totals ELSE NULL END AS fee_totals,

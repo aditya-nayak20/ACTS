@@ -13,9 +13,9 @@ function DemoExchangeOrders($db,int $owner,string $provider): array
 function DemoExchangeOrderNew($db,int $owner,string $provider,string $digest,array $f,?array $instrument=null,?array $sellEvidence=null,?array $protection=null,?array $creation=null): bool
 {
     mysqli_execute_query($db,"INSERT INTO app_demo_exchange_order
-        (user,status,created,created_at,modified,modified_at,`by`,provider,key_digest,client_id,symbol,side,quantity,limit_price,instrument_evidence_id,instrument_evidence_sha256,sell_admission_body,sell_admission_sha256,protection_rule_body,protection_rule_sha256,creation_scope_body,creation_scope_sha256)
-        VALUES (?,1,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [$owner,$owner,$provider,$digest,$f['client_id'],$f['symbol'],$f['side'],$f['quantity'],$f['limit_price'],$instrument['id']??null,$instrument['evidence_sha256']??null,$sellEvidence['body']??null,$sellEvidence['sha']??null,$protection['body']??null,$protection['sha']??null,$creation['body']??null,$creation['sha']??null]);
+        (user,status,created,created_at,modified,modified_at,`by`,provider,key_digest,client_id,symbol,side,quantity,limit_price,instrument_evidence_id,instrument_evidence_sha256,sell_admission_body,sell_admission_sha256,protection_rule_body,protection_rule_sha256,creation_scope_body,creation_scope_sha256,creation_transport_mode)
+        VALUES (?,1,UTC_TIMESTAMP(),UNIX_TIMESTAMP(),UTC_TIMESTAMP(),UNIX_TIMESTAMP(),?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [$owner,$owner,$provider,$digest,$f['client_id'],$f['symbol'],$f['side'],$f['quantity'],$f['limit_price'],$instrument['id']??null,$instrument['evidence_sha256']??null,$sellEvidence['body']??null,$sellEvidence['sha']??null,$protection['body']??null,$protection['sha']??null,$creation['body']??null,$creation['sha']??null,$creation['mode']??null]);
     return mysqli_affected_rows($db)===1;
 }
 function DemoExchangeOrderUpdate($db,array $row,array $state): bool

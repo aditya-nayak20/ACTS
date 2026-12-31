@@ -24,14 +24,35 @@ function acts_demo_account_observation_fresh(int $started,int $now):bool
     // exchange's last balance mutation. No cached account response used.
     return $started>=0&&$now>=$started&&$now-$started<=15000000000;
 }
-// Normal journals remain unaffected; protective fixture journal identities
-// can never reach local HTTP status/cancel/fill routes, even if DB copied.
+// Mode isolation, NOT a grant to execute. Verify the source tag before
+// status/cancel/fills. Existing protective fixture link is independent of
+// the journal receipt and remains authoritative even for older fixture rows.
 function acts_demo_fixture_journal_transport_allowed($db,array $row,?callable $fixture):bool
 {
-    $count=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_protection_fixture_submit WHERE order_id=? OR (provider=? AND client_id=?)',
-        [$row['id'],$row['provider'],$row['client_id']]))[0];
-    return $count===0||($fixture!==null&&getenv('ACTS_ENV')==='test'&&getenv('ACTS_DB_NAME')==='acts_test'&&
-        mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0]==='acts_test');
+    try{
+        $env=getenv('ACTS_ENV');$name=(string)mysqli_fetch_row(mysqli_query($db,'SELECT DATABASE()'))[0];
+        $test=$fixture!==null&&$env==='test'&&getenv('ACTS_DB_NAME')==='acts_test'&&$name==='acts_test';
+        $local=$fixture===null&&$env==='local'&&is_string(getenv('ACTS_DB_NAME'))&&getenv('ACTS_DB_NAME')===$name&&
+            preg_match('/\Aacts_dev(?:_[a-z0-9_]+)?\z/',$name)===1;
+        if(!$test&&!$local){return false;}
+        // Read the authoritative current journal by immutable identity;
+        // caller-provided row replacement cannot erase a mode tag.
+        $current=DemoExchangeOrder($db,(int)$row['user'],$row['provider'],$row['client_id']);
+        if($current===null||(int)$current['id']!==(int)$row['id']||$current!==$row){return false;}
+        $count=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT COUNT(*) FROM app_demo_protection_fixture_submit WHERE order_id=? OR (provider=? AND client_id=?)',
+            [$row['id'],$row['provider'],$row['client_id']]))[0];
+        $hasScope=($row['creation_scope_body']??null)!==null||($row['creation_scope_sha256']??null)!==null||
+            ($row['creation_transport_mode']??null)!==null;
+        if(!$hasScope){
+            // Legacy journals remain accessible in their existing local or
+            // exact test environment; old protective link always fixture-only.
+            return $count===0||$test;
+        }
+        $scope=acts_demo_order_creation_scope_verify($row);
+        if($scope===null){return false;}
+        if($count!==0&&$scope['mode']!=='TEST_FIXTURE_ONLY'){return false;}
+        return $scope['mode']==='TEST_FIXTURE_ONLY'?$test:$local;
+    }catch(Throwable $e){return false;}
 }
 function acts_demo_gateway($db,array $session,string $provider,string $action,array $intent=[],?callable $fixture=null,?callable $entryRecheck=null): array
 {
@@ -43,6 +64,14 @@ function acts_demo_gateway($db,array $session,string $provider,string $action,ar
         getenv('ACTS_ENABLE_DEMO_EXCHANGES')!=='1') { return acts_demo_result('DISABLED_OR_DENIED'); }
     if ($action==='history') { return acts_demo_result('HISTORY')+['orders'=>DemoExchangeOrders($db,$owner,$provider)]; }
     if (acts_api_source()!=='database') { return acts_demo_result('DEMO_PROFILE_NOT_CONFIGURED'); }
+    // Read-only early isolation check (repeated under provider lock before
+    // actual transport). Denied copied/invalid fixtures never need keys.
+    if(in_array($action,['status','cancel'],true)&&acts_demo_client_id($intent['client_id']??null)){
+        $candidate=DemoExchangeOrder($db,$owner,$provider,$intent['client_id']);
+        if($candidate!==null&&!acts_demo_fixture_journal_transport_allowed($db,$candidate,$fixture)){
+            return acts_demo_result('FIXTURE_JOURNAL_ISOLATED',false,$intent['client_id']);
+        }
+    }
     $credentials=acts_api_credentials($provider);
     if ($credentials===null) { return acts_demo_result('DEMO_PROFILE_NOT_CONFIGURED'); }
     $digest=hash('sha256',$provider.':'.$credentials['key']);
