@@ -160,6 +160,10 @@ function acts_demo_local_preflight($db,array $session):?array
                 $r['next_steps'][]=acts_demo_preflight_step('CAPABILITY_PLAN_'.$p['id'],'OPERATOR_AUTHORIZED_SAFE_READ_ONLY_CHECK',
                     'php scripts/demo-capability-check.php '.$owner.' '.$p['id'].' "CHECK READ-ONLY DEMO CAPABILITIES"','OPERATOR_AUTHORIZED_READ_ONLY_REMOTE_AND_DB_RECEIPT');
             }}
+            foreach($r['plans'] as $p){if($p['approved_configuration_valid']){
+                $r['next_steps'][]=acts_demo_preflight_step('FIXED_PROTECTION_PREVIEW_PLAN_'.$p['id'],'OPERATOR_AUTHORIZED_READ_ONLY_PREVIEW_NO_ORDERS',
+                    'php scripts/demo-protection-local-preview.php '.$owner.' '.$p['id'].' "PREVIEW ONE READ-ONLY DEMO PROTECTION"','OPERATOR_AUTHORIZED_READ_ONLY_REMOTE_AND_DB_RECEIPT');
+            }}
             $r['next_steps'][]=acts_demo_preflight_step('PROTECTIVE_EXECUTION','FIXTURE_ONLY_LOCAL_ACTIVATION_BLOCKED');
             $r['next_steps'][]=acts_demo_preflight_step('DEMO_PILOT','ACTUAL_LOCAL_PILOT_AND_RECONCILIATION_PENDING');
         }catch(Throwable $e){$r['profile']='PREFLIGHT_EVIDENCE_REVIEW_REQUIRED';}
