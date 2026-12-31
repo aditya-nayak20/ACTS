@@ -139,3 +139,20 @@ performance ya real order permission ka proof nahi. No inherited pilot
 approval. Live dashboard additionally shows historical days separately.
 Verified backup/restore ke baad migrations apply karna; actual 10–15 day
 local pilot abhi pending. Live OFF remains unconditional.
+
+### Live advisory: current account evidence versus historical P&L
+
+All-account historical P&L aur disposal ko current local pilot proof
+nahi samjhein. Readiness ab har enabled approved plan ki latest exact
+capability receipt ko current profile revision/seal, exclusive owner
+baseline, verified complete terminal history aur expected account
+balances se match karti hai. Koi raw key/digest/balance dump ya remote
+request nahi. Failed latest, changed profile or plan, changed history,
+fixture/legacy or missing receipt means review required, no older fallback.
+Current-key P&L means historical matched ACTS fills for **that key only**,
+not current remote balance or current profile revision execution evidence.
+Per-pair inventory is replayed, and disposal must be on an enabled pair;
+older other-account profits cannot satisfy it. Existing order journals
+do not bind creation mode/profile revision, so this remains an explicit
+unattested blocker. New genuine order provenance and actual authorized
+local pilot are separate future steps; Live OFF.

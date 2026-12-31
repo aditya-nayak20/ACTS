@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/demo_pilot.php';
 require_once __DIR__.'/demo_pnl.php';
 require_once __DIR__.'/demo_reconciliation_queue.php';
+require_once __DIR__.'/live_demo_account_evidence.php';
 
 /* Live readiness is an observation of saved sandbox journals, never permission.
  * Only complete consecutive UTC days count; duplicates cannot inflate duration. */
@@ -67,20 +68,24 @@ function acts_live_demo_evidence($db,array $session):?array
                 $windows[]=['plan_id'=>(int)$p['id'],'symbol'=>$p['symbol'],'historical_complete_days'=>$historical['complete_days'],
                     'historical_longest_run'=>$historical['longest_run'],'scope_mode'=>$report['current_scope_mode']??'UNATTESTED']+$window;
             }
+            $account=acts_live_demo_account_evidence($db,$session,$provider,$scope);
             $block=[];
             if($out['over_capacity']){$block[]='PLAN_CAPACITY_REVIEW';}
             if($providerCount===0){$block[]='NO_ENABLED_PLAN';}
             if(!$allComplete){$block[]='CURRENT_LOCAL_PLAN_PROFILE_PILOT_COVERAGE_REVIEW';}
             if($open>0){$block[]='UNRESOLVED_ORDER_REVIEW';}
             if($backlog['pending']>0){$block[]='TERMINAL_FILL_EVIDENCE_MISSING';}
-            if(!$matched){$block[]='SAVED_PNL_EVIDENCE_INCOMPLETE';}
-            if(!$roundTrip){$block[]='NO_RECONCILED_DISPOSAL_EVIDENCE';}
+            if(!$matched){$block[]='HISTORICAL_SAVED_PNL_EVIDENCE_INCOMPLETE';}
+            if(!($account['actual_local_receipt_matched']??false)){$block[]='CURRENT_LOCAL_ACCOUNT_RECEIPT_HISTORY_REVIEW';}
+            if(!($account['current_key_pnl_records_match']??false)){$block[]='CURRENT_ACCOUNT_PNL_EVIDENCE_INCOMPLETE';}
+            if(!($account['current_key_disposal_present']??false)){$block[]='CURRENT_ACCOUNT_ENABLED_PAIR_DISPOSAL_REQUIRED';}
+            if(!($account['current_revision_order_provenance_verified']??false)){$block[]='CURRENT_REVISION_ORDER_PROVENANCE_UNATTESTED';}
             if($block===[]){$present=true;}
             $state=$block===[]?'stored_demo_evidence_review_required':'demo_evidence_pending';
             if(getenv('ACTS_ENV')==='test'){$state='fixture_only_not_live_evidence';}
             $out['providers'][]=['provider'=>$provider,'state'=>$state,'enabled_plans'=>$providerCount,'plans'=>$windows,'plans_listed'=>count($scope),
                 'unresolved_orders'=>$open,'terminal_fills_pending'=>$backlog['pending'],'pnl_records_match'=>$matched,
-                'reconciled_disposal_present'=>$roundTrip,'blockers'=>$block,'execution_allowed'=>false];
+                'reconciled_disposal_present'=>$roundTrip,'current_account_evidence'=>$account,'blockers'=>$block,'execution_allowed'=>false];
         }
         if($present){$out['state']='stored_demo_evidence_review_required';}
         if(getenv('ACTS_ENV')==='test'){$out['state']='fixture_only_not_live_evidence';}

@@ -16,6 +16,7 @@ require_once __DIR__.'/../private/services/demo_protection_fixture_monitor.php';
 require_once __DIR__.'/../private/services/demo_protection_audit.php';
 require_once __DIR__.'/../private/services/demo_local_preflight.php';
 require_once __DIR__.'/../private/services/demo_local_protection_preview.php';
+require_once __DIR__.'/../private/services/live_demo_account_evidence.php';
 require_once __DIR__.'/../private/services/strategy.php';
 require_once __DIR__.'/../private/services/demo_trailing_preview.php';
 function demo_expect(bool $ok,string $m): void { if (!$ok) { throw new RuntimeException($m); } }
@@ -767,14 +768,76 @@ try {
             $remaining=acts_live_sub('4961000000',acts_demo_pnl_div(acts_live_mul('4961000000','40100'),'99900'));
             demo_expect($p['state']==='PROTECTION_LOTS_VERIFIED'&&$p['open_quantity']==='0.00059800'&&
                 $p['open_cost']===acts_demo_fill_decimal($remaining,8)&&count($p['lots'])===1,'Partial SELL did not preserve exact residual cost and frozen protection.');
+            // Current-account readiness is derived from latest same-generation
+            // capability and reconciled balances, not historical other keys.
+            $phase='after';
+            $planId=(int)mysqli_fetch_row(mysqli_execute_query($db,'SELECT id FROM app_demo_auto_plan WHERE user=? AND provider=? AND symbol=?',[$owner,$provider,'BTCUSDT']))[0];
+            demo_expect(acts_demo_auto_control($db,$admin,'on',[],$planId,'ENABLE DEMO AUTO'),'Current-account fixture plan ON failed.');
+            $accountFixtureCalls=[];
+            $accountProofFixture=static function(string $p,string $action,array $i,array $k)use(&$accountFixtureCalls,$sellTransport):array{
+                $accountFixtureCalls[]=$action;
+                return match($action){
+                    'account'=>$sellTransport($p,$action,$i,$k),
+                    'instrument'=>demo_instrument_fixture($p,$i['symbol'],'good'),
+                    'fee'=>demo_fee_fixture($p,$i['symbol']),
+                    'price_band'=>demo_price_band_fixture($p,$i['symbol']),
+                    'exit_book'=>demo_exit_book_fixture($p,$i['symbol']),
+                    default=>throw new RuntimeException('Non-read account proof action.'),
+                };
+            };
+            $priorAuto=getenv('ACTS_ENABLE_DEMO_AUTOMATION');
+            putenv('ACTS_ENABLE_DEMO_ORDERS=0');putenv('ACTS_ENABLE_DEMO_AUTOMATION=0');
+            try{
+                $cap=acts_demo_capability_probe($db,$admin,$planId,'CHECK READ-ONLY DEMO CAPABILITIES',$accountProofFixture);
+                demo_expect($cap['state']==='READ_ONLY_CAPABILITIES_OBSERVED'&&$cap['read_requests']===5,'Current account receipt fixture failed: '.$cap['state']);
+                putenv('ACTS_API_MASTER_KEY');
+                try{
+                    $ev=acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]]);
+                    demo_expect($ev!==null&&$ev['state']==='FIXTURE_ACCOUNT_HISTORY_MATCHED_NOT_LOCAL'&&$ev['account_history_matched']&&
+                        $ev['checked_orders']===2&&$ev['current_key_pnl_records_match']&&$ev['current_key_disposal_present']&&
+                        !$ev['actual_local_receipt_matched']&&!$ev['current_revision_order_provenance_verified']&&
+                        !$ev['actual_current_remote_balance_verified']&&!$ev['execution_allowed']&&!$ev['live']&&$ev['external_requests']===0&&
+                        $ev['groups'][0]['open_quantity']==='0.00059800'&&$ev['groups'][0]['disposed_quantity']==='0.00040100',
+                        'Current-account scoped P&L evidence failed: '.json_encode($ev));
+                    $encoded=json_encode($ev,JSON_THROW_ON_ERROR);
+                    demo_expect(!str_contains($encoded,$credentials['key'])&&!str_contains($encoded,$credentials['secret'])&&
+                        !str_contains($encoded,'key_digest')&&!str_contains($encoded,'profile_seal_sha256')&&
+                        acts_live_demo_account_evidence($db,$user,$provider,[['id'=>$planId]])===null&&
+                        acts_live_demo_account_evidence($db,$otherAdmin,$provider,[['id'=>$planId]])['state']==='CURRENT_ENABLED_PLAN_REQUIRED',
+                        'Current-account report leaked metadata/foreign data.');
+                    $latest=DemoCapabilityReceipt($db,$owner,$provider,'BTCUSDT');
+                    mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',['{}',$latest['id']]);
+                    try{demo_expect(acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]])['state']==='CAPABILITY_INTEGRITY_REVIEW_REQUIRED','Tampered latest receipt fell back.');}
+                    finally{mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',[$latest['evidence_body'],$latest['id']]);}
+                    // Other key records cannot contribute to scoped disposal.
+                    mysqli_query($db,'SAVEPOINT account_other_key');
+                    try{
+                        $old=array_replace($intent,['client_id'=>'acts-demo-'.str_repeat('8',24)]);
+                        demo_expect(DemoExchangeOrderNew($db,$owner,$provider,str_repeat('f',64),$old),'Other key history fixture failed.');
+                        $oldRow=DemoExchangeOrder($db,$owner,$provider,$old['client_id']);
+                        demo_expect(DemoExchangeOrderUpdate($db,$oldRow,['state'=>'TERMINAL','exchange_id'=>'old','exchange_state'=>'CANCELED','filled_quantity'=>'0']),'Other key terminal fixture failed.');
+                        demo_expect(acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]])===$ev,'Foreign key altered current account evidence.');
+                    }finally{mysqli_query($db,'ROLLBACK TO SAVEPOINT account_other_key');}
+                    demo_expect($accountFixtureCalls===['account','instrument','fee','price_band','exit_book'],'Read-only report accessed remote transport.');
+                }finally{putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));}
+            }finally{
+                putenv('ACTS_ENABLE_DEMO_ORDERS=1');
+                if($priorAuto===false){putenv('ACTS_ENABLE_DEMO_AUTOMATION');}else{putenv('ACTS_ENABLE_DEMO_AUTOMATION='.$priorAuto);}
+            }
             $phase='after';$next=array_replace($sellIntent,['client_id'=>'acts-demo-'.str_repeat('7',24),'quantity'=>'0.000599']);
             $before=count($sellCalls);$r=acts_demo_gateway($db,$admin,$provider,'submit',$next,$sellTransport);
             demo_expect($r['state']==='INSUFFICIENT_TRACKED_DEMO_BASE'&&!$r['requested']&&count($sellCalls)===$before,'SELL failed to subtract previous quantity and base fee.');
             $next['quantity']='0.000598';
             $r=acts_demo_gateway($db,$admin,$provider,'submit',$next,$sellTransport);
             demo_expect($r['state']==='ACKNOWLEDGED_CHECK_STATUS'&&count($sellCalls)===$before+2,'Remaining exact reconciled base denied.');
+            demo_expect(acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]])['state']==='CURRENT_ACCOUNT_HISTORY_CHANGED',
+                'Open/new order after receipt retained readiness.');
+            demo_expect(acts_api_profile_change($db,$admin,$provider,'disable')&&acts_api_profile_change($db,$admin,$provider,'enable')&&
+                acts_live_demo_account_evidence($db,$admin,$provider,[['id'=>$planId]])['state']==='CURRENT_PROFILE_RECEIPT_REQUIRED',
+                'Same-key revision change retained current receipt.');
         }finally{putenv('ACTS_ENABLE_DEMO_ORDERS=1');mysqli_rollback($db);}
     }
+    echo "PASS: locked live current-account scope, exact receipt/baseline/history, fee-adjusted disposal, foreign/other-key exclusion, tamper/open-order/rotation refusal; fixture never actual.\n";
     echo "PASS: owner/key matched SELL inventory excludes opening/unrelated holdings, subtracts quantity and base fees, pause-safe status/cancel, receipt binding, global OFF and exact base limit.\n";
     // Synthetic backlog is transaction-isolated; no real API or persistent test rows.
     mysqli_begin_transaction($db);
