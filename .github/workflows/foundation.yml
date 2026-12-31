@@ -120,6 +120,7 @@ jobs:
           grep -F "Applied and verified 20261231_085_create_demo_trailing_head.sql" first.log
           grep -F "Applied and verified 20261231_086_create_demo_fixture_monitor.sql" first.log
           grep -F "Applied and verified 20261231_087_create_demo_fixture_monitor_event.sql" first.log
+          grep -F "Applied and verified 20261231_088_create_demo_capability_receipt.sql" first.log
           php private/migration/run.php | tee second.log
           grep -Fx 'Already current; no migrations applied.' second.log
       - name: Check two-user login and isolation

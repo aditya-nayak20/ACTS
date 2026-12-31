@@ -385,3 +385,15 @@ attestation remains a concrete blocker before attempting actual demo order;
 Bybit demo fee support unverified. Local authorized account/filters,
 protective scheduler/pilot still pending; fixture evidence does not imply
 actual provider capability. Live OFF.
+
+Explicit local read-only capability attempt (088): one operator-confirmed
+CLI only, paused paper entries and demo order/automation OFF, owner enabled
+approved plan and exclusive verified opening/terminal history; fixed
+sandbox GET account, symbol metadata, signed fee (BUY/SELL), directional
+bands, best bid. Bounded source freshness and exact profile revision/seal,
+matched account projection (no raw account/credential leakage), latest
+immutable success or failed attempt with mode LOCAL_READ_ONLY vs
+TEST_FIXTURE_ONLY. No order authorization, no scheduler, no paid/mainnet
+fallback. Preflight displays latest historical/current revision receipt
+without decrypting key. Actual PC/provider read-only run and capability
+support still unverified; CI fixtures only, local pilot and Live OFF.

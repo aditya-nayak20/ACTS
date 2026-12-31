@@ -8,6 +8,7 @@ require_once __DIR__.'/../private/services/strategy.php';
 require_once __DIR__.'/../private/services/demo_instrument.php';
 require_once __DIR__.'/demo_instrument_fixture.php';
 require_once __DIR__.'/../private/services/demo_local_preflight.php';
+require_once __DIR__.'/../private/services/demo_capability_receipt.php';
 function auto_demo_expect(bool $ok,string $m):void { if(!$ok){throw new RuntimeException($m);} }
 $db=acts_app_db();
 $owner=UserNew($db,['email'=>'demo-auto-fixture@example.invalid','display_name'=>'Demo auto fixture','role'=>'admin',
@@ -90,6 +91,81 @@ try {
     foreach(['binance_testnet','bybit_demo'] as $provider){
         auto_demo_expect(acts_demo_wallet_reconcile($db,$session,$provider,'baseline','CAPTURE DEMO OPENING',$accountFixture)['state']==='OPENING_BASELINE_CAPTURED','Auto owner baseline fixture failed.');
     }
+    // Explicit capability probe is strictly read-only transport and requires
+    // paused entries + orders/automation OFF even in disposable fixtures.
+    $capCalls=[];$capMode='good';$capConfirm='CHECK READ-ONLY DEMO CAPABILITIES';
+    $capFixture=static function(string $provider,string $action,array $intent,array $keys)use(&$capCalls,&$capMode,$accountFixture,$db,$session):array{
+        $capCalls[]=$action;
+        auto_demo_expect(in_array($action,['account','instrument','fee','price_band','exit_book'],true),'Capability probe reached non-read transport.');
+        if($action==='account'){
+            auto_demo_expect($keys!==[],'Signed account missing fixture credentials.');
+            if($capMode==='rotate'){auto_demo_expect(acts_api_profile_change($db,$session,$provider,'disable'),'Same-key fixture rotation failed.');}
+            $r=$accountFixture($provider);$n=json_decode($r['body'],true,32,JSON_THROW_ON_ERROR);
+            $n['privateFixtureMarker']='PRIVATE_FIXTURE_ACCOUNT_ID';
+            if($capMode==='balance_mismatch'){
+                if($provider==='binance_testnet'){$n['balances'][0]['free']='90';}
+                else{$n['result']['list'][0]['coin'][0]['walletBalance']='90';$n['result']['list'][0]['coin'][0]['equity']='90';}
+            }
+            return ['status'=>200,'body'=>json_encode($n,JSON_THROW_ON_ERROR)];
+        }
+        if($action==='fee'){
+            auto_demo_expect($keys!==[],'Signed fee missing fixture credentials.');
+            return demo_fee_fixture($provider,$intent['symbol'],$capMode==='fee_fail'?'fee_unavailable':'good');
+        }
+        auto_demo_expect($keys===[],'Public capability source received fixture key.');
+        if($action==='instrument'){return demo_instrument_fixture($provider,$intent['symbol'],$capMode==='metadata_bad'?'wrong_symbol':'good');}
+        if($action==='price_band'){return demo_price_band_fixture($provider,$intent['symbol'],$capMode==='band_bad'?'band_wrong_symbol':'good');}
+        return demo_exit_book_fixture($provider,$intent['symbol'],$capMode==='book_bad'?'wrong_symbol':'hold');
+    };
+    $id=(int)$plans['binance_testnet']['id'];
+    auto_demo_expect(acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture)['state']==='PAUSE_AND_DEMO_ORDERS_AUTOMATION_OFF_REQUIRED'&&
+        $capCalls===[],'Orders ON allowed capability transport.');
+    putenv('ACTS_ENABLE_DEMO_ORDERS=0');putenv('ACTS_ENABLE_DEMO_AUTOMATION=0');
+    try{
+        foreach($plans as $provider=>$plan){
+            $id=(int)$plan['id'];$before=count($capCalls);
+            auto_demo_expect(acts_demo_capability_probe($db,$session,$id,'',$capFixture)['state']==='CONFIRMATION_REQUIRED'&&
+                acts_demo_capability_probe($db,['acts_user_id'=>$owner+1000000],$id,$capConfirm,$capFixture)['state']==='DISABLED_OR_DENIED'&&
+                acts_demo_capability_probe($db,$session,(int)$binance['ETHUSDT']['id'],$capConfirm,$capFixture)['state']==='ENABLED_APPROVED_PLAN_REQUIRED'&&
+                acts_demo_capability_local_read($provider,'account','BTCUSDT',[])['status']===0&&count($capCalls)===$before,'Unauthorized/default/local fixture probe used transport.');
+            $r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
+            auto_demo_expect($r['state']==='READ_ONLY_CAPABILITIES_OBSERVED'&&$r['mode']==='TEST_FIXTURE_ONLY'&&$r['read_requests']===5&&$r['account_matched']&&
+                !$r['actual_probe_recorded']&&!$r['actual_order_permission_verified']&&!$r['execution_allowed']&&!$r['live']&&
+                array_slice($capCalls,$before)===['account','instrument','fee','price_band','exit_book'],'Capability fixture failed: '.$r['state']);
+            $row=DemoCapabilityReceipt($db,$owner,$provider,'BTCUSDT');$value=acts_demo_capability_receipt_verify($row,$owner,$provider,'BTCUSDT');
+            auto_demo_expect($value!==null&&!isset($value['sources'][0]['body'])&&
+                !str_contains($row['evidence_body'],'PRIVATE_FIXTURE_ACCOUNT_ID')&&!str_contains($row['evidence_body'],$creds['key'])&&
+                !str_contains($row['evidence_body'],$creds['secret'])&&!DemoCapabilityReceiptUpdate($db,(int)$row['id'],[])&&
+                !DemoCapabilityReceiptStat($db,(int)$row['id'],0),'Receipt exposed raw account/credential or was mutable.');
+            foreach(['balance_mismatch'=>'BALANCE_MISMATCH_REVIEW_REQUIRED','metadata_bad'=>'METADATA_REVIEW_REQUIRED','fee_fail'=>'FEE_REVIEW_REQUIRED',
+                'band_bad'=>'PRICE_BAND_REVIEW_REQUIRED','book_bad'=>'BOOK_REVIEW_REQUIRED'] as $capMode=>$expect){
+                $bad=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
+                $latest=DemoCapabilityReceipt($db,$owner,$provider,'BTCUSDT');
+                $meta=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT id,status,profile_revision FROM app_api_profile WHERE user=0 AND provider=?',[$provider]));
+                $pre=acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000));
+                auto_demo_expect($bad['state']===$expect&&$latest['result_state']===$expect&&$pre['state']==='LATEST_'.$expect&&
+                    acts_demo_capability_receipt_verify($latest,$owner,$provider,'BTCUSDT')!==null,'Failed latest capability fell back or lacked evidence: '.$bad['state']);
+            }
+            $capMode='rotate';$r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
+            auto_demo_expect($r['state']==='PROFILE_OR_STATE_CHANGED'&&$r['read_requests']===1&&
+                acts_api_profile_change($db,$session,$provider,'enable'),'Profile changed during probe but extra reads occurred.');
+            $meta=mysqli_fetch_assoc(mysqli_execute_query($db,'SELECT id,status,profile_revision FROM app_api_profile WHERE user=0 AND provider=?',[$provider]));
+            auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['profile_binding']==='EARLIER_OR_DISABLED_PROFILE',
+                'Same-key rotated receipt treated as current.');
+            $capMode='good';$r=acts_demo_capability_probe($db,$session,$id,$capConfirm,$capFixture);
+            auto_demo_expect($r['state']==='READ_ONLY_CAPABILITIES_OBSERVED','Fresh generation capability fixture failed.');
+            $latest=DemoCapabilityReceipt($db,$owner,$provider,'BTCUSDT');
+            mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',['{}',$latest['id']]);
+            try{auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['state']==='CAPABILITY_RECEIPT_REVIEW_REQUIRED','Tampered latest receipt fallback.');}
+            finally{mysqli_execute_query($db,'UPDATE app_demo_capability_receipt SET evidence_body=? WHERE id=?',[$latest['evidence_body'],$latest['id']]);}
+            putenv('ACTS_API_MASTER_KEY');
+            try{auto_demo_expect(acts_demo_preflight_capability($db,$owner,$provider,'BTCUSDT',$meta,(int)floor(microtime(true)*1000))['state']==='TEST_FIXTURE_ONLY_NOT_ACTUAL_CAPABILITY'&&
+                DemoCapabilityReceipt($db,$owner+1000000,$provider,'BTCUSDT')===null&&count(DemoExchangeOrders($db,$owner,$provider))===0,
+                'Metadata reader decrypted keys, leaked data or treated fixture as actual order capability.');}
+            finally{putenv('ACTS_API_MASTER_KEY='.str_repeat('12',32));}
+        }
+    }finally{putenv('ACTS_ENABLE_DEMO_ORDERS=1');putenv('ACTS_ENABLE_DEMO_AUTOMATION=1');}
+    echo "PASS: explicit safe-posture capability fixture account/metadata/signed BUY+SELL fee/bands/book, no order transport, latest failure no fallback, profile rotation and tamper, no key/raw account leak or fixture actual claim.\n";
     // Fixture-only public metadata evidence, never a real exchange call.
     $instrumentCalls=0;
     $instrument=static function(string $provider,string $symbol)use(&$instrumentCalls):array{

@@ -66,3 +66,22 @@ automatically banti hai. Kisi aur user ka ID manually select nahi karna.
   report, terminal fill reconciliation, P&L aur no-duplicate proof chahiye.
 - Live release independent safety review aur explicit user permission ke
   bina nahi. Neither fixture PASS nor demo profit guarantees future profit.
+
+### Full read-only capability check (implemented, actual local run pending)
+
+After verified backup/migrations, approved **enabled** saved plan and
+matched owner-bound opening baseline/history, keep paper entries paused,
+demo orders + demo automation OFF, demo connection flag ON only for this
+separately authorized read-only check. Use the exact owner/plan command
+shown on Local Preflight:
+
+`php scripts/demo-capability-check.php OWNER_ID PLAN_ID "CHECK READ-ONLY DEMO CAPABILITIES"`
+
+One explicit local CLI run only. It reads fixed sandbox account, public
+symbol metadata, signed BUY/SELL fees, public BUY/SELL bands and best bid
+book; no submit/cancel or scheduler. Current profile revision and source
+provenance are bound in the append-only receipt, raw account body/keys not
+printed or recorded. If any source fails, a failed latest receipt is
+recorded and older success is not a fallback. No order admission is granted.
+A fixture receipt is NEVER actual provider access. Bybit Demo signed fee
+endpoint still needs actual local test; unavailable means fail closed.

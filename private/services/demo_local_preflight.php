@@ -4,6 +4,7 @@ require_once __DIR__.'/paper_readiness.php';
 require_once __DIR__.'/demo_instrument.php';
 require_once __DIR__.'/demo_exit_observation.php';
 require_once __DIR__.'/demo_auto.php';
+require_once __DIR__.'/demo_capability_receipt.php';
 
 // Historical receipt integrity only: the stored derived digest is used to
 // reconstruct its hash. No encrypted credential column is selected and no
@@ -51,6 +52,27 @@ function acts_demo_preflight_exit($db,int $owner,string $provider,string $symbol
         else{$out['profile_binding']='METADATA_REVISION_MATCH_KEY_UNATTESTED';}
         return $out;
     }catch(Throwable $e){$out['sell_band_fee_book']='HISTORICAL_EVIDENCE_REVIEW_REQUIRED';return $out;}
+}
+// Latest attempt only, never fall back to older success. Metadata reader
+// deliberately cannot attest the current decrypted key or order permission.
+function acts_demo_preflight_capability($db,int $owner,string $provider,string $symbol,?array $profile,int $now):array
+{
+    $out=['state'=>'NOT_RECORDED','mode'=>null,'receipt_id'=>null,'observed_ms'=>null,'profile_binding'=>'NOT_ATTESTED','actual_order_permission_verified'=>false];
+    try{
+        $row=DemoCapabilityReceipt($db,$owner,$provider,$symbol);
+        if($row===null){return $out;}
+        $out['receipt_id']=(int)$row['id'];$out['observed_ms']=(int)$row['observed_ms'];$out['mode']=$row['mode'];
+        $x=acts_demo_capability_receipt_verify($row,$owner,$provider,$symbol);
+        if($x===null){$out['state']='CAPABILITY_RECEIPT_REVIEW_REQUIRED';return $out;}
+        $same=$profile!==null&&(int)$profile['status']===1&&(int)$profile['id']===$x['scope']['profile_id']&&
+            (int)$profile['profile_revision']===$x['scope']['profile_revision'];
+        $out['profile_binding']=$same?'METADATA_REVISION_MATCH_KEY_NOT_RECHECKED':'EARLIER_OR_DISABLED_PROFILE';
+        if($x['state']!=='READ_ONLY_CAPABILITIES_OBSERVED'){$out['state']='LATEST_'.$x['state'];}
+        elseif($x['mode']==='TEST_FIXTURE_ONLY'){$out['state']='TEST_FIXTURE_ONLY_NOT_ACTUAL_CAPABILITY';}
+        elseif(!$same){$out['state']='EARLIER_PROFILE_RECEIPT_REVIEW_REQUIRED';}
+        else{$out['state']=$now-(int)$row['observed_ms']<=10000?'LOCAL_READ_ONLY_RECEIPT_RECENT':'LOCAL_READ_ONLY_RECEIPT_HISTORICAL';}
+        return $out;
+    }catch(Throwable $e){$out['state']='CAPABILITY_RECEIPT_REVIEW_REQUIRED';return $out;}
 }
 function acts_demo_preflight_step(string $id,string $state,?string $command=null,string $kind='OPERATOR_REVIEW'):array
 {
@@ -115,7 +137,8 @@ function acts_demo_local_preflight($db,array $session):?array
             foreach(array_slice($symbols,0,12) as $s){
                 $symbol=$s['symbol'];if(!acts_demo_symbol($symbol)){continue;}
                 $r['symbols'][]=['symbol'=>$symbol,'instrument'=>acts_demo_preflight_instrument($db,$owner,$provider,$symbol,$now),
-                    'exit'=>acts_demo_preflight_exit($db,$owner,$provider,$symbol,$profile,$now)];
+                    'exit'=>acts_demo_preflight_exit($db,$owner,$provider,$symbol,$profile,$now),
+                    'capability'=>acts_demo_preflight_capability($db,$owner,$provider,$symbol,$profile,$now)];
             }
             $r['next_steps'][]=acts_demo_preflight_step('SANDBOX_PROFILE_SETUP',$r['profile']==='SAVED_ENABLED_METADATA_ONLY'&&$flags['database_profiles']?
                 'METADATA_CONFIGURED_KEY_UNATTESTED':'CONFIGURE_SANDBOX_PROFILE_LOCALLY');
@@ -131,7 +154,11 @@ function acts_demo_local_preflight($db,array $session):?array
             // Existing standalone basic instrument capture does not prove
             // signed fees, price bands, or executable depth. Do not suggest a
             // BUY just to test these capabilities.
-            $r['next_steps'][]=acts_demo_preflight_step('SIGNED_FEE_AND_BAND','READ_ONLY_FULL_CAPABILITY_ATTESTATION_PENDING');
+            $r['next_steps'][]=acts_demo_preflight_step('SIGNED_FEE_AND_BAND','EXPLICIT_READ_ONLY_CAPABILITY_RUN_REQUIRED');
+            foreach($r['plans'] as $p){if($p['approved_configuration_valid']){
+                $r['next_steps'][]=acts_demo_preflight_step('CAPABILITY_PLAN_'.$p['id'],'OPERATOR_AUTHORIZED_SAFE_READ_ONLY_CHECK',
+                    'php scripts/demo-capability-check.php '.$owner.' '.$p['id'].' "CHECK READ-ONLY DEMO CAPABILITIES"','OPERATOR_AUTHORIZED_READ_ONLY_REMOTE_AND_DB_RECEIPT');
+            }}
             $r['next_steps'][]=acts_demo_preflight_step('PROTECTIVE_EXECUTION','FIXTURE_ONLY_LOCAL_ACTIVATION_BLOCKED');
             $r['next_steps'][]=acts_demo_preflight_step('DEMO_PILOT','ACTUAL_LOCAL_PILOT_AND_RECONCILIATION_PENDING');
         }catch(Throwable $e){$r['profile']='PREFLIGHT_EVIDENCE_REVIEW_REQUIRED';}

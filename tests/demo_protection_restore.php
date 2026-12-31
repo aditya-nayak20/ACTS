@@ -10,7 +10,7 @@ try{
     $tables=['app_api_profile','app_demo_exchange_order','app_demo_fill_reconciliation','app_demo_wallet_baseline','app_demo_instrument_evidence',
         'app_demo_exit_observation','app_demo_protection_control','app_demo_protection_reservation','app_demo_execution_control','app_demo_protection_consumption',
         'app_demo_protection_fixture_submit','app_demo_fixture_job','app_demo_fixture_job_event','app_demo_trailing_rule','app_demo_trailing_sample',
-        'app_demo_trailing_head','app_demo_fixture_monitor','app_demo_fixture_monitor_event'];
+        'app_demo_trailing_head','app_demo_fixture_monitor','app_demo_fixture_monitor_event','app_demo_capability_receipt'];
     $hash=hash_init('sha256');
     foreach($tables as $table){
         $rows=mysqli_fetch_all(mysqli_query($db,"SELECT * FROM $table ORDER BY id"),MYSQLI_ASSOC);

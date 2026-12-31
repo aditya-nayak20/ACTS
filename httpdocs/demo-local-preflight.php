@@ -46,9 +46,10 @@ function pf_steps(array $steps):void{?>
 <?php if(!$p['symbols']):?><p>Koi owner-scoped symbol evidence nahi.</p><?php endif;?>
 <?php foreach($p['symbols'] as $s):?><article class="protection-symbol"><h4><?=pf_h($s['symbol'])?></h4><p>Basic metadata <?=pf_h($s['instrument']['metadata'])?> · signed fee <?=pf_h($s['instrument']['signed_fee'])?> · BUY band <?=pf_h($s['instrument']['buy_band'])?> · <?=pf_h(pf_time($s['instrument']['observed_ms']))?></p>
 <p>Instrument profile: <?=pf_h($s['instrument']['profile_binding'])?></p>
-<p>SELL fee/band/book: <?=pf_h($s['exit']['sell_band_fee_book'])?> · <?=pf_h($s['exit']['profile_binding'])?> · <?=pf_h(pf_time($s['exit']['observed_ms']))?></p></article><?php endforeach;?>
+<p>SELL fee/band/book: <?=pf_h($s['exit']['sell_band_fee_book'])?> · <?=pf_h($s['exit']['profile_binding'])?> · <?=pf_h(pf_time($s['exit']['observed_ms']))?></p>
+<p>Latest explicit read-only capability: <strong><?=pf_h($s['capability']['state'])?></strong> · <?=pf_h($s['capability']['mode']??'—')?> · <?=pf_h($s['capability']['profile_binding'])?> · <?=pf_h(pf_time($s['capability']['observed_ms']))?></p></article><?php endforeach;?>
 <h3>Operator-owned next checks</h3><p>Remote read-only checks ke liye alag permission, actual demo profile aur connections flag chahiye. Orders/automation OFF rakhein. Yeh commands page se execute nahi hoti.</p>
 <?php pf_steps($p['next_steps']);?>
 </section><?php endforeach;?>
-<p>Signed fee/price band actual read-only capability attestation, protective local authorization aur demo pilot abhi pending hain. Fixture result ko actual trading success na samjhein.</p>
+<p>Actual provider read-only capability check ko local operator alag se run karein; protective local authorization aur demo pilot abhi pending hain. Fixture result ko actual trading success na samjhein.</p>
 </main></body></html>
